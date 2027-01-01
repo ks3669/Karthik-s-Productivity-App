@@ -44,20 +44,41 @@ const inOut = ({ in: into, out }: { in: Cents; out: Cents }): InOut => ({ in: in
 /** So many days at the start of a file can be quiet, and the month still counts as whole. */
 const QUIET_START = 7;
 
+/** The first day of each account. */
+function firstDays(rows: readonly Transaction[]): Map<string, Day> {
+  const first = new Map<string, Day>();
+  for (const { accountId, date } of rows) if (date < (first.get(accountId) ?? '9')) first.set(accountId, date);
+  return first;
+}
+
+const accountsOf = (rows: readonly Transaction[]): string[] => [...new Set(rows.map(({ accountId }) => accountId))];
+
+/**
+ * The day on which the lines begin, when that is later than the stretch does, for 'Your lines begin on Oct 1, 2026.' Nothing when
+ * they reach back far enough. Nobody took in a statement for the days before, so they are not days without spending.
+ * It is the oldest line of all accounts that have a line in the stretch.
+ */
+export function linesBegin(rows: readonly Transaction[], stretch: Time): Day | undefined {
+  const first = firstDays(rows);
+  const here = accountsOf(within(rows, stretch));
+  const begin = here.map(account => first.get(account) ?? '').sort()[0];
+  return begin && begin > stretch.from ? begin : undefined;
+}
+
 /**
  * The lines of the time before, or none when they would compare badly. Somebody who took in three months has nothing
- * to compare six months with, and an account that only begins later would make the time before look cheap.
+ * to compare six months with. An account that only begins later would make the time before look cheap, and one that has
+ * no line now, like a card not taken in yet, would make this time look cheap.
  */
 function linesBefore(rows: readonly Transaction[], stretch: Stretch): Transaction[] {
-  const oldest = new Map<string, Day>();
-  const here = new Set<string>();
-  for (const { accountId, date } of rows) {
-    if (date < (oldest.get(accountId) ?? '9')) oldest.set(accountId, date);
-    if (date >= stretch.from && date <= stretch.to) here.add(accountId);
-  }
+  const before = within(rows, stretch.before);
+  const first = firstDays(rows);
+  const here = accountsOf(within(rows, stretch));
   const latest = dayOf(numberOf(stretch.before.from) + QUIET_START);
-  for (const account of here) if ((oldest.get(account) ?? '9') >= latest) return [];
-  return within(rows, stretch.before);
+  const isMissingNow = ({ accountId }: Transaction) => !here.includes(accountId);
+  // moves between own accounts count nowhere, so an account that only has those does not matter
+  if (before.some(row => isMissingNow(row) && countedAs(row).as !== 'neither')) return [];
+  return here.every(account => (first.get(account) ?? '9') < latest) ? before : [];
 }
 
 /** The lines can end so many days before the stretch does, and it still counts as whole. */
@@ -318,15 +339,17 @@ export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7)
 const LEVELS = [0.5, 0.8, 0.94];
 
 /**
- * Every day of the stretch up to today, with what went out on it, less what shops paid back on it. All days together are 'Out'.
+ * Every day of the stretch with what went out on it, less what shops paid back on it. It begins with the first line, when that is
+ * later than the stretch, and ends with today: of the other days nobody knows anything. All days together are 'Out'.
  * Only when more came back in a category than was spent on it, they are not: 'Out' leaves that category away, but what was
  * bought on a day stays there, or the day of a big purchase would look empty.
  */
 export function daysOf(rows: readonly Transaction[], stretch: Stretch, today: Day): DaySquare[] {
   const here = within(rows, stretch);
   const byDay = linesByDay(here);
-  const from = numberOf(stretch.from);
-  const days = Array.from({ length: knownDays(here, stretch, today) }, (_, index) => {
+  const known = { from: linesBegin(rows, stretch) ?? stretch.from, to: stretch.to };
+  const from = numberOf(known.from);
+  const days = Array.from({ length: knownDays(here, known, today) }, (_, index) => {
     const day = dayOf(from + index);
     const lines = (byDay.get(day) ?? []).filter(row => countedAs(row).as === 'out');
     return { day, out: lines.reduce((sum, { amount }) => sum - amount, 0), count: lines.filter(({ amount }) => amount < 0).length };

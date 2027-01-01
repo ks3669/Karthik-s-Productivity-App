@@ -3,7 +3,7 @@ import type { Period, Transaction } from '../types';
 import { thisMonth, whereItWent } from './charts';
 import { dayOf, monthOf, numberOf } from './days';
 import { dice, line, madeUpAccount } from './madeUp.test.help';
-import { daysOf, flowOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum } from './period';
+import { daysOf, flowOf, linesBegin, partsOf, runningOf, stepsOf, stretchOf, stretchSum } from './period';
 import { REST, countedAs, sidesOf } from './sums';
 
 const PERIODS: Period[] = ['month', '3m', '6m', 'year'];
@@ -259,6 +259,25 @@ describe('the time before', () => {
     expect(before([...groceries('2026-11-03', '2026-12-30'), card])).toBeUndefined();
     expect(before([...groceries('2026-11-03', '2026-12-30'), card, { ...card, id: 'x', date: '2026-10-09' }])).toEqual({ in: 0, out: 1000, left: -1000 });
   });
+  it('is missing when an account has nothing now, like a card that was not taken in yet', () => {
+    const card = line('2026-11-09', 'TARGET 1', -9000, 'Shopping', { accountId: 'card' });
+    const older = { ...card, id: 'older', date: '2026-10-09' };
+    const rows = [...groceries('2026-11-03', '2026-12-30'), card, older];
+    expect(before(rows)).toBeUndefined();
+    expect(runningOf(rows, december, 'out', LATER).some(day => 'before' in day)).toBe(false);
+    expect(before([...rows, { ...card, id: 'now', date: '2026-12-09' }])).toEqual({ in: 0, out: 10000, left: -10000 });
+    // an account that only moved money changes nothing, and neither does one that was quiet in both times
+    const savings = line('2026-11-15', 'Online Transfer from CHK ...1234', 30000, 'Transfer', { accountId: 'savings' });
+    expect(before([...groceries('2026-11-03', '2026-12-30'), savings, older])).toEqual({ in: 0, out: 1000, left: -1000 });
+  });
+  it('has the whole month before on its last day', () => {
+    const { rows } = madeUpAccount(2, '2025-03-01', '2026-12-20');
+    const days = runningOf(rows, december, 'out', '2026-12-20');
+    expect(days[29]?.before).toBe(thisMonth(rows, '2026-11').out);
+    expect(days[19]?.total).toBe(thisMonth(rows, '2026-12').out);
+    const grows = days.slice(0, 20).map(({ total }) => total ?? -1);
+    expect(grows).toEqual([...grows].sort((a, b) => a - b));
+  });
   it('is no sum to compare with while the stretch is still going on, but the line over time has it', () => {
     const rows = groceries('2026-11-03', '2026-11-20', '2026-12-10');
     expect(before(rows)).toBeUndefined();
@@ -288,11 +307,34 @@ describe('over time and day by day, up to today', () => {
     expect(daysOf(rows, later, '2026-12-12')).toEqual([]);
     expect(runningOf(rows, later, 'out', '2026-12-12').every(day => day.total === undefined && day.added === 0)).toBe(true);
   });
+  it('begins with the first line, because nobody knows the days before it', () => {
+    const late = [line('2026-10-05', 'H-E-B #1', -4000, 'Groceries'), line('2026-12-10', 'H-E-B #1', -500, 'Groceries')];
+    const year = stretchOf('2026-12', 'year');
+    expect(linesBegin(late, year)).toBe('2026-10-05');
+    const days = daysOf(late, year, '2026-12-31');
+    expect([days.length, days[0]?.day, days.at(-1)?.day]).toEqual([88, '2026-10-05', '2026-12-31']);
+    // the steps stay, with nothing in them
+    expect(stepsOf(late, year).map(({ out }) => out)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 4000, 0, 500]);
+    // a quiet day after the first line is a day without spending
+    expect(linesBegin(late, december)).toBeUndefined();
+    expect(daysOf(late, december, '2026-12-31')[0]).toEqual({ day: '2026-12-01', out: 0, count: 0, level: 0 });
+    expect(linesBegin(late, stretchOf('2026-09', 'month'))).toBeUndefined();
+  });
+  it('begins with the oldest of all accounts that have a line in the stretch', () => {
+    const on = (date: string, accountId: string) => line(date, 'H-E-B #1', -1000, 'Groceries', { accountId });
+    const quarter = stretchOf('2026-12', '3m');
+    expect(linesBegin([on('2026-12-05', 'card'), on('2026-11-05', 'checking')], quarter)).toBe('2026-11-05');
+    expect(linesBegin([on('2026-12-05', 'card'), on('2026-11-05', 'checking'), on('2026-02-05', 'checking')], quarter)).toBeUndefined();
+    // one that has no line here says nothing about this time
+    expect(linesBegin([on('2026-12-05', 'card'), on('2026-02-05', 'closed')], quarter)).toBe('2026-12-05');
+    expect(linesBegin([on('2026-10-01', 'card')], quarter)).toBeUndefined();
+    expect(linesBegin([], quarter)).toBeUndefined();
+  });
   it('makes the biggest day the darkest, and never a day with nothing', () => {
     const level = (amounts: number[]) => daysOf(amounts.flatMap((cents, index) => (cents ? [line(dayOf(numberOf('2026-12-01') + index), 'H-E-B #1', -cents, 'Groceries')] : [])), december, '2026-12-31')
       .slice(0, amounts.length).map(day => day.level);
     expect(level([500])).toEqual([4]);
-    expect(level([0, 145000, 500])).toEqual([0, 4, 1]);
+    expect(level([500, 0, 145000])).toEqual([1, 0, 4]);
     expect(level([300, 300, 300])).toEqual([4, 4, 4]);
     expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4]);
   });
@@ -307,7 +349,7 @@ describe('over time and day by day, up to today', () => {
     const laptops = [line('2026-12-05', 'BEST BUY 1', -200000, 'Shopping'), line('2026-12-24', 'BEST BUY 1 REFUND', 250000, 'Shopping')];
     expect(stretchSum(laptops, december)).toMatchObject({ in: 50000, out: 0 });
     const days = daysOf(laptops, december, '2026-12-31');
-    expect([days[4], days[23]]).toEqual([{ day: '2026-12-05', out: 200000, count: 1, level: 4 }, { day: '2026-12-24', out: -250000, count: 0, level: 0 }]);
+    expect(days.filter(({ out }) => out)).toEqual([{ day: '2026-12-05', out: 200000, count: 1, level: 4 }, { day: '2026-12-24', out: -250000, count: 0, level: 0 }]);
   });
 });
 

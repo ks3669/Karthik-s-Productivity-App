@@ -87,11 +87,8 @@ export const isGuessedKind = (row: Transaction): boolean => row.categoryBy === '
 
 export const nameOf = (row: Transaction): string => row.company || plainName(row.description);
 
-/** The time a list is about: one month as '2026-12', or a stretch. */
-type Time = string | Span;
+/** The time a list is about. */
 type Span = Pick<Stretch, 'from' | 'to'>;
-
-const spanOf = (time: Time): Span => (typeof time === 'string' ? { from: `${time}-01`, to: `${time}-31` } : time);
 
 const has = <T>(all: readonly T[], one: T, but?: boolean): boolean => all.includes(one) !== Boolean(but);
 
@@ -124,10 +121,9 @@ function isOnSide(row: Transaction, only: Counting, counted: ReturnType<typeof c
 }
 
 /** Which lines a chart or a line leads to. */
-function fitting(rows: readonly Transaction[], time: Time, only: Only | null): (row: Transaction) => boolean {
+function fitting(rows: readonly Transaction[], span: Span, only: Only | null): (row: Transaction) => boolean {
   if (only?.by === 'merchant') return (row) => yearOf(row.date) === only.year && keyOf(row) === only.key;
   if (only?.by === 'rows') return ({ id }) => only.ids.includes(id);
-  const span = spanOf(time);
   const isHere = ({ date }: Transaction) => date >= span.from && date <= span.to;
   if (!only) return isHere;
   if (only.by === 'source') {
@@ -148,10 +144,10 @@ function hasWords(row: Transaction, words: string[]): boolean {
 }
 
 /** The lines to show, newest first. */
-export function pick(rows: readonly Transaction[], time: Time, { find, account, category, only }: Shown): Transaction[] {
+export function pick(rows: readonly Transaction[], span: Span, { find, account, category, only }: Shown): Transaction[] {
   // '$1,204.50' is found as well as '1204.50'.
   const words = find.toLowerCase().replace(/\$|(?<=\d),(?=\d{3})/g, '').split(/\s+/).filter(Boolean);
-  const isWanted = fitting(rows, time, only);
+  const isWanted = fitting(rows, span, only);
   return rows
     .filter((row) =>
       isWanted(row) &&
