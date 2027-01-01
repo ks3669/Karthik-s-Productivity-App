@@ -12,8 +12,8 @@ it('makes every slice as big as its amount, one after the other, all around', ()
 
 it('keeps a tiny amount beside a huge one to be seen, and the ring still closes', () => {
   const [huge, middle, tiny, other] = sizes([1_000_000, 500_000, 1, 2]);
-  expect(tiny).toBeCloseTo(0.006, 10);
-  expect(other).toBeCloseTo(0.006, 10);
+  expect(tiny).toBeCloseTo(0.012, 10);
+  expect(other).toBeCloseTo(0.012, 10);
   expect(huge! + middle! + tiny! + other!).toBeCloseTo(1, 10);
   // Those that are big enough keep their size beside each other.
   expect(huge! / middle!).toBeCloseTo(2, 10);

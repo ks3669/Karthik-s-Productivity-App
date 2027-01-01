@@ -92,6 +92,46 @@ describe('a company with its own category', () => {
   });
 });
 
+describe('an office of the state', () => {
+  // As people get it: without a third number.
+  const asShipped = makeGuesser(files, shipped.bar);
+  const says = (description: string, amount = -8500) => asShipped([{ description, amount }])[0]!;
+  const office = { category: 'Government & Taxes', categoryBy: 'model', companyBy: 'model' };
+
+  it.each([
+    // The reader alone said nothing here, or Transport, Insurance, Travel and Fees & Interest.
+    'USCIS', 'USCIS ELIS 8003755283 DC', 'DHS*USCIS', 'PAY.GOV USCIS', 'POS DEBIT USCIS ELIS 800-375-5283 DC', 'USCIS LOCKBOX PHOENIX AZ',
+    'USCIS TEXAS SERVICE CTR', 'USCIS PREMIUM PROCESSING', 'USCIS I-90 RENEWAL', 'USCIS I-765 FEE', 'USCIS N-400 FILING FEE'
+  ])('is Government & Taxes in %s', (description) => {
+    expect(says(description)).toEqual({ company: 'USCIS', ...office });
+  });
+
+  it('counts for the other offices of the list too', () => {
+    expect(says('PACER 800-676-6856 TX')).toEqual({ company: 'PACER', ...office });
+  });
+
+  it.each([
+    ['LOS ANGELES SUPERIOR COURT DIRECT DEP', 'Los Angeles Superior Court'], ['NYC PARKING TICKETS PAYROLL', 'NYC Parking Tickets'],
+    ['GEORGIA DDS TAX REF', 'Georgia DDS']
+  ])('leaves money that comes in to the reader: %s', (description, company) => {
+    // The reader is not sure of them, so without the look at the sign they would change.
+    expect(says(description, 185_000)).toMatchObject({ company, category: 'Income' });
+    expect(says(description)).toMatchObject({ company, category: 'Government & Taxes' });
+  });
+
+  it.each([
+    ['CITY OF AUSTIN ELECTRIC BILL', 'Bills & Utilities'], ['ACH DEBIT CITY OF CHICAGO SEWER PMT', 'Bills & Utilities'],
+    ['CITY OF SEATTLE PARKING', 'Transport'], ['CITY OF CHICAGO ZOO 888-149-1142 MA', 'Entertainment']
+  ])('is no city: %s', (description, category) => {
+    expect(says(description)).toMatchObject({ category });
+  });
+
+  it('does not overrule a reader that is sure', () => {
+    const rent = 'ORIG CO NAME:RIVER RIDGE ESTA ORIG ID:8461689411 DESC DATE:260802 CO ENTRY DESCR:RESIDENT SEC:PPD';
+    expect(says(rent, -127_500)).toMatchObject({ company: 'ESTA', category: 'Housing' });
+  });
+});
+
 describe('a dot between two words', () => {
   it.each([['NETFLIX.COM', 'Netflix'], ['APPLE.COM/BILL 866-712-7753 CA', 'Apple'], ['HELP.UBER.COM', 'Uber']])('finds the company in %s', (line, company) => {
     expect(one(line)).toMatchObject({ company });

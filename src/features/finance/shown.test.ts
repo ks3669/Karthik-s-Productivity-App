@@ -50,7 +50,7 @@ it('leads from each chart to the lines it has counted', () => {
 it('says above the list what it shows', () => {
   const accounts = [{ id: 'a', name: 'Checking', kind: 'checking' as const, lastDigits: '4417' }];
   expect(shownWords(ALL, accounts)).toBe('All lines');
-  expect(shownWords({ ...ALL, category: 'Pets', account: 'a', find: ' food ' }, accounts)).toBe('Pets, Checking ··4417, “food”');
+  expect(shownWords({ ...ALL, category: 'Pets', account: 'a', find: ' food ' }, accounts)).toBe('Pets, Bank account ··4417, “food”');
   expect(shownWords({ ...ALL, only: { by: 'merchant', key: 'N', name: 'Netflix', year: '2026' } }, accounts)).toBe('Netflix in 2026');
   expect(isAll({ ...ALL, find: '  ' })).toBe(true);
 });
