@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
+import { beginWords } from './charts/ThisMonthSum';
 
 const saved = new Map<string, unknown>();
 let canSave = true;
@@ -418,6 +419,17 @@ describe('the time that the page shows', () => {
     expect(text(document.querySelector('.finance-head [role=status]'))).toBe('6 lines, $1,527.99');
   });
 
+  it('says where the lines begin when the time is much longer than they are, and not for a few quiet days', async () => {
+    const year = { from: '2026-01-01' };
+    expect(beginWords('2026-10-01', year)).toBe('Your lines begin on Oct 1, 2026.');
+    expect(beginWords('2026-01-09', year)).toBe('Your lines begin on Jan 9, 2026.');
+    expect(beginWords('2026-01-08', year)).toBe('');
+    expect(beginWords(undefined, year)).toBe('');
+    await open(small);
+    await press(button('Year'));
+    expect(text(document.querySelector('.finance-sum > p'))).toMatch(/^Of every \$100 that came in, \$\d+ went out\. Your lines begin on \w+ \d+, 2026\.$/);
+  });
+
   it('leaves the cents out of all three numbers where they have no room', async () => {
     const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
     await open(small);
@@ -444,7 +456,7 @@ describe('the time that the page shows', () => {
     expect(now()).toBe(small);
     await press(button('Back to Sep to Nov 2026'));
     expect(numbers()).toEqual(['$0.00', '$5.00', '-$5.00']);
-    expect(text(document.querySelector('.finance-sum > p'))).toBe('Nothing came in.');
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Nothing came in. Your lines begin on Nov 3, 2026.');
     await act(async () => root.render(null));
     await open();
     expect(button('3 months')?.getAttribute('aria-pressed')).toBe('true');
