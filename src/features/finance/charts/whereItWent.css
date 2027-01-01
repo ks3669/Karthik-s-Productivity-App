@@ -40,7 +40,8 @@
     line-height: 1rem;
   }
   .finance-boxes > button > span + span {
-    color: var(--pal-text-muted);
+    /* The muted ink of the page is too faint on the darkest box. */
+    color: color-mix(in srgb, var(--pal-text) 82%, var(--pal-card));
     font-size: var(--text-xs);
     line-height: 1rem;
   }
@@ -54,10 +55,15 @@
     box-shadow: 0 0 0 1.5px var(--ink-chosen);
   }
   .finance-unnamed {
-    margin: 8px 0 0;
+    min-height: var(--held-note, 0);
+    margin: 0;
+    padding-top: 8px;
     color: var(--pal-text-muted);
     font-size: var(--text-xs);
-    line-height: 1.5;
+    line-height: 1.125rem;
+  }
+  .finance-unnamed:empty {
+    padding-top: 0;
   }
   .finance-unnamed b {
     color: var(--pal-text);

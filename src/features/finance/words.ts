@@ -18,8 +18,11 @@ export const wholeDollars = (cents: Cents): string => round.format(cents / 100);
 /** For the level lines behind a chart: '$500', '$2k', '$2.5k', '$1.5m'. */
 export const levelWords = (cents: Cents): string => short.format(cents / 100).toLowerCase();
 
-/** '47%', and '<1%' for something that is there but small. */
-export const shareWords = (share: number): string => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`);
+/** '47%', and '<1%' or '>99%' where a round number would hide that something else is there. */
+export function shareWords(share: number): string {
+  if (share > 0 && share < 0.005) return '<1%';
+  return share < 1 && share >= 0.995 ? '>99%' : `${Math.round(share * 100)}%`;
+}
 
 /** What some lines add up to: '$340.20', or both sides when money went out and came in. */
 export function sumWords(amounts: readonly Cents[]): string {

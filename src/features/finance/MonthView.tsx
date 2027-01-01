@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { askForDay } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Drawer } from '../../core/ui/Drawer';
 import { isStill } from '../../core/ui/isStill';
@@ -8,10 +9,11 @@ import type { Save } from './change';
 import { ChartCard } from './charts/card/ChartCard';
 import { ComesBack } from './charts/ComesBack';
 import { ThisMonthSum } from './charts/ThisMonthSum';
+import { Found } from './Found';
 import { Lines } from './Lines';
-import { ReminderOffers, useHasOffers } from './links';
+import { useHasOffers } from './links';
 import { ALL, type Only, type Shown } from './shown';
-import { ToLookAt } from './ToLookAt';
+import type { Held } from './useHeld';
 import { monthName, monthOf } from './words';
 
 interface MonthViewProps {
@@ -25,10 +27,11 @@ interface MonthViewProps {
   today: string;
   save: Save;
   onShow: (view: AppView) => void;
+  held: Held;
 }
 
 /** One stretch of time: what came in and went out, what to look at, the chart card, what comes back, and all its lines. */
-export function MonthView({ data, newest, stretch, shown, onShown, today, save, onShow }: MonthViewProps) {
+export function MonthView({ data, newest, stretch, shown, onShown, today, save, onShow, held }: MonthViewProps) {
   const { rows, accounts } = data;
   const month = stretch.months.at(-1) ?? newest;
   const [isOpen, setIsOpen] = useState(false);
@@ -63,14 +66,19 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
   return (
     <>
       <ThisMonthSum sum={sum} stretch={stretch} today={today} onLead={leadTo} />
-      {(doubles.length > 0 || highs.length > 0 || hasOffers) && (
-        <div className="finance-head finance-part">
-          <h2>To look at</h2>
-        </div>
-      )}
-      <ToLookAt doubles={doubles} highs={highs} rows={rows} save={save} onLead={leadTo} after={card} />
-      {/* It stays also when it has nothing to say: the Undo of its last answer belongs to it. */}
-      {isNewest && <ReminderOffers series={series} marks={data.series} today={today} />}
+      <Found
+        data={data}
+        doubles={doubles}
+        highs={highs}
+        series={series}
+        hasOffers={hasOffers}
+        isNewest={isNewest}
+        today={today}
+        save={save}
+        onLead={leadTo}
+        after={card}
+        held={held}
+      />
       <ChartCard
         ref={card}
         rows={rows}
@@ -78,7 +86,10 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
         today={today}
         shown={shown}
         onLead={leadTo}
-        onDay={() => onShow('calendar')}
+        onDay={(day) => {
+          askForDay(day);
+          onShow('calendar');
+        }}
       />
       <Drawer label={`What comes back in ${monthName(month)}`} open={isOpen} onToggle={() => setIsOpen(!isOpen)}>
         <ComesBack rows={rows} marks={data.series} month={month} today={today} onLead={leadTo} />
@@ -93,6 +104,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
         save={save}
         onShow={onShow}
         heading={heading}
+        isHeld={held !== null}
       />
     </>
   );

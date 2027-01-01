@@ -128,11 +128,13 @@
   }
 
   /* ---------- The line that says what somebody points at ---------- */
+  /* The words above the drawing and the buttons above the list beside it. So the buttons stay where they are, whatever
+     the words say. */
   .finance-reading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 14px;
+    display: grid;
+    grid-template-columns: 60% minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 24px;
     min-height: 32px;
     margin: 2px 0 12px;
     color: var(--pal-text-muted);
@@ -142,13 +144,11 @@
   }
   .finance-reading > p {
     display: flex;
-    flex-wrap: wrap;
     gap: 0 14px;
     min-width: 0;
     margin: 0;
   }
   .finance-reading > p > span {
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -159,7 +159,6 @@
   }
   .finance-reading > div {
     display: flex;
-    flex-wrap: wrap;
     gap: 0 20px;
   }
   /* The space inside a button hangs out, so its words stand in line with the rest. */
@@ -255,8 +254,12 @@
       display: block;
     }
     .finance-reading > p {
+      flex-wrap: wrap;
       align-content: start;
       min-height: 2.5rem;
+    }
+    .finance-reading > p > span {
+      max-width: 100%;
     }
     .finance-reading > div {
       align-items: center;
