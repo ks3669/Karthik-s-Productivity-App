@@ -19,6 +19,23 @@ const reading = ({ page, words }) => words(line(page));
 /** All parts of the drawing that can be pressed, without the list beside it, which says the same again. */
 const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *)');
 
+/** Amounts that end in "…" or behind the edge of their box. A long name may be cut off, an amount never. */
+const cutAmounts = page => card(page).evaluate(part => {
+  const found = [];
+  const text = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    if (!node.data.includes('$') || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { left, right } = range.getBoundingClientRect();
+    for (let box = node.parentElement; box !== part.parentElement; box = box.parentElement) {
+      const edge = box.getBoundingClientRect();
+      if (getComputedStyle(box).overflowX !== 'visible' && (left < edge.left - 1 || right > edge.right + 1)) found.push(node.data.trim());
+    }
+  }
+  return found;
+});
+
 /** What came in and went out in the time that begins with this month. What a shop gives back was not spent, so it is no money in. */
 function countedFrom(statement, month) {
   const lines = statement.filter(({ date, isOwn }) => date >= month && !isOwn);
@@ -69,6 +86,7 @@ export async function everyChart(app, statement, canUse) {
       await settled(page);
       assert.match(await reading(app), /\$[\d,]+/, `${where}: the line above the drawing says an amount`);
       assert.deepEqual(await canUse(app, '.finance-card'), [], `${where}: everything can be read and pressed`);
+      assert.deepEqual(await cutAmounts(page), [], `${where}: no amount is cut off`);
       await leads[chart](app, where, counted);
       const all = page.getByRole('button', { name: 'Show all lines', exact: true });
       await press(all);
@@ -123,6 +141,16 @@ async function pressPlace({ page, screen }, at, many, isEnd) {
   await (screen.hasTouch ? plot.tap({ position }) : plot.click({ position }));
 }
 
+/** Each side of "In and out" can be left out, but never both: the chart would be empty. */
+async function switches({ page, press }, where) {
+  const sides = ['Money in', 'Money out'].map(name => card(page).getByRole('button', { name, exact: true }));
+  for (const [side, expected] of [[1, 'true false'], [0, 'false true'], [0, 'true true']]) {
+    await press(sides[side]);
+    const now = await Promise.all(sides.map(one => one.getAttribute('aria-pressed')));
+    assert.equal(now.join(' '), expected, `${where}: money in and money out are there or not`);
+  }
+}
+
 /** One press in each chart that leads to its lines. */
 const leads = {
   async 'Where it went'(app, where, { out }) {
@@ -139,6 +167,7 @@ const leads = {
     const steps = (await along(page)).map(amountsIn);
     for (const [at, side] of ['in', 'out'].entries())
       assert.equal(steps.reduce((sum, step) => sum + (step[at] ?? 0), 0), counted[side], `${where}: money ${side} of all columns together`);
+    await switches(app, where);
     // The week or month in which most went out.
     const most = steps.reduce((best, [, out = 0], at) => (out > (steps[best][1] ?? 0) ? at : best), 0);
     await pressPlace(app, most, steps.length);
