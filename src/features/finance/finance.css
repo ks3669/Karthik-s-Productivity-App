@@ -84,7 +84,7 @@
   }
   /* The menu that the browser opens has its own plain letters. */
   .finance-month > select > option,
-  .finance-choice > option {
+  .finance-choice > select > option {
     background: var(--above);
     color: var(--pal-text);
   }
@@ -212,7 +212,6 @@
   .finance-held {
     --held-note: calc(3.375rem + 8px);
     --held-lines: 3;
-    --held-words: 25rem;
   }
   .finance-held .finance-line > .row-words {
     display: flex;
@@ -244,22 +243,36 @@
     margin-top: 4px;
   }
   .finance-choice {
-    appearance: none;
-    /* As wide as what is chosen, where the browser can. */
-    field-sizing: content;
+    display: inline-flex;
+    align-items: center;
+    position: relative;
     min-width: 0;
     max-width: 100%;
     height: 34px;
     padding: 0 28px 0 12px;
-    border: 0;
     border-radius: var(--round);
     background:
       linear-gradient(45deg, transparent 41%, currentColor 41% 59%, transparent 59%) right 15px center / 5px 5px no-repeat,
       linear-gradient(-45deg, transparent 41%, currentColor 41% 59%, transparent 59%) right 10px center / 5px 5px no-repeat;
     color: var(--pal-text-muted);
-    font: inherit;
     font-size: var(--text-ui);
+  }
+  .finance-choice > span {
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .finance-choice > select {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .finance-choice:has(> select:focus-visible) {
+    box-shadow: var(--ring);
   }
   /* The line at the bottom that says what was saved needs this much, on a phone with two lines of words. */
   .finance input {
@@ -269,7 +282,7 @@
     background-color: var(--pal-hover);
     color: var(--pal-text);
   }
-  .finance-choice:has(> option:not(:first-child):checked) {
+  .finance-choice[data-chosen] {
     background-color: var(--pal-accent-soft);
     color: var(--pal-text);
   }

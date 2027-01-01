@@ -30,7 +30,7 @@ export function ComesBack({ rows, marks, month, today, onLead }: ComesBackProps)
     if (ids) onLead({ by: 'rows', ids, name });
   };
 
-  if (!costs.length) return <p className="finance-quiet">Nothing that comes back was found in this month.</p>;
+  if (!costs.length) return <p className="finance-quiet">No repeating charges were found in this month.</p>;
   return (
     <>
       <ul className="finance-costs">

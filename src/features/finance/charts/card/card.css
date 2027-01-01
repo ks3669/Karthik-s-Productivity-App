@@ -27,6 +27,14 @@
     border-radius: var(--radius-lg);
     background: var(--pal-card);
   }
+  /* On a dark card the faintest ones can hardly be seen, so they have more ink there. */
+  body[data-active-mode='dark'] .finance-card {
+    --ink-band: color-mix(in srgb, var(--pal-text) 12%, var(--pal-card));
+    --ink-0: color-mix(in srgb, var(--pal-text) 12%, var(--pal-card));
+    --ink-1: color-mix(in srgb, var(--pal-text) 21%, var(--pal-card));
+    --ink-2: color-mix(in srgb, var(--pal-text) 32%, var(--pal-card));
+    --ink-flow-out: color-mix(in srgb, var(--pal-text) 12%, var(--pal-card));
+  }
   .finance-card:focus {
     outline: none;
   }
@@ -139,11 +147,6 @@
     font-size: var(--text-ui);
     line-height: 1.25rem;
     font-variant-numeric: tabular-nums;
-  }
-  /* After an import the words keep one width, so the buttons stay where they are when the categories arrive. */
-  .finance-reading[data-near] {
-    grid-template-columns: var(--held-words, minmax(0, max-content)) auto;
-    justify-content: start;
   }
   .finance-reading > p {
     grid-area: 1 / 1;
@@ -279,10 +282,8 @@
       padding-inline: 14px;
     }
     /* Two lines for the words and one for the buttons, always. So a drawing never moves under a finger. */
-    .finance-reading,
-    .finance-reading[data-near] {
+    .finance-reading {
       grid-template: 1fr auto / minmax(0, 1fr);
-      justify-content: stretch;
       gap: 0;
     }
     .finance-reading > p {

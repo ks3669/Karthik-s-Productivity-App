@@ -490,7 +490,7 @@ describe('the time that the page shows', () => {
     expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
     await press(lines()[1]);
     expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'none');
     expect(text(document.querySelector('.finance'))).not.toContain(words);
   });
 
@@ -555,12 +555,12 @@ describe('what a chart or a filter shows', () => {
     await type(document.querySelector('input[type=search]'), 'netflix');
     expect(lines()).toHaveLength(1);
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'Housing');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
     expect(lines()).toHaveLength(1);
-    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
     expect(host.textContent).toContain('No line fits.');
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
     expect(lines()).toHaveLength(2);
   });
 });
@@ -671,7 +671,7 @@ describe('what comes back', () => {
     const rows = months.map((month) => row(month, `2026-${month}-12`, 'NETFLIX.COM', -1549, by('Netflix', 'Subscriptions', 'list')));
     await open({ ...small, rows });
     expect(document.querySelector('.finance-costs')).toBeNull();
-    await press(button('What comes back in December'));
+    await press(button('Repeating charges in December'));
     const costs = [...document.querySelectorAll('.finance-costs li')];
     expect(costs.map((cost) => text(cost.querySelector('button')))).toEqual(['Netflix taken Dec 12 $15.49']);
     expect(costs[0]?.querySelector('[data-reminder=Netflix]')).not.toBeNull();
@@ -791,7 +791,7 @@ describe('the keyboard goes on when the pressed button is gone', () => {
     await key('Show all 60 lines');
     expect(lines()).toHaveLength(60);
     expect(document.activeElement).toBe(lines()[30]);
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'none');
     await key('Show all lines');
     expect(at()).toBe('All lines');
   });
