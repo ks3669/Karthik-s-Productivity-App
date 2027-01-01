@@ -64,3 +64,13 @@ export function kindFirst({ description, memo }: Words): string | undefined {
   if (!memo || !isKind(memo) || isKind(description)) return undefined;
   return description.toUpperCase().startsWith(memo.toUpperCase()) ? undefined : `${memo} ${description}`;
 }
+
+/**
+ * Whether two lines name somebody else. A bank can write a name longer, shorter or with something in front, so the first
+ * word of one only has to be anywhere in the other. A line that names nobody can be any other.
+ */
+export function namesOther(one: Words, other: Words): boolean {
+  const [these, those] = [one, other].map(({ description, memo = '' }) => namesIn(`${description} ${memo}`).map((word) => word.slice(0, 4))) as [string[], string[]];
+  const [first, second] = [these[0], those[0]];
+  return first !== undefined && second !== undefined && !those.includes(first) && !these.includes(second);
+}

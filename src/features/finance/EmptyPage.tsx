@@ -17,7 +17,7 @@ interface EmptyPageProps {
 export function EmptyPage({ data, isBusy, onChoose, onMoved }: EmptyPageProps) {
   return (
     <div className="finance-empty">
-      <p>See where your money goes. Download a statement from the website of your bank (CSV, QFX or OFX) and import it here.</p>
+      <p>See where your money goes. Download a statement from the website of your bank (CSV, QFX, OFX or PDF) and import it here.</p>
       {/* Not `disabled`: that takes the keyboard away, and after the window it would be nowhere. */}
       <button type="button" className="btn btn-lg btn-primary" aria-disabled={isBusy} onClick={isBusy ? undefined : onChoose}>
         {isBusy ? 'Reading the file…' : 'Import statement'}

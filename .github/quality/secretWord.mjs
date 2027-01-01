@@ -127,7 +127,7 @@ async function useEverything({ page, button }) {
   // Our model names the shops next to the page, and what it says moves the lines below. A line with a category says that it is done.
   await page.waitForFunction(() => {
     const line = document.querySelector('.finance .finance-quiet[role=status]');
-    return line && !line.textContent.trim() && document.querySelector('.finance-line .tag');
+    return line && ['', 'All lines are read.'].includes(line.textContent.trim()) && document.querySelector('.finance-line .tag');
   });
   const openLine = async () => {
     await page.getByRole('searchbox', { name: 'Find a line' }).fill(BANK_WORD);

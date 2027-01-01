@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { dayByDay, monthByMonth, whatComesBack, whereItWent } from './charts';
+import { whatComesBack } from './charts';
 import { findDoubles } from './doubles';
 import { findHigh } from './high';
 import { line, madeUpAccount } from './madeUp.test.help';
 import { merchantKey, plainName } from './merchant';
+import { daysOf, flowOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum } from './period';
 import { findSeries } from './series';
 import { nameToShare } from './share';
-import { monthSums } from './sums';
 import { applyGuesses } from './teach';
 import { EMPTY_FINANCE } from '../types';
 
@@ -25,10 +25,10 @@ it('counts 10,000 lines well under a second', () => {
   const series = findSeries(rows, today);
   findDoubles(rows);
   findHigh(rows);
-  whereItWent(rows, '2026-12');
-  monthByMonth(rows, '2026-12');
   whatComesBack(series, rows, '2026-12');
-  dayByDay(rows, '2026-12', today);
+  partsOf(rows, stretchOf('2026-12', 'month'));
+  stepsOf(rows, stretchOf('2026-12', 'year'));
+  runningOf(rows, stretchOf('2026-12', 'month'), 'out', today);
   applyGuesses({ ...EMPTY_FINANCE, rows }, new Map());
   const took = Math.round(work() - before);
   console.info(`10,000 lines: ${took} ms of work, ${series.length} series`);
@@ -51,8 +51,9 @@ it('is not slowed down by a text that was written to do so', () => {
     findSeries(rows, '2026-12-31');
     findDoubles(rows);
     findHigh(rows);
-    monthSums(rows);
-    dayByDay(rows, '2026-12', '2026-12-31');
+    partsOf(rows, stretchOf('2026-12', 'month'));
+    flowOf(rows, stretchOf('2026-12', 'month'));
+    runningOf(rows, stretchOf('2026-12', 'month'), 'out', '2026-12-31');
     // about 150 when this was written, and minutes for one single line before the text was cut
     expect(work() - before, name).toBeLessThan(1500);
   }
@@ -61,6 +62,23 @@ it('is not slowed down by a text that was written to do so', () => {
 it('counts 50,000 lines of one single day', () => {
   const rows = Array.from({ length: 50000 }, (_, at) => line('2026-12-12', `SHOP ${at % 50} AUSTIN TX`, -100 - (at % 900), 'Shopping'));
   const before = work();
-  dayByDay(rows, '2026-12', '2026-12-31');
+  runningOf(rows, stretchOf('2026-12', 'month'), 'out', '2026-12-31');
   expect(work() - before).toBeLessThan(1000);
+});
+
+it('counts all five charts of a year for 5,000 lines before anybody sees a wait', () => {
+  const rows = [1, 2].flatMap(seed => madeUpAccount(seed, '2024-01-01', '2026-12-31', { visits: 4 }).rows).slice(0, 5000);
+  expect(rows).toHaveLength(5000);
+  const before = work();
+  const stretch = stretchOf('2026-12', 'year');
+  stretchSum(rows, stretch);
+  partsOf(rows, stretch);
+  stepsOf(rows, stretch);
+  runningOf(rows, stretch, 'left', '2026-12-31');
+  flowOf(rows, stretch);
+  daysOf(rows, stretch, '2026-12-31');
+  const took = Math.round(work() - before);
+  console.info(`5,000 lines, a year: ${took} ms of work`);
+  // about 20 when this was written
+  expect(took).toBeLessThan(300);
 });

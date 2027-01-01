@@ -252,7 +252,8 @@ export function readable(inside) {
     while (up && !(up.scrollHeight > up.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(up).overflowY))) up = up.parentElement;
     return up;
   };
-  const stops = [...part.querySelectorAll('button, a, select, textarea, input:not([type=radio])')].filter(one => visible(one) && !one.matches('.dialog-close'))
+  // Where the arrow keys go on, as in a chart, the Tab key has one stop and never comes to the others.
+  const stops = [...part.querySelectorAll('button, a, select, textarea, input:not([type=radio])')].filter(one => visible(one) && one.tabIndex >= 0 && !one.matches('.dialog-close'))
     .map(one => [one, one.getBoundingClientRect()]);
   for (let i = 1; i < stops.length; i += 1) {
     const [[one, a], [other, b]] = [stops[i - 1], stops[i]];

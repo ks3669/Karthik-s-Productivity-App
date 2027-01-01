@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
+import { beginWords } from './charts/ThisMonthSum';
 
 const saved = new Map<string, unknown>();
 let canSave = true;
@@ -59,7 +60,7 @@ async function open(data?: FinanceData) {
 const now = () => (saved.get(KEY) ?? EMPTY_FINANCE) as FinanceData;
 const text = (part: Element | null | undefined) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const said = () => text(document.querySelector('.said-words'));
-const status = () => text(document.querySelector('.finance-top [role=status]'));
+const status = () => text(document.querySelector('.finance-goes [role=status]'));
 const nameOf = (part: Element) => part.getAttribute('aria-label') ?? text(part);
 const button = (name: string | RegExp, inside: ParentNode = document) =>
   [...inside.querySelectorAll('button')].find((one) => (typeof name === 'string' ? nameOf(one) === name : name.test(nameOf(one))));
@@ -92,7 +93,11 @@ async function choose(name: string, words: string) {
 const dialog = () => document.querySelector('[role=dialog]');
 const lines = () => [...document.querySelectorAll('.finance-day .finance-line')];
 const heading = () => text(document.querySelector('#finance-lines'));
-const bars = () => [...document.querySelectorAll('.finance-bars button')];
+const boxes = () => [...document.querySelectorAll('.finance-boxes button')];
+const boxOf = (name: string) => boxes().find((box) => nameOf(box).startsWith(name));
+const reading = () => text(document.querySelector('.finance-reading p'));
+/** The page from top to bottom, by what each part is called. */
+const order = () => [...document.querySelectorAll('.finance-month, .seg, .finance-sum, .finance-check, .finance-card, .drawer, #finance-lines')].map((part) => part.className.split(' ').at(-1) || part.id);
 const field = (label: string) => {
   const own = [...document.querySelectorAll('label')].find((one) => text(one).startsWith(label));
   return own?.htmlFor ? document.getElementById(own.htmlFor) : own?.querySelector('input, select');
@@ -122,6 +127,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   saved.clear();
+  window.localStorage.clear();
   forgetFinance();
   canSave = true;
   isFull = false;
@@ -263,7 +269,7 @@ describe('taking in a file', () => {
     expect(lines().length).toBeGreaterThan(0);
     await act(async () => finish());
     await settle();
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
     expect(asked).toEqual([LINES]);
   });
@@ -297,7 +303,7 @@ describe('taking in a file', () => {
     expect(status()).toBe(`Reading ${LINES} lines on this device…`);
     await act(async () => finish());
     await settle();
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
   });
 
   it('reads the lines after all when somebody asks again', async () => {
@@ -309,7 +315,7 @@ describe('taking in a file', () => {
     guesser = { is: 'ready' };
     guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
     await press(button('Try again'));
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(button('Try again')).toBeUndefined();
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
   });
@@ -353,10 +359,110 @@ describe('taking in a file', () => {
   });
 });
 
-describe('one month', () => {
-  it('writes in, out and left like a sum', async () => {
+describe('a page that stays still while the models read', () => {
+  const READ = { company: 'Harbor Outfitters', companyBy: 'model', category: 'Personal Care & Fitness', categoryBy: 'model' } as const;
+  /** What stands on the page, and what keeps a place for what is still to come. */
+  const places = () => ({
+    look: text(document.querySelector('.finance-found')),
+    stars: text(document.querySelector('.finance-guessed')),
+    parts: order()
+  });
+
+  it('has a place for everything that is still to come, and opens what was found only after a press', async () => {
+    let finish = () => {};
+    guesses = (all) => new Promise((resolve) => { finish = () => resolve(all.map(() => READ)); });
+    const twice = ['a', 'b'].map((id) => row(id, '2026-12-19', 'HARBOR OUTFITTERS AUSTIN TX', -4820));
+    await open({ ...small, imports: [{ ...small.imports[0]!, read: undefined }], rows: [...small.rows, ...twice] });
+    const before = places();
+    expect(status()).toBe('Reading 10 lines on this device…');
+    expect(before.look).toBe('To look at when all lines are read');
+    expect(before.stars).toBe('The stars mark what our model guessed. Open a line to change it.');
+    await act(async () => finish());
+    await settle();
+    expect(status()).toBe('All lines are read.');
+    expect(places()).toEqual({ ...before, look: 'To look at Show what was found' });
+    expect(document.querySelector('.finance-check')).toBeNull();
+    const show = button('Show what was found')!;
+    show.focus();
+    await press(show);
+    expect(document.querySelectorAll('.finance-check').length).toBeGreaterThan(0);
+    expect(document.activeElement?.closest('.finance-check')).not.toBeNull();
+  });
+
+  it('is the usual page again when another time is chosen', async () => {
+    await open({ ...small, imports: [{ ...small.imports[0]!, read: undefined }] });
+    expect(status()).toBe('All lines are read.');
+    expect(places().look).toBe('To look at nothing was found');
+    expect(document.querySelector('.finance-held')).not.toBeNull();
+    await press(button('Back to November 2026'));
+    expect(status()).toBe('');
+    expect(document.querySelector('.finance-held')).toBeNull();
+    expect(document.querySelector('.finance-found')).toBeNull();
+  });
+
+  it('is never held when nothing is read', async () => {
     await open(small);
-    expect([...document.querySelectorAll('.finance-sum .finance-number')].map(text)).toEqual(['$2,148.36', '$1,527.99', '$620.37']);
+    expect(document.querySelector('.finance-held')).toBeNull();
+  });
+});
+
+describe('the time that the page shows', () => {
+  const numbers = () => [...document.querySelectorAll('.finance-sum .finance-number')].map(text);
+
+  it('writes in, out and left, and says in one sentence what they mean', async () => {
+    await open(small);
+    expect(numbers()).toEqual(['$2,148.36', '$1,527.99', '$620.37']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Of every $100 that came in, $71 went out.');
+    expect(document.querySelectorAll('.finance-sum svg')).toHaveLength(0);
+    await press(button(/^Out/));
+    expect(heading()).toBe('Money out');
+    expect(text(document.querySelector('.finance-head [role=status]'))).toBe('6 lines, $1,527.99');
+  });
+
+  it('says where the lines begin when the time is much longer than they are, and not for a few quiet days', async () => {
+    const year = { from: '2026-01-01' };
+    expect(beginWords('2026-10-01', year)).toBe('Your lines begin on Oct 1, 2026.');
+    expect(beginWords('2026-01-09', year)).toBe('Your lines begin on Jan 9, 2026.');
+    expect(beginWords('2026-01-08', year)).toBe('');
+    expect(beginWords(undefined, year)).toBe('');
+    await open(small);
+    await press(button('Year'));
+    expect(text(document.querySelector('.finance-sum > p'))).toMatch(/^Of every \$100 that came in, \$\d+ went out\. Your lines begin on \w+ \d+, 2026\.$/);
+  });
+
+  it('leaves the cents out of all three numbers where they have no room', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, this.parentElement?.matches('.finance-sum-room') ? 290 : 280, 20);
+    });
+    await open(small);
+    wide.mockRestore();
+    expect(numbers()).toEqual(['$2,148', '$1,528', '$620']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Of every $100 that came in, $71 went out.');
+  });
+
+  it('has the sum first, then the card, what comes back, and all lines last', async () => {
+    await open(small);
+    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'drawer', 'finance-lines']);
+    expect(document.querySelectorAll('.finance-card')).toHaveLength(1);
+    const last = [...document.querySelectorAll('.finance section')].at(-1);
+    expect(last?.getAttribute('aria-labelledby')).toBe('finance-lines');
+  });
+
+  it('shows more months for everything at once, and remembers that on this device only', async () => {
+    await open(small);
+    await press(button('3 months'));
+    expect(text(document.querySelector('.finance-month option:checked'))).toBe('Oct to Dec 2026');
+    expect(numbers()).toEqual(['$2,148.36', '$1,532.99', '$615.37']);
+    expect(lines()).toHaveLength(8);
+    expect(nameOf(boxOf('Restaurants')!)).toContain('$9.50');
+    expect(now()).toBe(small);
+    await press(button('Back to Sep to Nov 2026'));
+    expect(numbers()).toEqual(['$0.00', '$5.00', '-$5.00']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Nothing came in. Your lines begin on Nov 3, 2026.');
+    await act(async () => root.render(null));
+    await open();
+    expect(button('3 months')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text(document.querySelector('.finance-month option:checked'))).toBe('Oct to Dec 2026');
   });
 
   it('goes from month to month, and only to those with lines', async () => {
@@ -386,7 +492,7 @@ describe('one month', () => {
     expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
     await press(lines()[1]);
     expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'none');
     expect(text(document.querySelector('.finance'))).not.toContain(words);
   });
 
@@ -400,11 +506,15 @@ describe('one month', () => {
   });
 });
 
-describe('what a bar or a filter shows', () => {
-  it('leads from a bar to its lines and back', async () => {
+describe('what a chart or a filter shows', () => {
+  it('leads from a box to its lines and back', async () => {
+    // As wide as the card is on a computer.
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(702);
     await open(small);
-    const entertainment = bars().find((bar) => text(bar).startsWith('Entertainment'));
-    await press(entertainment);
+    await press(boxOf('Entertainment'));
+    expect(heading()).toBe('All lines');
+    expect(reading()).toBe('Entertainment $36.00 2% of what went out, 2 payments');
+    await press(button('Show these lines'));
     expect(heading()).toBe('Entertainment');
     expect(lines()).toHaveLength(2);
     expect(document.activeElement?.id).toBe('finance-lines');
@@ -412,16 +522,34 @@ describe('what a bar or a filter shows', () => {
     await press(button('Show all lines'));
     expect(heading()).toBe('All lines');
     expect(lines()).toHaveLength(7);
+    wide.mockRestore();
   });
 
-  it('leads from every bar to lines that add up to it', async () => {
+  it('leads from every box to lines that add up to it', async () => {
     await open(small);
-    for (const at of bars().keys()) {
-      const amount = text(bars()[at]!.querySelector('.finance-number'));
-      await press(bars()[at]);
+    expect(boxes().length).toBeGreaterThan(3);
+    for (const at of boxes().keys()) {
+      await press(boxes()[at]);
+      const amount = reading().match(/\$[\d,.]+/)![0];
+      await press(button('Show these lines'));
       expect(text(document.querySelector('.finance-head [role=status]'))).toContain(amount);
       await press(button('Show all lines'));
     }
+  });
+
+  it('shows another chart after a press on its name, and has it again the next time', async () => {
+    await open(small);
+    await press(button('Chart: Where it went'));
+    const names = [...document.querySelectorAll<HTMLElement>('[role=option]')];
+    expect(names.map(text)).toEqual(['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day']);
+    await press(names[3]);
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    expect(text(document.querySelector('#finance-chart'))).toBe('Money flow');
+    expect(boxes()).toHaveLength(0);
+    await act(async () => root.render(null));
+    await open();
+    expect(text(document.querySelector('#finance-chart'))).toBe('Money flow');
+    expect(now()).toBe(small);
   });
 
   it('finds by words, by category and by account', async () => {
@@ -429,12 +557,12 @@ describe('what a bar or a filter shows', () => {
     await type(document.querySelector('input[type=search]'), 'netflix');
     expect(lines()).toHaveLength(1);
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'Housing');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
     expect(lines()).toHaveLength(1);
-    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
     expect(host.textContent).toContain('No line fits.');
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
     expect(lines()).toHaveLength(2);
   });
 });
@@ -539,62 +667,19 @@ describe('things to look at', () => {
   });
 });
 
-describe('more charts', () => {
-  it('waits behind a heading, and leads to months and days', async () => {
-    await open(small);
-    expect(document.querySelector('.finance-months')).toBeNull();
-    await press(button(/^More charts/));
-    expect(button('December 2026: $2,148.36 in, $1,527.99 out')?.getAttribute('aria-current')).toBe('true');
-    const slider = document.querySelector('[role=slider]')!;
-    const key = (name: string) => act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
-    await key('Home');
-    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Dec 1, $1,450.00, $0.00 in November');
-    await key('Enter');
-    await settle();
-    expect(heading()).toBe('Spent on Dec 1');
-    await press(button(/^November 2026:/));
-    expect(document.querySelector<HTMLSelectElement>('.finance-month select')?.value).toBe('2026-11');
-  });
-});
-
-describe('a small month beside a large one', () => {
-  it('still has a column that can be seen, and nothing has none', async () => {
-    const rows = [row('o', '2026-10-15', 'STATE TREASURY REFUND', 81200, by('State Treasury', 'Income', 'list')), row('n', '2026-11-12', 'WIRE', -123456789)];
-    await open({ ...small, rows });
-    await press(button(/^More charts/));
-    const heights = [...document.querySelectorAll('.finance-months rect')].map((one) => parseFloat(one.getAttribute('height')!));
-    expect(heights).toHaveLength(4);
-    expect(heights[0]).toBeGreaterThanOrEqual(1);
-    expect(heights[1]).toBe(0);
-    expect(heights[2]).toBe(0);
-    expect(heights[3]).toBeGreaterThan(50);
-  });
-});
-
 describe('what comes back', () => {
   it('names each charge of the month, leads to its lines, and has a place for its reminder', async () => {
     const months = ['08', '09', '10', '11', '12'];
     const rows = months.map((month) => row(month, `2026-${month}-12`, 'NETFLIX.COM', -1549, by('Netflix', 'Subscriptions', 'list')));
     await open({ ...small, rows });
-    await press(button(/^More charts/));
+    expect(document.querySelector('.finance-costs')).toBeNull();
+    await press(button('Repeating charges in December'));
     const costs = [...document.querySelectorAll('.finance-costs li')];
     expect(costs.map((cost) => text(cost.querySelector('button')))).toEqual(['Netflix taken Dec 12 $15.49']);
     expect(costs[0]?.querySelector('[data-reminder=Netflix]')).not.toBeNull();
     await press(costs[0]?.querySelector('button'));
     expect(heading()).toBe('Netflix');
     expect(lines()).toHaveLength(5);
-  });
-});
-
-describe('a month that is shorter than the one before', () => {
-  it('never offers a day that the month does not have', async () => {
-    const rows = [row('j', '2026-01-31', 'OAKRIDGE RENT', -5000), row('f', '2026-02-03', 'OAKRIDGE RENT', -7000)];
-    await open({ ...small, rows });
-    await press(button(/^More charts/));
-    const slider = document.querySelector('[role=slider]')!;
-    expect(slider.getAttribute('aria-valuemax')).toBe('28');
-    await act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
-    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Feb 28, $70.00, $0.00 in January');
   });
 });
 
@@ -698,7 +783,7 @@ describe('the keyboard goes on when the pressed button is gone', () => {
     await key(/^This is fine: /);
     expect(at()).toMatch(/^This is fine: /);
     await key(/^This is fine: /);
-    expect(at()).toBe('Where it went');
+    expect(document.activeElement?.className).toBe('finance-card');
   });
 
   it('to the first line that was not there before, and back to the heading', async () => {
@@ -708,7 +793,7 @@ describe('the keyboard goes on when the pressed button is gone', () => {
     await key('Show all 60 lines');
     expect(lines()).toHaveLength(60);
     expect(document.activeElement).toBe(lines()[30]);
-    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'none');
     await key('Show all lines');
     expect(at()).toBe('All lines');
   });
@@ -753,7 +838,7 @@ describe('what cannot be saved', () => {
     guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
     canSave = true;
     await press(button('Try again'));
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
   });
 });

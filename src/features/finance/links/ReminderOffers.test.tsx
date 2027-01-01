@@ -70,6 +70,8 @@ const undo = async () => {
   await rest();
 };
 const reminders = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+/** All that is in them, without the id and the times. Those are random digits, and an amount can be among them by chance. */
+const allOf = (made: unknown) => JSON.stringify(made, (key, value: unknown) => (['id', 'createdAt', 'updatedAt'].includes(key) ? undefined : value));
 const marks = async () => (await localStore.get<FinanceData>(STORAGE_KEYS.FINANCE, EMPTY_FINANCE)).series;
 
 beforeEach(async () => {
@@ -113,7 +115,7 @@ it('makes the whole reminder, keeps which one it is, and leads to it', async () 
     schedule: { date: '2027-02-05', time: null, repeat: 'custom', customEvery: 3, customUnit: 'months' }
   });
   // Neither the amount nor anything else of the statement is in it, because reminders can go to an account.
-  expect(JSON.stringify(made)).not.toMatch(/15\.49|1549|WATER/);
+  expect(allOf(made)).not.toMatch(/15\.49|1549|WATER/);
   expect(await marks()).toEqual([{ key: 'WATER', reminderId: made!.id }]);
   expect(theWord.now()!.words).toBe('Reminder added');
   // It stays where it was, and the keyboard with it.
@@ -136,7 +138,8 @@ it('takes no number of the bank and no name of a person into the reminder, and s
   expect(theWord.now()!.words).toMatch(/^Reminder added as "(Acme Util payment|Payment)"$/);
   const made = await reminders();
   expect(made.map(({ title }) => title).sort()).toEqual(['Acme Util payment', 'Payment']);
-  expect(JSON.stringify(made)).not.toMatch(/12345678|1TE0XYZ|Katherine|Walker|Zelle|24\.99|2499/i);
+  expect(allOf(made)).toContain('Acme Util payment');
+  expect(allOf(made)).not.toMatch(/12345678|1TE0XYZ|Katherine|Walker|Zelle|24\.99|2499/i);
 });
 
 it('takes the reminder and the mark back with Undo', async () => {

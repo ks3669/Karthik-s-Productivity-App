@@ -1,4 +1,5 @@
-/* The Finance page: plain rows and thin bars. Colour only says what came in, and whose page this is. */
+/* The Finance page: three numbers, one card with the charts (`charts/card/card.css`) and plain rows. Colour only says
+   what came in, and whose page this is. */
 @layer components {
   .finance {
     padding-top: 6px;
@@ -38,10 +39,24 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 6px 18px;
+  }
+  .finance-top > .seg > button {
+    padding-inline: min(14px, 3.3vw);
+  }
+  /* What is being read right now, or what is missing. Its place is always there, so no words push the page down. */
+  .finance-goes {
+    display: flex;
+    align-items: center;
     gap: 0 14px;
+    min-height: 22px;
+  }
+  .finance-held > .finance-goes {
+    min-height: 40px;
   }
   /* Its words begin where the sentence before it begins, also in a line of its own on a phone. */
-  .finance-top > .btn {
+  .finance-goes > .btn {
     margin-inline-start: -12px;
   }
   .finance-month {
@@ -69,7 +84,7 @@
   }
   /* The menu that the browser opens has its own plain letters. */
   .finance-month > select > option,
-  .finance-choice > option {
+  .finance-choice > select > option {
     background: var(--above);
     color: var(--pal-text);
   }
@@ -101,7 +116,7 @@
   .finance:focus,
   .finance-accounts:focus,
   .finance-restore:focus,
-  .finance-top > p:focus,
+  .finance-goes > p:focus,
   .finance-head > h2:focus {
     outline: none;
   }
@@ -117,69 +132,84 @@
     color: var(--area);
   }
 
-  /* ---------- Bars that begin at the left, with their words beside them ---------- */
-  .finance-sum {
-    margin-top: 12px;
+  /* ---------- Three numbers ---------- */
+  .finance-sum > div {
+    display: grid;
+    /* All three are equally wide, so none of them moves when another number gets longer. */
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+    max-width: 29rem;
+    gap: 0 14px;
   }
-  .finance-bars,
-  .finance-costs,
-  .finance-months {
+  .finance-sum > div > * {
+    appearance: none;
+    position: relative;
+    z-index: 0;
+    display: grid;
+    justify-items: start;
+    margin: 0;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .finance-sum span:first-child {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .finance-sum :is(.finance-number, [data-words]) {
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .finance-sum > div > p > .finance-number,
+  .finance-sum-room > div > :last-child {
+    font-weight: 600;
+  }
+  /* The same three once more with their cents, as wide as they need to be. Nobody sees them. `useHasRoom` compares them
+     with the room that there is. */
+  .finance-sum > .finance-sum-room {
+    display: block;
+    overflow: hidden;
+    height: 0;
+    max-width: none;
+    visibility: hidden;
+  }
+  .finance-sum-room > div {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: inherit;
+    width: max-content;
+  }
+  .finance-sum-room [data-words]::before {
+    content: attr(data-words);
+  }
+  .finance-sum > .finance-quiet {
+    margin-top: 6px;
+  }
+  .finance-costs {
+    isolation: isolate;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .finance-bar-row,
-  .finance-cost {
-    appearance: none;
-    position: relative;
-    display: grid;
-    align-items: center;
-    width: 100%;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: var(--text-row);
-    line-height: var(--text-row--line-height);
-    text-align: start;
-  }
-  .finance-bar-row {
-    grid-template-columns: 11.5rem minmax(0, 1fr) 7.5rem;
-    gap: 0 14px;
-    padding: 5px 0;
-  }
-  .finance-sum > .finance-bar-row {
-    grid-template-columns: 2.5rem minmax(0, 1fr) 7.5rem;
-  }
   /* The shade hangs out on both sides, so the words never move. */
-  :is(.finance-bar-row, .finance-cost)::before {
+  :is(.finance-sum button, .finance-cost)::before {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0 -10px;
-    border-radius: inherit;
-  }
-  .finance :is(.finance-bars, .finance-sum, .finance-costs) {
-    isolation: isolate;
+    border-radius: var(--radius-sm);
   }
   @media (hover: hover) {
-    :is(.finance-bar-row, .finance-cost):hover::before {
+    :is(.finance-sum button, .finance-cost):hover::before {
       background: var(--wash);
     }
-  }
-  .finance-bar-row[aria-pressed='true']::before {
-    background: var(--pal-accent-soft);
-  }
-  .finance-bar {
-    display: block;
-    width: 100%;
-    height: 9px;
-    fill: var(--area);
-  }
-  .finance [data-tone='out'] {
-    fill: var(--pal-outline);
-    --line: var(--pal-outline);
   }
   /* As under a sum on paper: a thin line, and below it what comes out. */
   .finance-left {
@@ -192,9 +222,38 @@
     font-size: var(--text-row);
     line-height: var(--text-row--line-height);
   }
-  .finance-sum > .finance-left {
-    font-size: var(--text-xl);
-    font-weight: 600;
+
+  /* ---------- After an import ---------- */
+  /* What the models say comes while somebody looks at the page (`useHeld`). Every row keeps its one line until then and
+     after it, and what has no room there is cut. An open line has all of it. */
+  .finance-found {
+    align-items: center;
+    min-height: 40px;
+  }
+  /* Three lines of words below the drawing of a phone. Nobody can tell before how many names have no room in it. */
+  .finance-held {
+    --held-note: calc(3.375rem + 8px);
+    --held-lines: 3;
+  }
+  .finance-held .finance-line > .row-words {
+    display: flex;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .finance-held .finance-line .row-title {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .finance-held .finance-line .row-info {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .finance-held .finance-line .row-info > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* ---------- Lines ---------- */
@@ -206,22 +265,36 @@
     margin-top: 4px;
   }
   .finance-choice {
-    appearance: none;
-    /* As wide as what is chosen, where the browser can. */
-    field-sizing: content;
+    display: inline-flex;
+    align-items: center;
+    position: relative;
     min-width: 0;
     max-width: 100%;
     height: 34px;
     padding: 0 28px 0 12px;
-    border: 0;
     border-radius: var(--round);
     background:
       linear-gradient(45deg, transparent 41%, currentColor 41% 59%, transparent 59%) right 15px center / 5px 5px no-repeat,
       linear-gradient(-45deg, transparent 41%, currentColor 41% 59%, transparent 59%) right 10px center / 5px 5px no-repeat;
     color: var(--pal-text-muted);
-    font: inherit;
     font-size: var(--text-ui);
+  }
+  .finance-choice > span {
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .finance-choice > select {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .finance-choice:has(> select:focus-visible) {
+    box-shadow: var(--ring);
   }
   /* The line at the bottom that says what was saved needs this much, on a phone with two lines of words. */
   .finance input {
@@ -231,7 +304,7 @@
     background-color: var(--pal-hover);
     color: var(--pal-text);
   }
-  .finance-choice:has(> option:not(:first-child):checked) {
+  .finance-choice[data-chosen] {
     background-color: var(--pal-accent-soft);
     color: var(--pal-text);
   }
@@ -339,108 +412,23 @@
     font-size: var(--text-ui);
   }
 
-  /* ---------- More charts ---------- */
-  .finance-key {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .finance-key::before {
-    content: '';
-    align-self: center;
-    width: 12px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--line, var(--area));
-  }
-  .finance-key > strong {
-    color: var(--pal-text);
-    font-variant-numeric: tabular-nums;
-  }
-  .finance-plot {
-    position: relative;
-    margin-top: 10px;
-    padding-inline-start: 3.5rem;
-  }
-  /* Three thin lines, each with its amount in front of it. */
-  .finance-scale {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 150px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    color: var(--pal-text-muted);
-    font-size: var(--text-2xs);
-    pointer-events: none;
-  }
-  .finance-scale > span {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .finance-scale > span::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    left: 3.5rem;
-    height: 1px;
-    background: var(--hair);
-  }
-  .finance-months {
-    position: relative;
-    display: flex;
-  }
-  .finance-months > li {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 72px;
-  }
-  .finance-months button {
-    appearance: none;
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    width: 100%;
-    min-height: 192px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--pal-text-muted);
-    font: inherit;
-    font-size: var(--text-2xs);
-    line-height: 1rem;
-  }
-  .finance-months svg {
-    width: 100%;
-    max-width: 40px;
-    height: 150px;
-    margin-bottom: 6px;
-    fill: var(--area);
-  }
-  @media (hover: hover) {
-    .finance-months button:hover:not(:disabled) {
-      background: var(--wash);
-    }
-  }
-  .finance-months button[aria-current='true'] {
-    color: var(--pal-text);
-    font-weight: 600;
-  }
-  .finance-months button:disabled {
-    opacity: 0.6;
-  }
-  .finance-months small {
-    font-size: inherit;
-  }
-
+  /* ---------- What comes back ---------- */
   .finance-cost {
+    appearance: none;
+    position: relative;
+    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 14px;
+    width: 100%;
     padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    text-align: start;
   }
   /* The way to its reminder stands below the charge, where the names begin. */
   .finance-costs .btn {
@@ -457,74 +445,6 @@
   /* Not taken yet, so the amount is only what is usual. */
   .finance-cost[data-open='true'] > .finance-number {
     color: var(--pal-text-muted);
-  }
-
-  .finance-reading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 16px;
-    min-height: 32px;
-    margin: 0;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-  }
-  /* The space inside the button hangs out, so its words stand in line with the rest. */
-  .finance-reading > .btn {
-    margin-inline: -12px;
-  }
-  .finance-days {
-    position: relative;
-    height: 150px;
-    cursor: pointer;
-    /* A finger that goes up or down still moves the page. */
-    touch-action: pan-y;
-  }
-  .finance-days > svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .finance-days polyline {
-    fill: none;
-    stroke: var(--area);
-    stroke-width: 2px;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-  }
-  .finance-days polyline[data-tone='out'] {
-    fill: none;
-    stroke: var(--pal-outline);
-    stroke-width: 1px;
-  }
-  .finance-here {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: var(--pal-border);
-  }
-  .finance-point {
-    position: absolute;
-    width: 9px;
-    height: 9px;
-    margin: -4px 0 0 -4px;
-    border-radius: 50%;
-    background: var(--area);
-    box-shadow: 0 0 0 2px var(--pal-bg);
-  }
-  .finance-day-names {
-    position: relative;
-    height: 1.5rem;
-    margin-top: 6px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-2xs);
-  }
-  .finance-day-names > span {
-    position: absolute;
-    transform: translateX(-50%);
   }
 
   /* ---------- Taking in a file ---------- */
@@ -571,19 +491,6 @@
   }
 
   @media (max-width: 700px) {
-    /* The words and the number share a line, and the bar has all of the next one. */
-    .finance-bars .finance-bar-row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 3px 14px;
-      padding-block: 6px;
-    }
-    .finance-bars .finance-bar {
-      grid-area: 2 / 1 / auto / -1;
-      height: 7px;
-    }
-    .finance-sum > .finance-bar-row {
-      grid-template-columns: 2rem minmax(0, 1fr) auto;
-    }
     .finance input {
       scroll-margin-bottom: 116px;
     }
@@ -601,19 +508,13 @@
       width: 100%;
       margin-inline-start: 0;
     }
-    .finance-plot {
-      padding-inline-start: 2.75rem;
-    }
-    .finance-scale > span::after {
-      left: 2.75rem;
-    }
   }
 }
 
 /* Fingers need more room than a mouse pointer. */
 @media (pointer: coarse) {
   @layer components {
-    .finance-bar-row,
+    .finance-sum button,
     .finance-cost {
       min-height: 44px;
     }

@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, Transaction } from '../types';
-import { dayByDay, monthByMonth, monthsOf, thisMonth, whatComesBack, whereItWent } from './charts';
-import { daysIn, monthPlus } from './days';
+import { monthsOf, thisMonth, whatComesBack, whereItWent } from './charts';
+import { monthOf } from './days';
 import { dice, line, madeUpAccount } from './madeUp.test.help';
 import { everySeries, findSeries } from './series';
-import { countedAs, monthSums, sidesOf } from './sums';
+import { stretchOf } from './period';
+import { countedAs, sidesOf, sumOf } from './sums';
+
+/** The sums of every month that has a line, oldest first. */
+const monthSums = (rows: readonly Transaction[]) =>
+  monthsOf(rows).reverse().map(month => ({ month, ...sumOf(rows.filter(({ date }) => monthOf(date) === month)) }));
 
 /** What the lines behind 'In', 'Out' and each category add up to. */
 function listed(rows: Transaction[], month: string) {
-  const sideOf = sidesOf(rows, month);
+  const sideOf = sidesOf(rows, stretchOf(month, 'month'));
   const sum = { month, in: 0, out: 0, byCategory: {} as Partial<Record<Category, number>> };
   for (const row of rows.filter(({ date }) => date.startsWith(month))) {
     const side = sideOf(row);
@@ -62,13 +67,13 @@ describe('what counts as in, as out, and as neither', () => {
     const rows = [line('2026-12-02', 'TARGET 1234', -2000, 'Shopping'), line('2026-12-09', 'TARGET 1234', 10000, 'Shopping'), line('2026-12-03', 'H-E-B #1', -4000, 'Groceries')];
     expect(monthSums(rows)).toEqual([{ month: '2026-12', in: 8000, out: 4000, byCategory: { Groceries: 4000 } }]);
     expect(listed(rows, '2026-12')).toEqual(monthSums(rows)[0]);
-    const sideOf = sidesOf(rows, '2026-12');
+    const sideOf = sidesOf(rows, stretchOf('2026-12', 'month'));
     expect(rows.map(row => sideOf(row).as)).toEqual(['in', 'in', 'out']);
     const takenBack = [line('2026-12-04', 'ACME PAYROLL', -1500, 'Income'), line('2026-12-05', 'UNKNOWN THING', -700)];
     expect(listed(takenBack, '2026-12')).toEqual({ month: '2026-12', in: 0, out: 2200, byCategory: { Unclear: 2200 } });
     expect(monthSums(takenBack)[0]).toEqual(listed(takenBack, '2026-12'));
     // another month has its own sums
-    expect(sidesOf([...rows, line('2026-11-02', 'TARGET 1234', -90000, 'Shopping')], '2026-12')(rows[0]!).as).toBe('in');
+    expect(sidesOf([...rows, line('2026-11-02', 'TARGET 1234', -90000, 'Shopping')], stretchOf('2026-12', 'month'))(rows[0]!).as).toBe('in');
   });
   it('has the same lines and sums in 40 made-up accounts where a third of the money goes the other way', () => {
     let turned = 0;
@@ -77,7 +82,7 @@ describe('what counts as in, as out, and as neither', () => {
       const rows = madeUpAccount(seed, '2026-07-01', '2026-12-31', { known: 0.8 }).rows.map(row => (roll.chance(0.33) ? { ...row, amount: -row.amount } : row));
       for (const sum of monthSums(rows)) {
         expect(listed(rows, sum.month)).toEqual(sum);
-        const sideOf = sidesOf(rows, sum.month);
+        const sideOf = sidesOf(rows, stretchOf(sum.month, 'month'));
         if (rows.some(row => row.date.startsWith(sum.month) && sideOf(row).as !== countedAs(row).as)) turned++;
       }
     }
@@ -96,17 +101,17 @@ describe('what counts as in, as out, and as neither', () => {
   });
 });
 
-describe('the five charts', () => {
+describe('numbers of a month', () => {
   const { rows } = madeUpAccount(2, '2025-03-01', '2026-12-20');
   const today = '2026-12-20';
 
-  it('1: this month', () => {
+  it('this month', () => {
     const total = thisMonth(rows, '2026-11');
     expect(total.left).toBe(total.in - total.out);
     expect(total.in).toBeGreaterThan(400000);
     expect(thisMonth([], '2026-11')).toEqual({ month: '2026-11', in: 0, out: 0, left: 0 });
   });
-  it('2: where it went, at most seven and then everything else', () => {
+  it('where it went, at most seven and then everything else', () => {
     const slices = whereItWent(rows, '2026-11');
     expect(slices).toHaveLength(8);
     expect(slices[7]!.label).toBe('Everything else');
@@ -119,18 +124,11 @@ describe('the five charts', () => {
     expect(whereItWent([line('2026-11-03', 'STARLITE LANES', -100)], '2026-11')).toEqual([{ label: 'No category', amount: 100, share: 1 }]);
     expect(whereItWent([line('2026-11-03', 'ACME PAYROLL', 100, 'Income')], '2026-11')).toEqual([]);
   });
-  it('3: month by month, with empty months in between', () => {
-    const bars = monthByMonth(rows, '2026-12');
-    expect(bars.map(bar => bar.month)).toEqual(Array.from({ length: 12 }, (_, index) => monthPlus('2026-01', index)));
-    expect(bars[11]!.out).toBe(thisMonth(rows, '2026-12').out);
-    const few = [line('2026-08-03', 'STARLITE LANES', -100), line('2026-11-03', 'STARLITE LANES', -200)];
-    expect(monthByMonth(few, '2026-11', 4).map(bar => bar.out)).toEqual([100, 0, 0, 200]);
-    expect(monthByMonth(few, '2026-10', 2)).toEqual([{ month: '2026-09', in: 0, out: 0, byCategory: {} }, { month: '2026-10', in: 0, out: 0, byCategory: {} }]);
-    expect(monthByMonth([], '2026-11')).toHaveLength(12);
-    expect(monthsOf(few)).toEqual(['2026-11', '2026-08']);
+  it('the months that have a line, newest first', () => {
+    expect(monthsOf([line('2026-08-03', 'STARLITE LANES', -100), line('2026-11-03', 'STARLITE LANES', -200)])).toEqual(['2026-11', '2026-08']);
     expect(monthsOf([])).toEqual([]);
   });
-  it('4: what comes back, with what is still to come', () => {
+  it('what comes back, with what is still to come', () => {
     const { costs, total } = whatComesBack(findSeries(rows, today), rows, '2026-12');
     expect(costs.length).toBeGreaterThan(5);
     expect(costs[0]).toMatchObject({ name: 'Brookside Apts', amount: 152500, day: '2026-12-01', taken: true, varies: false });
@@ -143,25 +141,10 @@ describe('the five charts', () => {
     expect(names('2026-12')).not.toContain('Spotify');
     expect(whatComesBack([], [], '2026-12')).toEqual({ costs: [], total: 0 });
   });
-  it('5: day by day, next to the month before', () => {
-    const days = dayByDay(rows, '2026-12', today);
-    expect(days.map(day => day.day)).toEqual(Array.from({ length: 31 }, (_, index) => index + 1));
-    expect(days[19]!.total).toBe(thisMonth(rows, '2026-12').out);
-    expect(days[20]).not.toHaveProperty('total');
-    expect(days[29]!.before).toBe(thisMonth(rows, '2026-11').out);
-    expect(days[30]).toEqual({ day: 31 });
-    const grows = days.slice(0, 20).map(day => day.total!);
-    expect(grows).toEqual([...grows].sort((a, b) => a - b));
-    const single = dayByDay([line('2026-02-03', 'STARLITE LANES', -100)], '2026-02', today);
-    expect(single).toHaveLength(daysIn('2026-02'));
-    expect(single.map(day => day.total)).toEqual([0, 0, ...Array(26).fill(100)]);
-    expect(single.every(day => !('before' in day))).toBe(true);
-    expect(dayByDay([], '2027-03', today).every(day => !('total' in day))).toBe(true);
-  });
   it('gives no number that is none, whatever is missing', () => {
     const odd = [line('2026-12-01', '', 0), line('2026-12-01', '', -1), line('2026-12-31', 'DEPOSIT', 5), line('2024-02-29', 'X', -3, 'Unclear')];
     for (const some of [[], odd, odd.slice(0, 1)]) for (const month of ['2026-12', '2024-02', '2030-01']) {
-      const all = JSON.stringify([thisMonth(some, month), whereItWent(some, month), monthsOf(some), monthByMonth(some, month), whatComesBack(findSeries(some, today), some, month), dayByDay(some, month, today)],
+      const all = JSON.stringify([thisMonth(some, month), whereItWent(some, month), monthsOf(some), whatComesBack(findSeries(some, today), some, month)],
         (_, value) => (typeof value === 'number' && !Number.isFinite(value) ? 'NOT A NUMBER' : value));
       expect(all).not.toContain('NOT A NUMBER');
     }

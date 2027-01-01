@@ -1,0 +1,97 @@
+/* Where it went: boxes as big as their amounts, in tints of the ink of the words. */
+@layer components {
+  .finance-where[data-wide] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .finance-boxes {
+    position: relative;
+  }
+  .finance-boxes > button {
+    appearance: none;
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 9px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-align: start;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  body[data-active-mode='dark'] .finance-boxes > button {
+    background: color-mix(in srgb, var(--pal-text) var(--strength-dark), var(--pal-card));
+  }
+  .finance-boxes > button[data-words='none'] {
+    padding: 0;
+  }
+  .finance-boxes > button:is([data-words='small'], [data-words='name']) {
+    padding: 3px 5px;
+    font-size: var(--text-2xs);
+    line-height: 1rem;
+  }
+  /* A name of several words can have a line for each. `boxNames.ts` has looked that they fit. */
+  .finance-boxes > button[data-words='small'] > span:first-child {
+    white-space: normal;
+  }
+  .finance-boxes > button > span + span {
+    /* The muted ink of the page is too faint on the darkest box. */
+    color: color-mix(in srgb, var(--pal-text) 88%, var(--pal-card));
+    font-size: var(--text-xs);
+    line-height: 1rem;
+  }
+  .finance-boxes > button[data-words='small'] > span + span {
+    font-size: inherit;
+  }
+  /* A very small amount beside a very large one. A press a little beside it counts for it: 44 pixels, as in `forFingers.ts`. */
+  .finance-boxes > button[data-thin] {
+    z-index: 2;
+    overflow: visible;
+  }
+  .finance-boxes > button[data-thin]::after {
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+    content: '';
+  }
+  @media (hover: hover) {
+    .finance-boxes > button:hover {
+      box-shadow: 0 0 0 1px var(--ink-out);
+    }
+  }
+  .finance-boxes > button[aria-pressed='true'] {
+    z-index: 1;
+    box-shadow: 0 0 0 1.5px var(--ink-chosen);
+  }
+  .finance-unnamed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--held-lines, none);
+    overflow: hidden;
+    min-height: var(--held-note, 0);
+    margin: 0;
+    padding-top: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+  }
+  .finance-unnamed:empty {
+    padding-top: 0;
+  }
+  .finance-unnamed b {
+    color: var(--pal-text);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+}

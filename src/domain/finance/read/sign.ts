@@ -30,7 +30,7 @@ export const wayOfType = (type: string): Way | undefined =>
 
 /** Money that surely comes in, on an account and on a card. Looked for first: 'ATM FEE REFUND' comes in. 'DEPOSIT' alone can be a shop. */
 const COMES_IN =
-  /\b(?:PAYROLL|DIRECT ?DEP(?:OSIT)?|DIR DEP|SALARY|(?:CHECK|MOBILE|CASH|ATM|REMOTE|BRANCH|COUNTER|ELECTRONIC) DEPOSIT|DEPOSIT FROM|REFUND|REBATE|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?FROM|PURCHASE RETURN|INTEREST (?:PAID|EARNED|PAYMENT)|PAYMENT RECEIVED|PAYMENT ?[-,]* ?THANK ?YOU)\b/;
+  /\b(?:PAYROLL|DIRECT ?DEP(?:OSIT)?|DIR DEP|SALARY|(?:CHECK|MOBILE|CASH|ATM|REMOTE|BRANCH|COUNTER|ELECTRONIC) DEPOSIT|DEPOSIT FROM|REFUND|REBATE|FEE (?:REVERSAL|REVERSED|WAIVED)|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?FROM|PURCHASE RETURN|INTEREST (?:PAID|EARNED|PAYMENT)|PAYMENT RECEIVED|PAYMENT ?[-,]* ?THANK ?YOU)\b/;
 /** Money that surely goes out. */
 const GOES_OUT = /\b(?:PURCHASE|WITHDRAWAL|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?TO|SERVICE (?:FEE|CHARGE)|LATE FEE|ANNUAL FEE|INTEREST CHARGED?|OVERDRAFT|ATM|CHECK ?#? ?\d+)\b/;
 /** The words in the line of a paid card bill. */
@@ -65,8 +65,8 @@ function weigh(usual: number, turned: number): Verdict {
   return turned >= 4 * usual ? 'plus is out' : 'unclear';
 }
 
-/** Asks lines where the words alone tell the way: does the sign fit to them, or is it the other way round? */
-function fromWords(lines: readonly OpenAmount[]): Verdict {
+/** How many lines there are whose words alone tell the way, and whose sign fits to them, or is the other way round. */
+function countWords(lines: readonly OpenAmount[]): [usual: number, turned: number] {
   let [usual, turned] = [0, 0];
   for (const { cents, type, description } of lines) {
     const way = wayOfType(type) ?? wayOfWords(description);
@@ -74,8 +74,10 @@ function fromWords(lines: readonly OpenAmount[]): Verdict {
     if ((way === 'out') === (cents < 0)) usual += 1;
     else turned += 1;
   }
-  return weigh(usual, turned);
+  return [usual, turned];
 }
+
+const fromWords = (lines: readonly OpenAmount[]): Verdict => weigh(...countWords(lines));
 
 /** The paid bill has the other sign than nearly all other lines: so this is the file of a card. */
 function fromCardBill(lines: readonly OpenAmount[]): Verdict {
@@ -90,6 +92,20 @@ function fromCardBill(lines: readonly OpenAmount[]): Verdict {
   if (plus >= 2 && plus >= 4 * minus && billMinus > billPlus) return 'plus is out';
   return minus >= 2 && minus >= 4 * plus && billPlus > billMinus ? 'minus is out' : undefined;
 }
+
+/**
+ * Whether the words of finished lines say that money in and money out are the wrong way round: a salary that went out, or
+ * a paid card bill among money that came in. A few lines alone can be shops with such names.
+ */
+export function isTurned(lines: ReadonlyArray<{ amount: Cents; description: string }>): boolean {
+  const signed = lines.map(({ amount, description }) => ({ cents: amount, description, type: '', settled: true }));
+  const [usual, turned] = countWords(signed);
+  return (turned > 1 && turned > lines.length / 10 && turned >= 4 * usual) || fromCardBill(signed) === 'plus is out';
+}
+
+/** What the words of finished lines say about their signs: `plus is out` means that they are the wrong way round. */
+export const wordsSay = (lines: ReadonlyArray<{ amount: Cents; description: string }>): Verdict =>
+  fromWords(lines.map(({ amount, description }) => ({ cents: amount, description, type: '', settled: true })));
 
 /**
  * What the balance says. The one of an account grows with money that comes in, but the one of a card is what somebody

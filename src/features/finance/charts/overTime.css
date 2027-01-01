@@ -1,0 +1,70 @@
+/* Over time: one line for this time, and a thinner one for the time before. */
+@layer components {
+  .finance-line-plot {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    /* A finger that goes up or down still moves the page. */
+    touch-action: pan-y;
+  }
+  .finance-line-plot > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .finance-line-plot polyline {
+    fill: none;
+    stroke: var(--ink-line);
+    stroke-width: 1.8px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .finance-line-plot polyline[data-follow='in'] {
+    stroke: var(--ink-in);
+  }
+  .finance-line-plot polyline[data-follow='before'] {
+    stroke: var(--ink-out);
+    stroke-width: 1.3px;
+  }
+  .finance-line-here {
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    margin-inline-start: -0.5px;
+    background: var(--ink-base);
+    pointer-events: none;
+  }
+  .finance-line-point {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    border: 1.8px solid var(--ink-line);
+    border-radius: 50%;
+    background: var(--pal-card);
+    pointer-events: none;
+  }
+  .finance-line-point[data-follow='in'] {
+    border-color: var(--ink-in);
+  }
+
+  /* The names of the lines in the reading, each with the ink of its line. */
+  .finance-line-key::before {
+    content: '';
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-inline-end: 7px;
+    border-radius: 2px;
+    background: var(--ink-line);
+  }
+  .finance-line-key[data-follow='in']::before {
+    background: var(--ink-in);
+  }
+  .finance-line-key[data-follow='before']::before {
+    background: var(--ink-out);
+  }
+}
