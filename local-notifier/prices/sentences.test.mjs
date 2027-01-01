@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offerIn, sentencesIn, shapeOf, termsFor } from './sentences.mjs';
+import { offerIn, rowsIn, sentencesIn, shapeOf, termsFor } from './sentences.mjs';
 
 describe('a sentence that gives a group a lower price', () => {
   it.each([
@@ -38,6 +38,23 @@ describe('a sentence that gives a group a lower price', () => {
     ['Show your student ID and get 10% off.', ['students']],
     ['Are you a student? Get 50% off Premium.', ['students']],
     ['Welcome teachers and students! Enjoy this exclusive discount of 40% off.', ['teachers', 'students']],
+    ['Plans start at $30 a month per line with Basic Saver w/55+ Savings.', ['seniors']],
+    ['SNAP Explorer card holders can get $5 admission for up to ten guests.', ['assistance']],
+    ['Seniors 65 and older ride for half fare with a valid ID.', ['seniors']],
+    ['Military (with ID): $18', ['military']],
+    ['Show your EBT card and pay only $5 per person.', ['assistance']],
+    ['Subscribe as a student for just $1 a week.', ['students']],
+    ['College students: unlimited digital access for $1/week', ['students']],
+    ['Get 40% off as a verified student.', ['students']],
+    ['If you receive SNAP or Medicaid, you can get Fernwood Plus for half price.', ['assistance']],
+    ['Members of the military get 10% off year round.', ['military']],
+    ['Nurses, get 3 months of Bramble Premium free!', ['medical']],
+    ['Senior citizens (62 and up) get in free on Wednesdays.', ['seniors']],
+    ['Bramble Student is just $4.99 a month for up to four years.', ['students']],
+    ['For students, a year of Bramble costs just $19.', ['students']],
+    ['Seniors save big: $12 off every ticket.', ['seniors']],
+    ['Student monthly pass $28', ['students']],
+    ['Digital subscription for educators – $5/month', ['teachers']],
     // A lower price without a number.
     ['We offer discounts to students, seniors and first responders.', ['students', 'seniors', 'responders']],
     ['We offer exclusive discounts for active‑duty military, veterans and their families.', ['military']],
@@ -113,6 +130,19 @@ describe('a sentence that gives a group nothing', () => {
     'Do students get 50% off?',
     'Do you have a student discount?',
     'If your student status isn’t verified, we enroll you at 40% off the regular price.',
+    // A fee, a fine or what something costs them elsewhere.
+    'Dance students pay a $35 costume fee.',
+    'Seniors pay a $5 parking fee.',
+    'Students who return books late pay $1 a day.',
+    'The average student pays $1,200 a year for books.',
+    'Students get 1 credit, and the exam is $95.',
+    'Students under 18 need a parent, and parking is $10.',
+    'Medicaid plans with a $0 premium.',
+    // Told of them, or for other people.
+    'Our yoga students save $20 when they bring a friend.',
+    'Read how teachers use Bramble, now 20% off.',
+    'Power for schools, students and teachers at no extra cost.',
+    'College seniors receive a free cap and gown.',
     // It says nothing, or not what.
     'Learn more about our student discount.',
     'Student discount',
@@ -142,6 +172,13 @@ describe('the sentences of a piece of text', () => {
 
   it('gives a question together with its answer as well', () => {
     expect(sentencesIn('Are you a student? Get 50% off.')).toEqual(['Are you a student?', 'Are you a student? Get 50% off.', 'Get 50% off.']);
+  });
+
+  it('joins a group and its price in a list only when a colon leads from one to the other', () => {
+    expect(rowsIn(['Adults (16-64):', '$27', 'Seniors (Ages 65+):', '$24', 'Veterans:', 'Free'])).toEqual(['Seniors (Ages 65+): $24', 'Veterans: Free']);
+    expect(offerIn('Seniors (Ages 65+): $24').groups).toEqual(['seniors']);
+    // A table with its names in the first row, and a label for something else.
+    expect(rowsIn(['Adults', 'Seniors', '$27', '$24', 'Questions from seniors:', '$5', 'Seniors:', 'Lunch for $5'])).toEqual([]);
   });
 });
 

@@ -3,9 +3,9 @@
  * It walks through the source once from the front to the end, so that no page, however odd, can keep it busy for long.
  *
  * @typedef {{ href: string, words: string }} Link
- * @typedef {{ title: string, names: string[], links: Link[], blocks: string[] }} Seen
+ * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], head: { from: number, to: number } | null }} Seen
  *   `names` is what the page says it is called, beside its title. A block is the text of one paragraph, heading or
- *   button; a line break inside of it is '\n'.
+ *   button; a line break inside of it is '\n'. `head` says which blocks are the first main heading.
  */
 
 /** More than this of one page is not read. */
@@ -74,6 +74,18 @@ function namesInData(text) {
   return named.flatMap((one) => [one.name, one.alternateName].flat()).filter((name) => typeof name === 'string').map((name) => tidy(decode(name)));
 }
 
+/**
+ * Some pages write a line twice, once for the eye and once for a program that reads aloud. What people see comes last,
+ * and only that is kept: 'Save 50%. Has footnote 1Save 50%.¹' becomes 'Save 50%.¹'.
+ */
+function onlyOnce(text) {
+  const again = text.length > 30 ? text.indexOf(text.slice(0, 15), 15) : -1;
+  if (again < 0) return text;
+  const second = text.slice(again);
+  // A last sign or two can differ: the number of a footnote.
+  return second.length >= text.length / 3 && text.startsWith(second.slice(0, -2)) ? second : text;
+}
+
 /** Collects the text of the page piece by piece. */
 class Text {
   blocks = [];
@@ -84,6 +96,18 @@ class Text {
   raised = null;
   /** What has come since the last link ended, or null when there was none in this piece. */
   sinceLink = null;
+  /** Where the first main heading with words in it stands among the blocks. */
+  head = null;
+  headFrom = -1;
+
+  beginHead() {
+    this.headFrom = this.blocks.length;
+  }
+
+  endHead() {
+    if (!this.head && this.headFrom >= 0 && this.blocks.length > this.headFrom) this.head = { from: this.headFrom, to: this.blocks.length };
+    this.headFrom = -1;
+  }
 
   /** Links in a row, with nothing or only a stroke between them, are a menu and no sentence. */
   beginLink() {
@@ -112,7 +136,7 @@ class Text {
 
   endPiece() {
     if (this.raised !== null) this.endRaised();
-    const lines = this.piece.split('\n').map(tidy).filter(Boolean);
+    const lines = this.piece.split('\n').map(tidy).filter(Boolean).map(onlyOnce);
     if (lines.length) this.blocks.push(lines.join('\n'));
     this.piece = '';
     this.isJustClosed = false;
@@ -130,6 +154,7 @@ function openTag(name, tag, text, seen) {
   if (name === 'meta') readMeta(tag, seen);
   else if (name === 'br') text.piece += '\n';
   else if (!INLINE.has(name)) text.endPiece();
+  if (name === 'h1') text.beginHead();
   if (name === 'a') {
     text.beginLink();
     const { href, 'aria-label': label } = attributesIn(tag);
@@ -146,6 +171,7 @@ function closeTag(name, text) {
   if (name === 'sup' && text.raised !== null) text.endRaised();
   if (!INLINE.has(name)) text.endPiece();
   else if (name === 'span') text.isJustClosed = true;
+  if (name === 'h1') text.endHead();
 }
 
 /** Goes past a part that nobody reads, and gives where it ends. Its text comes back for the two kinds that say a name. */
@@ -168,9 +194,11 @@ function afterNoTag(html, open) {
 
 /**
  * @param {string} source
+ * @param {boolean} [isCut]  True when the source ends in the middle, because the page was too long. Then its last piece
+ *   of text may be half a sentence, and is left out.
  * @returns {Seen}
  */
-export function readHtml(source) {
+export function readHtml(source, isCut = false) {
   const html = source.slice(0, LONGEST).replace(/\r/g, '');
   const seen = { title: '', names: [], links: [], blocks: [] };
   const text = new Text();
@@ -200,10 +228,12 @@ export function readHtml(source) {
     } else openTag(name, tag, text, seen);
   }
   text.endPiece();
+  if (isCut) text.blocks.pop();
   return {
     title: seen.title,
     names: [...new Set(seen.names.filter(Boolean))],
     links: seen.links.map(({ href, words, label }) => ({ href, words: tidy(words || label).slice(0, 120) })),
-    blocks: text.blocks
+    blocks: text.blocks,
+    head: text.head
   };
 }

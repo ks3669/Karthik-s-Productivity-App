@@ -1,6 +1,5 @@
 import { MOST, isLooked } from './answer.mjs';
 import { makeAsker } from './asker.mjs';
-import { LIST_MAY_BE_ASKED } from './companyList.mjs';
 import { readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
@@ -56,7 +55,7 @@ async function readPages(home, asker) {
       const end = keyOf(answer.url);
       const isSame = pages.some(({ url }) => keyOf(url) === end);
       if (!isPage(answer) || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
-      const seen = readHtml(answer.text);
+      const seen = readHtml(answer.text, answer.cut);
       pages.push({ url: answer.url, seen });
       known.add(end);
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
@@ -70,7 +69,7 @@ async function look(ask, asker) {
   if (refuses) return { state: 'refuses', site: refuses };
   if (!home) return NO_SITE;
   const { site, pages, isShut } = await readPages(home, asker);
-  const offers = offersFrom(pages, site);
+  const offers = offersFrom(pages, site, ask.name);
   if (offers.length) return { state: 'found', site, pages: pages.length, offers };
   // Nobody can say that a site has no lower price after seeing its front page alone.
   return isShut ? { state: 'refuses', site } : { state: 'nothing', site, pages: pages.length };
@@ -78,22 +77,22 @@ async function look(ask, asker) {
 
 /**
  * Looks at a company's own pages for a lower price for a group of people, like students.
- * A plain program: it finds the company's website, picks a few pages about prices and reads their sentences.
+ * A plain program that asks nobody but that company: it guesses the website, picks a few pages about prices and reads their sentences.
  * No model, nothing saved, nothing written to a log.
  *
- * @typedef {{ status: number, url: string, type: string, text: string }} Page
+ * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean }} Page
  *   What one address gave. `status` 0 means no answer: the address was refused, or nothing came in time.
  *   `url` is where it ended after being sent on. `type` is the kind of content in small letters, like 'text/html'.
+ *   `cut` is true when the page was too long and only its first part is there.
  * @typedef {(url: string) => Promise<Page>} Get  Asks one address. It never throws.
  *
  * @param {{ name?: string, site?: string }} ask  What `isAsk` in `answer.mjs` takes.
- * @param {{ get: Get, mayAskList?: boolean }} tools  How pages are asked for. The server gives the real one, tests give
- *   saved pages. `mayAskList` is only for tests of the open company list.
+ * @param {{ get: Get }} tools  How pages are asked for. The server gives the real one, tests give saved pages.
  * @returns {Promise<object>}  What `isLooked` in `answer.mjs` takes. The server adds the moment it was read.
  */
-export async function lookFor(ask, { get, mayAskList = LIST_MAY_BE_ASKED }) {
+export async function lookFor(ask, { get }) {
   try {
-    const looked = await look(ask, makeAsker(get, mayAskList));
+    const looked = await look(ask, makeAsker(get));
     return isLooked(looked) ? looked : NO_SITE;
   } catch {
     // A page nobody has thought of must never become an error on the screen.

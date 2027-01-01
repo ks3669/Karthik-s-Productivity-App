@@ -70,24 +70,42 @@ export function partsOf(title) {
 
 /** Words that say what kind of place it is, and that a name may or may not carry: 'Orangetheory Fitness' is Orangetheory. */
 const KIND = /^(?:gyms?|clubs?|fitness|stores?|company|wholesale|restaurants?|airlines?|hotels?|insurance|bank|streaming|services?)$/;
+/** The same for a name of one word, on the page at exactly that address: 'Ting Internet' at 'ting.com' is Ting. */
+const TRADE = /^(?:internet|mobile|wireless|energy|air|media|tv|music|news|magazine|journal|health|foods?|coffee|markets?|pizza|apps?|learning|games?|studios?|gas|electric|water|telecom|group|brands?|international)$/;
+
+/** Every name a page gives itself, in its title and in the data that it carries. */
+const saidBy = (seen) => [...seen.names, ...[...seen.names, seen.title].flatMap(partsOf)];
+/** The words behind the name, for everything that begins with it. */
+const behind = (seen, words) => saidBy(seen).map(wordsOf).filter((one) => words.every((word, at) => one[at] === word)).map((one) => one.slice(words.length));
 
 /**
- * Whether a page says that it belongs to the company of that name.
- * 'yes' only when one of its names is exactly this one. 'loosely' when the name is a part of a longer one, which can
- * be somebody else: 'Mint' is not 'Mint Mobile'.
+ * Whether a page says that it belongs to the company of exactly that name.
  * @param {import('./html.mjs').Seen} seen
- * @returns {'yes' | 'loosely' | 'no'}
  */
 export function isNamed(seen, name) {
   const wanted = lettersOf(name);
   const words = wordsOf(name);
-  const said = [...seen.names, ...partsOf(seen.title)];
-  if (!wanted) return 'no';
-  if (said.some((one) => lettersOf(one) === wanted)) return 'yes';
-  const starts = said.map(wordsOf).filter((one) => words.every((word, at) => one[at] === word));
-  // A name of two words or more with only the kind of place behind it is still that name.
-  if (words.length > 1 && starts.some((one) => one.slice(words.length).every((word) => KIND.test(word)))) return 'yes';
-  // Inside of a longer name, or written as one word with what follows: 'orangetheoryfitness'.
-  const isPart = (one) => ` ${wordsOf(one).join(' ')} `.includes(` ${words.join(' ')} `) || (wanted.length >= 6 && lettersOf(one).startsWith(wanted));
-  return said.some(isPart) ? 'loosely' : 'no';
+  if (!wanted) return false;
+  if (saidBy(seen).some((one) => lettersOf(one) === wanted)) return true;
+  // 'Strava Subscription' is Strava. A name of two words or more with only the kind of place behind it is still that name.
+  return behind(seen, words).some((rest) => rest.every((word) => BOUGHT.has(word) || (words.length > 1 && KIND.test(word))));
+}
+
+/**
+ * Whether a page calls itself by a longer name that begins with this one. That can be somebody else: 'Ironwood Forge'
+ * is not 'Ironwood'. So it only counts on the page at exactly that address, and for a name of one word only when what
+ * follows is the trade it is in.
+ */
+export function isNamedLonger(seen, name) {
+  const words = wordsOf(name);
+  if (!words.length) return false;
+  return behind(seen, words).some(([next]) => next !== undefined && (words.length > 1 || KIND.test(next) || TRADE.test(next)));
+}
+
+/** How a long name is often made short in an address: 'The New York Times' gives 'nytimes' and 'nyt'. */
+export function shortNamesOf(name) {
+  const words = allWordsOf(name).map((word) => word.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+  if (words.length < 3) return [];
+  const first = words.map((word) => word[0]);
+  return [`${first.slice(0, -1).join('')}${words.at(-1)}`, first.join('')];
 }

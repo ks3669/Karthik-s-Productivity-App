@@ -28,16 +28,3 @@ export function makeWeb(places) {
     endOf: (url) => answer(url).url
   };
 }
-
-/** What the open company list answers about one name: entries with their websites. */
-export function makeList(name, entries) {
-  const api = 'https://www.wikidata.org/w/api.php?format=json';
-  const json = (data) => ({ text: JSON.stringify(data), type: 'application/json' });
-  return {
-    [`${api}&action=wbsearchentities&language=en&uselang=en&type=item&limit=7&search=${encodeURIComponent(name)}`]:
-      json({ search: entries.map(({ id, label, description, aliases }) => ({ id, label, description, aliases })) }),
-    ...Object.fromEntries(entries.map(({ id, sites = [] }) => [`${api}&action=wbgetclaims&property=P856&entity=${id}`, json({
-      claims: sites.length ? { P856: sites.map((site) => ({ rank: 'normal', mainsnak: { datavalue: { value: site.url ?? site } }, ...site.more })) } : {}
-    })]))
-  };
-}

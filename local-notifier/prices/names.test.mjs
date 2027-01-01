@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyIn, companyOf, hostIn, isNamed, slugOf, wordsOf } from './names.mjs';
+import { companyIn, companyOf, hostIn, isNamed, isNamedLonger, shortNamesOf, slugOf, wordsOf } from './names.mjs';
 
 const page = (title, ...names) => ({ title, names });
 
@@ -22,6 +22,10 @@ describe('names of companies and their addresses', () => {
     expect(['Spotify Premium', 'Headspace App', 'Premium', 'Max Premium', 'Planet Fitness Membership'].map(companyIn)).toEqual(['Spotify', 'Headspace', 'Premium', 'Max Premium', 'Planet Fitness']);
   });
 
+  it('makes a long name short as an address does', () => {
+    expect(['The New York Times', 'Fernwood & Sons Book Club', 'Anytime Fitness'].map(shortNamesOf)).toEqual([['nytimes', 'nyt'], ['fsbclub', 'fsbc'], []]);
+  });
+
   it('compares words without signs, accents and endings', () => {
     expect(wordsOf('The Café & Bar, LLC')).toEqual(['cafe', 'bar']);
   });
@@ -35,22 +39,25 @@ describe('whether a page belongs to a company', () => {
     ['Ironwood Fitness', page('Ironwood Fitness in Tucson, AZ')],
     ['Ironwood Fitness', page('Ironwood Fitness Gyms: Join Today')],
     ['Ironwood', page('Climb with us', 'Ironwood')],
+    ['Fernwood+', page('Fernwood+ Membership | Start today')],
+    ['Day Lamp', page('Light for life', 'Day Lamp | Your Light for Life')],
     ['Ironwood', page('Ironwood Official Site')],
     ['Amazon', page('Amazon.com. Spend less. Smile more.')],
     ['Disney Plus', page('Disney+ | Stream now')],
     ['Barnes and Noble', page('Books | Barnes & Noble®')],
     ['The Glasshouse Museum', page('Glasshouse Museum')]
   ])('sees %s in its own page', (name, seen) => {
-    expect(isNamed(seen, name)).toBe('yes');
+    expect(isNamed(seen, name)).toBe(true);
   });
 
   it.each([
-    ['Ironwood', page('Ironwood Forge | Hand-made gates', 'Ironwood Forge')],
-    ['Mint', page('Mint Mobile | Wireless that is easy')],
-    ['Orangetheory', page('Workout | Orangetheory Fitness')],
-    ['Ironwood Fitness', page('Ironwood Fitness Equipment Supply')]
-  ])('is not sure about %s in the page of a longer name', (name, seen) => {
-    expect(isNamed(seen, name)).toBe('loosely');
+    ['Ting', page('Fiber for US Cities | Ting Internet'), true],
+    ['Orangetheory', page('Workout | Orangetheory Fitness'), true],
+    ['Ironwood Fitness', page('Ironwood Fitness Equipment Supply'), true],
+    ['Ironwood', page('Ironwood Forge | Hand-made gates', 'Ironwood Forge'), false],
+    ['Calm', page('Keep Calm Mobile'), false]
+  ])('sees in %s a name that goes on, and never takes it for the exact one', (name, seen, isLonger) => {
+    expect([isNamed(seen, name), isNamedLonger(seen, name)]).toEqual([false, isLonger]);
   });
 
   it.each([
@@ -59,6 +66,6 @@ describe('whether a page belongs to a company', () => {
     ['Calm', page('Keeping calmer waters clean')],
     ['Ironwood', page('')]
   ])('does not see %s where it is not', (name, seen) => {
-    expect(isNamed(seen, name)).toBe('no');
+    expect([isNamed(seen, name), isNamedLonger(seen, name)]).toEqual([false, false]);
   });
 });

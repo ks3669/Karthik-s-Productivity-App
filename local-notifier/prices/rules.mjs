@@ -79,8 +79,9 @@ export function readRules(text) {
  * @param {import('./look.mjs').Page} page
  * @returns {(url: string) => boolean}
  */
-export function rulesFrom({ status, text }) {
-  if (status >= 200 && status < 300) return readRules(text);
+export function rulesFrom({ status, text, cut }) {
+  // Of a file that was cut off, the last line may be half a rule.
+  if (status >= 200 && status < 300) return readRules(cut ? text.slice(0, Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r'), 0)) : text);
   const isUnknown = status === 0 || status === 429 || status >= 500;
   return () => !isUnknown;
 }

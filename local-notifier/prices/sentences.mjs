@@ -18,18 +18,18 @@ import { MOST } from './answer.mjs';
  */
 
 const DEGREE = '(?:(?:full|part)[- ]time |college |university |high[- ]school |graduate |grad |undergraduate |medical |nursing |law |k-12 |verified |eligible |qualified |qualifying |current |active |enrolled |registered |international |post-secondary )*';
-const STAFF = '(?:professionals?|workers?|staff|personnel|employees?|heroes)';
+const STAFF = '(?:professionals?|providers?|workers?|staff|personnel|employees?|heroes)';
 const AGE = '(?:5[05]|6[0-9])';
-const AID = '(?:snap|ebt|medicaid|wic|tanf|ssi|calfresh|medi-cal|food stamps?|government[- ]assistance|public[- ]assistance)';
+const AID = '(?:snap|ebt|medicaid(?! (?:plans?|coverage|insurance|managed|providers?|services))|wic|tanf|ssi|calfresh|medi-cal|food stamps?|government[- ]assistance|public[- ]assistance)';
 
 /** The words for each group. Those in `short` are also used to describe things, like 'military time' or 'senior manager'. */
 const PEOPLE = [
-  { group: 'assistance', words: `(?:${AID}(?: ?(?:,|or|and|\\/|&) ?)?)+(?: (?:ebt|card ?holders?|recipients?|participants?|beneficiaries|members|households|benefits|cards?|programs?))*|low-income (?:families|households|individuals|customers|people|members|riders)` },
+  { group: 'assistance', words: `(?:${AID}(?: ?(?:,|or|and|\\/|&) ?)?)+(?: (?:ebt|(?:[a-z]+ )?card ?holders?|recipients?|participants?|beneficiaries|members|households|benefits|programs?))*|low-income (?:families|households|individuals|customers|people|members|riders)` },
   { group: 'medical', words: `(?:${DEGREE}|registered )nurses|(?:medical|health ?care|hospital|front-?line)(?: (?:and|&) (?:medical|health ?care|hospital))? ${STAFF}|nurse practitioners|doctors|physicians`, short: 'nurse' },
   { group: 'students', words: `${DEGREE}(?:students|undergraduates|undergrads)`, short: `${DEGREE}student` },
   { group: 'teachers', words: '(?:k-12 |certified |school |eligible |verified |qualified |full-time )*(?:teachers|educators|faculty(?: members?)?(?: (?:and|&) staff)?|professors|homeschoolers)', short: '(?:k-12 |certified |school |verified )*(?:teacher|educator|professor)' },
-  { group: 'military', words: '(?:active[- ]duty |retired |former |u\\.?s\\.? |eligible |verified |qualified |current )*(?:veterans|service ?members|servicemen|reservists|national guard(?: members?)?|armed forces(?: members?)?|military (?:members?|personnel|families|spouses|veterans|service ?members?|community|staff|customers|households)|active[- ]duty(?: members)?(?! (?:military|service)))', short: '(?:active[- ]duty |retired |former |u\\.?s\\.? |eligible |verified )*(?:military|veteran|service ?member)' },
-  { group: 'seniors', words: `seniors|senior citizens?|older adults|(?:adults|guests|people|members|customers|those|anyone|age[sd]?)(?: who are)?(?: age[sd]?)? (?:${AGE}) ?(?:\\+|(?:years? )?(?:and|or|&) (?:over|older|up|above|better))|${AGE}\\+`, short: 'senior' },
+  { group: 'military', words: '(?:active[- ]duty |retired |former |u\\.?s\\.? |eligible |verified |qualified |current )*(?:members of the (?:u\\.?s\\.? )?(?:military|armed forces)|veterans|service ?members|servicemen|reservists|national guard(?: members?)?|armed forces(?: members?)?|military (?:members?|personnel|families|spouses|veterans|service ?members?|community|staff|customers|households)|active[- ]duty(?: members)?(?! (?:military|service)))', short: '(?:active[- ]duty |retired |former |u\\.?s\\.? |eligible |verified )*(?:military|veteran|service ?member)' },
+  { group: 'seniors', words: `(?:aarp members|seniors|senior citizens?|older adults)(?:,? (?:age[sd]? )?${AGE} ?(?:\\+|(?:years? )?(?:and|or|&) (?:over|older|up|above|better)))?|(?:adults|guests|people|members|customers|riders|visitors|passengers|residents|patrons|those|anyone|age[sd]?)(?: who are)?(?: age[sd]?)? (?:${AGE}) ?(?:\\+|(?:years? )?(?:and|or|&) (?:over|older|up|above|better))|${AGE}\\+`, short: 'senior' },
   { group: 'responders', words: '(?:active |retired )*(?:first[- ]responders?|fire ?fighters?|police officers?|law enforcement(?: officers?| personnel)?|emts?|ems(?: (?:workers|personnel|professionals))?|paramedics?)', short: 'police' }
 ];
 
@@ -38,15 +38,21 @@ const IN_CAPITALS = /\b(?:SNAP|WIC|SSI|EBT|TANF|EMTs?|EMS)\b/;
 const PLAIN_TWINS = /\b(?:snap|wic|ssi|ebt|tanf|emts?|ems)\b/i;
 
 /** Words that turn a lower price for a group into a thing with a name: 'student discount', 'senior tickets'. */
-const KIND = '(?:plans?|memberships?|subscriptions?|offers?|deals?|tiers?|tickets?|pass(?:es)?|admission|fares?|editions?|licen[sc]es?|specials?|promo(?:tion)?s?|pricing|prices?|rates?|savings|packages?|packs?)';
+export const KIND = '(?:plans?|memberships?|subscriptions?|offers?|deals?|tiers?|tickets?|pass(?:es)?|admission|fares?|editions?|licen[sc]es?|specials?|promo(?:tion)?s?|pricing|prices?|rates?|savings|packages?|packs?)';
+/** What shows that somebody belongs to a group. */
+const PROOF = '(?:ids?|identification|cards?|e-?mails?(?: address)?|status|verification)';
+/** 'Student monthly pass' is a student pass. */
+const HOW_LONG = '(?:(?:monthly|annual|yearly|weekly|season|semester|summer|digital) )?';
 /** After one of the short words, only this can follow. 'Senior manager' and 'military jacket' are no people with a price. */
-const AFTER_SHORT = new RegExp(`^(?:['’]s)?(?:\\s*$|\\s*[,.;:)!?/&+|–—]|\\s+-\\s|\\s+(?:and|or|with|who|at|in|you|get|gets|save|saves|receive|receives|pay|pays|free|id|ids|status|e-?mail|identification|discount(?:s|ed)?|${KIND}|[$€£\\d(])(?![a-z]))`);
+const AFTER_SHORT = new RegExp(`^(?:['’]s)?(?:\\s*$|\\s*[,.;:)!?/&+|–—]|\\s+\\(|\\s+-\\s|\\s+(?:and|or|for|with|who|at|in|you|get|gets|save|saves|receive|receives|pay|pays|free|discount(?:s|ed)?|${HOW_LONG}${KIND}|${PROOF}|[$€£\\d(])(?![a-z])|\\s+(?:is|costs|starts at) (?:just |only )?[$€£])`);
 
 /** People who are meant when such a word stands before them: customers of a school, or a crowd to be proud of. */
-const NOT_THEM = /(?:\b(?:new|first[- ]time|beginner|prospective|incoming|future|their|his|her|these|million|millions|thousands?|hundreds?|(?<![$€£\d.,])\d+(?:[.,]\d+)*[km]?\+?)(?: of)?(?: (?:other|fellow|happy|active))?|\bhigh[- ]school(?=\s+seniors)|\bjuniors (?:and|or|&)|-)\s*$/;
+const NOT_THEM = /(?:\b(?:new|first[- ]time|beginner|prospective|incoming|future|their|his|her|these|million|millions|thousands?|hundreds?|(?<![$€£\d.,])\d+(?:[.,]\d+)*[km]?\+?)(?: of)?(?: (?:other|fellow|happy|active))?|-)\s*$/;
+/** 'College seniors' are in their last year of school, and not old. */
+const LAST_YEAR = /\b(?:high[- ]school|college|university|graduating|juniors (?:and|or|&))\s*$/;
 /** 'Your students' are somebody else's customers, but 'your student ID' and 'our student plan' are about the reader. */
-const SOMEBODYS = /\b(?:your|our|my)(?: (?:other|fellow|happy|active))?\s*$/;
-const THEIR_OWN = new RegExp(`^ (?:ids?|identification|status|cards?|e-?mail|discount(?:s|ed)?|${KIND})\\b`);
+const SOMEBODYS = /\b(?:your|our|my)(?: [a-z]+)?\s*$/;
+const THEIR_OWN = new RegExp(`^ (?:${PROOF}|discount(?:s|ed)?|${KIND})\\b`);
 /** And these things are called after people, but are for everybody. */
 const NOT_FOR_THEM = new RegExp(`^(?:'s?\\s+(?!discount|${KIND}\\b)[a-z]|\\s*(?:day|days|memorial|affairs|administration|hospitals?|homes?|association|union|living|center|housing|loans?|debt|athletes?|drivers?|of the)\\b)`);
 
@@ -60,9 +66,12 @@ const PERCENT = '\\d{1,3}(?:\\.\\d+)?\\s?(?:%|percent)';
 const CUT = [
   `${UP_TO}(?:${PERCENT}|${AMOUNT})${PER} (?:off|discounts?|savings?|less|cheaper|reduction)\\b`,
   `\\b(?:sav(?:e|es|ing|ings)|discounts?|reduction) ${UP_TO}(?:${PERCENT}|${AMOUNT})${PER}(?: (?:off|or more))?`,
-  '\\bhalf[- ](?:price|off)\\b',
+  '\\bhalf[- ](?:price|off|fares?)\\b',
+  '(?<=\\bpays? )half\\b',
+  '\\bhalf (?:of )?the (?:regular |usual |normal |full )?price\\b',
   '\\bno (?:(?:monthly|annual|maintenance|service|enrollment|sign-?up|activation|membership|joining|initiation|startup) )*(?:fees?|charge|cost)\\b',
-  '\\b(?:at )?no (?:extra |additional )?cost\\b',
+  // 'At no extra cost' only says that a thing is included.
+  '\\b(?:at )?no cost\\b',
   '\\b(?:fees?|costs?|charges?) (?:is|are|will be) waived\\b',
   '\\bwaived? (?:the |your |our )?(?:[a-z]+ ){0,3}fees?\\b'
 ].join('|');
@@ -72,6 +81,8 @@ const LOWER_WORD = '\\b(?:discounts?|discounted (?:[a-z]+ )?(?:rates?|prices?|pr
 
 /** Money after one of these is what to spend first, or what it used to cost. */
 const NO_OFFER_BEFORE = /\b(?:over|above|under|exceed(?:s|ing)?|at least|minimum(?: of)?|spend(?:ing)?|orders? (?:of|over)|purchases? (?:of|over)|worth(?: of)?|valued? (?:at|of)|regular(?:ly)?|normal(?:ly)?|usual(?:ly)?|original(?:ly)?|retail|instead of|compared (?:to|with)|was|were|more than)(?: price)?(?: of)?\s*$/;
+/** A fee on top, like one for a costume or for parking, is no price of what the company sells. */
+const A_FEE = /^(?: (?!(?:plus|and|with|no|or|without|per|admission|entry|entrance|membership|registration)\b)[a-z-]+){0,2} (?:fees?|deposit|charge|surcharge|fine|penalty|copay)\b/;
 const MILLIONS = /^\s?(?:k|m|b|million|billion|thousand)\b/;
 
 const pattern = (source) => new RegExp(source, 'g');
@@ -93,11 +104,12 @@ const count = (text, letter) => text.split(letter).length - 1;
 function letterFor(letter, text, from, to, isShort) {
   const before = text.slice(0, from);
   const after = text.slice(to);
-  if (letter === 'P' && (NO_OFFER_BEFORE.test(before) || MILLIONS.test(after))) return 'T';
+  if (letter === 'P' && (NO_OFFER_BEFORE.test(before) || MILLIONS.test(after) || A_FEE.test(after))) return 'T';
   // 'Members of the military' and 'their families' are a part of the group beside them.
   if (letter === 'O' && (/\btheir (?:immediate )?$/.test(before) || /^ of\b/.test(after))) return '';
   if (letter !== 'G') return letter;
   if (isShort && !AFTER_SHORT.test(after)) return 'X';
+  if (/^seniors?$/.test(text.slice(from, to)) && LAST_YEAR.test(before)) return 'X';
   if (SOMEBODYS.test(before) && !THEIR_OWN.test(after)) return 'X';
   return NOT_THEM.test(before) || NOT_FOR_THEM.test(after) ? 'X' : 'G';
 }
@@ -107,7 +119,7 @@ function letterFor(letter, text, from, to, isShort) {
  * @returns {{ shape: string, groups: string[] }}
  */
 export function shapeOf(sentence) {
-  const text = sentence.replace(/[’‘]/g, "'").replace(/[\u2010\u2011]/g, '-').replace(/\s+/g, ' ');
+  const text = sentence.replace(/[’‘]/g, "'").replace(/[\u2010\u2011]/g, '-').replace(/\bw\/ ?(?=[\p{L}\d])/giu, 'with ').replace(/\s+/g, ' ');
   const low = text.toLowerCase();
   // Letters that change their length when they become small would move everything behind them.
   if (low.length !== text.length) return { shape: '', groups: [] };
@@ -144,7 +156,7 @@ const OTHERS = `(?:,? (?:and|or|&) (?:${WORD} ){0,2}?(?:more|others|employees|wo
 const WHO = `${ONE}(?:${AND}(?:${WORD},? ){0,3}?${ONE})*${FAMILY}${OTHERS}`;
 const PRICE = '[CPF]';
 const IS = "(?:can|may|could|will|now|also|always|still|both|all|who|automatically|each|even|only|'ll)";
-const GET = '(?:get|gets|receive|receives|enjoy|enjoys|pay|pays|save|saves|qualify for|are eligible for|are eligible to receive|are entitled to|join|joins|join for|start at|starts at|start from|take|access|have access to|score|unlock|claim|redeem|try|subscribe for|sign up for|ride|rides|eat|eats|enter|enters|attend|visit|train|play|fly|stay|park|use|travel|ski|get in|upgrade)';
+const GET = '(?:get|gets|receive|receives|enjoy|enjoys|pay|pays|save|saves|qualify for|are eligible for|are eligible to receive|are entitled to|join|joins|join for|subscribe at|sign up at|start at|starts at|start from|take|access|have access to|score|unlock|claim|redeem|try|subscribe for|sign up for|ride|rides|eat|eats|enter|enters|attend|visit|train|play|fly|stay|park|use|travel|ski|get in|upgrade)\\b';
 const THAT = `(?:,? ?(?:with|who|at|in|from|enrolled|attending|over|under|age[sd]?|of) [^A-Z;:]{1,70}?,?)?`;
 
 /** A chain that has everybody in it as well, like 'individuals, students and families', is not for a group. */
@@ -176,30 +188,45 @@ const WAYS = [
   `\\b(?:if|when|while|as long as) (?:you|they)(?:'re| are) (?:${WORD} ){0,4}?(?<who>${WHO})\\b[^?]*?(?<price>[CPFW])`,
   `(?<price>[CPFW])[^?;]*?\\b(?:if|when|while|as long as) (?:you|they)(?:'re| are) (?:${WORD} ){0,4}?(?<who>${WHO})`,
   `(?:^|[,.;:] ?)as an? (?:${WORD} ){0,3}?(?<who>${WHO}),? (?:you|they)[^?]*?(?<price>[CPFW])`,
+  // "Subscribe as a student for just $1 a week", "Get 40% off as a verified student"
+  `\\b(?:subscribe|join|sign up|register|enroll) as an? (?:${WORD} ){0,2}?(?<who>${WHO}) (?:for|at|from) (?:(?:just|only|an?) )?(?<price>[CPF])`,
+  `(?<price>[CPF])(?<gap>${gap(4)}) as an? (?:${WORD} ){0,2}?(?<who>${WHO})(?= ?(?:$|[.,!)]))`,
+  // "If you receive SNAP, you can get Premium for half price"
+  `\\b(?:if|when) you (?:receive|have|get|use|qualify for|participate in|are on|are enrolled in) (?:${WORD} ){0,2}?(?<who>${WHO}),? [^?]*?(?<price>[CPF])`,
+  // "Nurses, get 3 months free", "Seniors save big: $12 off every ticket", "For students, a year costs just $19"
+  `^(?<who>${WHO})[,!] ${GET}(?<gap>${gap(7)}) (?<price>[CPF])`,
+  `(?<who>${WHO}) (?:can )?save (?:big|more|even more)? ?[:!–—-] ?(?<price>C)`,
+  `^for (?<who>${WHO}),(?<gap>${gap(6)}) (?:is|are|costs?|starts? at) (?:(?:just|only) )?(?<price>[CPF])`,
+  // "Premium Student is just $4.99 a month", where the group is a part of the name of the plan
+  `^(?!(?:the|an?|each|every|one|per|your|our|my) )(?:${WORD} ){1,3}?(?<who>G) (?:is|costs|starts at) (?:(?:just|only) )?(?<price>P)`,
+  // "College students: unlimited digital access for $1 a week"
+  `^(?<who>${WHO}) ?[:–—-] ?(?:${WORD} ){0,3}?(?:access|admission|entry|memberships?|subscriptions?|premium|plans?) (?:for|at|from) (?:(?:just|only) )?(?<price>[CPF])`,
   // "Are you a student? Get 50% off.", "Welcome teachers! Enjoy 40% off."
-  `^(?:are you (?:an? )?(?:${WORD} ){0,3}?|(?:welcome|attention|calling all|hey|hello|hi),? )?(?<who>${WHO})[?!] [^?]*?(?<price>[CPF])`,
+  `^(?:are you (?:an? )?(?:${WORD} ){0,3}?|(?:do you )?(?:qualify for|receive|have|on) |(?:welcome|attention|calling all|hey|hello|hi),? )?(?<who>${WHO})[?!] [^?]*?(?<price>[CPF])`,
   // "10% monthly student discount", "$5 senior tickets", "50% off the student plan"
   `(?<price>[CPFN])(?:,? (?:on|off|for|with))?(?<gap>(?: ${WORD}){0,4}?) (?<who>${WHO}) (?:W|${KIND})\\b`,
   // "Only $30 a month per line on our Basic plan with student savings"
   `(?<price>[CPF])(?<gap>(?: (?!when |if )${WORD}){0,10}?) (?:on|with) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:W|${KIND})\\b`,
   // "Student plan: $4.99 a month", "Military discount – 15% off"
-  `(?<who>${WHO}) (?:W|${KIND})(?: (?:W|${KIND}))*(?<gap>(?:[ ,:–—-]+${WORD}){0,6}?)[ ,:–—-]+(?<price>[CPFN])`,
+  `(?<who>${WHO}) (?:W|${HOW_LONG}${KIND})(?: (?:W|${KIND}))*(?<gap>(?:[ ,:–—-]+${WORD}){0,6}?)[ ,:–—-]+(?<price>[CPFN])`,
+  // "Digital subscription for educators – $5 a month"
+  `\\b(?:access|${KIND}) for (?<who>${WHO}) ?[:–—-] ?(?:(?:just|only|from) )?(?<price>[CPF])`,
   // "Premium Student free for 1 month", "Students: 50% off", "Seniors (65+) $12"
   `(?:^|[,.;:|(•] ?|\\b(?:premium|plus|pro|prime|individual) )(?:(?:all|active|verified|retired) )*(?<who>${WHO})(?: ?[:–—-] ?(?<gap>(?:${WORD} ){0,3}?)| (?:(?:just|only|now|are|is|go|in|at|for|from|an?|your|the|first) ){0,3}?)(?<price>[CPF])`,
   // "50% off (verified students)"
   `(?<price>[CPF])(?<gap>${gap(3)}) ?[(–—:-]+ ?(?:${WORD} ){0,2}?(?<who>${WHO})(?= ?(?:\\)|$|[.!*]))`,
   // "Show your student ID and get 10% off"
-  `\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b[^?]*?(?<price>[CPFW])`,
-  `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b`
+  `\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) ${PROOF}\\b[^?]*?(?<price>[CPFW])`,
+  `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) ${PROOF}\\b`
 ].map((way) => new RegExp(way, 'dg'));
 
 /** Sentences about something else, however much money and however many students they name. */
-const ABOUT_OTHERS = /\b(?:donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|(?:on|an) average|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?|tuition|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
+const ABOUT_OTHERS = /\b(?:donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) friends?|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?|tuition|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
 /** What was, or is not. */
 const NOT_SO = /\b(?:not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|without|exclud\w+|except|ineligible|unavailable|expired?|ended)\b/;
 const NO_HARM = /\b(?:not (?:just|only)|no (?:commitment|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|don't (?:miss|forget|wait|worry))\b/g;
 /** Somebody else does it, or it is told of them. */
-const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet) (?:the )?$/;
+const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet|how|why|what|where|because|watch) (?:the )?$/;
 /** Lists where the price belongs to a thing and not to what the company sells. */
 const SAFE_PLURALS = new Set(['orders', 'plans', 'memberships', 'subscriptions', 'tickets', 'purchases', 'prices', 'rates', 'classes', 'sessions', 'months', 'weeks', 'days', 'years', 'products', 'items', 'services', 'courses', 'passes', 'accounts', 'fees', 'programs', 'visits', 'licenses', 'options', 'features', 'tools', 'rides', 'fares', 'stays', 'meals', 'entrees', 'accessories', 'discounts', 'times', 'dues', 'offers', 'deals', 'taxes',
   'is', 'as', 'this', 'plus', 'its', 'us', 'always', 'access', 'pass', 'class', 'fitness', 'express', 'news', 'yes', 'press', 'less', 'process', 'business', 'sports', 'sunglasses', 'starts', 'includes', 'comes', 'applies']);
@@ -209,6 +236,8 @@ const SAFE_PLURALS = new Set(['orders', 'plans', 'memberships', 'subscriptions',
  * a lunch, while "50% off all plans for seniors" is an offer. A word with a capital letter is the name of a product.
  */
 function isTogether(words, original) {
+  // "Students get one credit, and the exam is $95": a new thing begins behind the comma, and the price is its own.
+  if (/, (?:and|but|while) (?:[a-z-]+ ){1,4}?(?:is|are|costs?)$|, (?:and|but|while) (?:[a-z-]+ ){1,4}?(?:is|are|costs?) /.test(words.trimEnd())) return false;
   const names = new Set(original.split(/[^\p{L}\p{N}'’]+/u).filter((word) => /^\p{Lu}/u.test(word)).map((word) => word.toLowerCase()));
   return words.split(/[^a-z']+/).every((word) => !/[a-z]{2}s$/.test(word) || SAFE_PLURALS.has(word) || names.has(word));
 }
@@ -223,7 +252,7 @@ function groupsBy(way, { shape, groups }, original) {
     const start = Math.max(0, ...[';', '. ', '! ', ' but ', ': '].map((stop) => shape.lastIndexOf(stop, fit.index)));
     const around = `${shape.slice(start, fit.index + fit[0].length)}${shape.slice(fit.index + fit[0].length).split(/[,;.(–—]/)[0].split(' ').slice(0, 7).join(' ')}`;
     const isTold = from === fit.index && TOLD_OF_THEM.test(shape.slice(0, from));
-    const isTheirs = /\b(?:your|our|my|every|each|\d+)\b/.test(who);
+    const isTheirs = /\b(?:your|our|my|every|each|\d+)\b/.test(who.replace(/\([^)]*\)/g, ''));
     if (isTold || isTheirs || NOT_SO.test(around.replace(NO_HARM, ' ')) || !isTogether(between, original)) continue;
     const first = count(shape.slice(0, from), 'G');
     found.push({ price, groups: groups.slice(first, first + count(shape.slice(from, to), 'G')) });
@@ -248,6 +277,11 @@ export function tellingOf(sentences) {
   return telling;
 }
 
+/** True when something in a sentence speaks against an offer, whoever it is for. */
+export const isAgainst = (said, shape) => UNFINISHED.test(said) || ABOUT_OTHERS.test(shape) || NOT_SO.test(shape.replace(NO_HARM, ' '));
+/** True for a sentence with a beginning and an end. Half a sentence is shown only when there is no whole one. */
+export const isWhole = (said) => /^[\p{Lu}\p{N}$€£“"]/u.test(said) && /[.!”"]$/.test(said);
+
 const WORTH = { C: 30, P: 28, N: 28, F: 24, W: 8 };
 
 /**
@@ -268,11 +302,10 @@ export function offerIn(sentence) {
   const groups = [...new Set(found.flatMap((one) => one.groups))].slice(0, MOST.groups);
   const worth = Math.max(...found.map(({ price }) => WORTH[price]));
   const hasNumber = /[\d]\s?(?:%|percent)|[$€£]\s?\d/.test(said) ? 4 : 0;
-  const isWhole = /^[\p{Lu}\p{N}$€£“"]/u.test(said) && /[.!”"]$/.test(said) ? 3 : 0;
   // Some pages say everything twice, once for the eye and once for those who listen to it.
   const isDoubled = /(.{15,}?).*?\1/.test(said) ? 12 : 0;
   const goesOn = /[:,]$/.test(said) ? 6 : 0;
-  return { groups, said, score: worth + hasNumber + isWhole + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn };
+  return { groups, said, score: worth + hasNumber + (isWhole(said) ? 3 : 0) + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn };
 }
 
 /** What ends with a dot and is no end of a sentence. */
@@ -299,6 +332,22 @@ export function sentencesIn(block) {
     sentences.push(line.slice(from).trim());
     // "Are you a student? Get 50% off.", "Welcome teachers! Enjoy 40% off." says it only as a whole.
     return sentences.filter(Boolean).flatMap((one, at, all) => (/[?!]$/.test(one) && all[at + 1] ? [one, `${one} ${all[at + 1]}`] : [one]));
+  });
+}
+
+/** A label that names a group and waits for its price, and a price that stands alone. */
+const IS_LABEL = /^(?:[a-z]+ )?G(?: ?\([^)]*\))? ?:$/;
+const IS_PRICE = /^[PF]$/;
+
+/**
+ * Rows of a list of prices, where the group is one piece of text and its price the next: 'Seniors (65+):' and '$24'.
+ * Only a colon shows that the two belong together. In a table without one the price may be the one of the next column.
+ * @param {string[]} blocks
+ */
+export function rowsIn(blocks) {
+  return blocks.flatMap((block, at) => {
+    const next = blocks[at + 1] ?? '';
+    return block.endsWith(':') && block.length < 80 && next.length < 40 && IS_LABEL.test(shapeOf(block).shape) && IS_PRICE.test(shapeOf(next).shape) ? [`${block} ${next}`] : [];
   });
 }
 

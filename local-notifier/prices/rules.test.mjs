@@ -76,4 +76,10 @@ describe('the rules of a site for programs', () => {
     expect(may(['User-agent: *', `Disallow: /${'*a'.repeat(400)}*b`], `/${'a'.repeat(2000)}`)).toBe(true);
     expect(performance.now() - began).toBeLessThan(500);
   });
+
+  it('reads only whole lines of a file that was cut off', () => {
+    const text = 'User-agent: *\nDisallow: /private\nDisallow: /';
+    expect(rulesFrom({ status: 200, text })('https://fernwood.example/student')).toBe(false);
+    expect(['/student', '/private'].map((path) => rulesFrom({ status: 200, text, cut: true })(`https://fernwood.example${path}`))).toEqual([true, false]);
+  });
 });

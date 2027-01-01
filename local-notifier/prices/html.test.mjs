@@ -55,4 +55,16 @@ describe('what a person sees of a page', () => {
     expect(performance.now() - began).toBeLessThan(4000);
     expect(blocksOf('<p>5 < 6 and free')).toEqual(['5 < 6 and free']);
   });
+
+  it('keeps a line once that is written twice, for the eye and for the ear', () => {
+    const twice = (ear, eye) => readHtml(`<h2><span>${ear}</span><span aria-hidden="true">${eye}</span></h2>`).blocks;
+    expect(twice('Students save 50% on lamps Has footnote 1', 'Students save 50% on lamps¹')).toEqual(['Students save 50% on lamps¹']);
+    expect(twice('Students save 50% on lamps', 'Students save 50% on books and chairs')).toEqual(['Students save 50% on lamps Students save 50% on books and chairs']);
+  });
+
+  it('knows which text is the main heading', () => {
+    const { blocks, head } = readHtml('<p>Menu</p><h1></h1><h1>Student<div>Discount</div></h1><p>Save 20%</p><h1>Later</h1>');
+    expect(blocks.slice(head.from, head.to)).toEqual(['Student', 'Discount']);
+    expect(readHtml('<p>Menu</p>').head).toBe(null);
+  });
 });
