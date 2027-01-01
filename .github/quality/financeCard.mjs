@@ -19,6 +19,56 @@ const reading = ({ page, words }) => words(line(page));
 /** All parts of the drawing that can be pressed, without the list beside it, which says the same again. */
 const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *)');
 
+/** Amounts that end in "…" or behind the edge of their box. A long name may be cut off, an amount never. */
+const cutAmounts = page => card(page).evaluate(part => {
+  const found = [];
+  const text = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    if (!node.data.includes('$') || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { left, right } = range.getBoundingClientRect();
+    for (let box = node.parentElement; box !== part.parentElement; box = box.parentElement) {
+      const edge = box.getBoundingClientRect();
+      if (getComputedStyle(box).overflowX !== 'visible' && (left < edge.left - 1 || right > edge.right + 1)) found.push(node.data.trim());
+    }
+  }
+  return found;
+});
+
+/**
+ * What is wrong with the names of the money flow: one that is cut off, or a band that runs behind its own words and is thinner
+ * than the letters. That looks like a line that crosses them out. Only the name of a company may end in "…". It can be pressed.
+ */
+const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll('.finance-flow-ends > ul')].flatMap(side => {
+  const bands = part.querySelectorAll(`.finance-flow-bands[data-side="${side.dataset.side}"] > path`);
+  return [...side.children].flatMap((end, at) => {
+    const name = end.querySelector('.finance-flow-name');
+    name.scrollIntoView({ block: 'center' });
+    const [bar, words] = [end.querySelector('i'), name].map(one => one.getBoundingClientRect());
+    const isCrossed = bar.height < 11 && document.elementsFromPoint(words.left + words.width / 2, bar.top + bar.height / 2).includes(bands[at]);
+    const isCompany = side.dataset.side === 'from' && end.querySelector('button');
+    const isOut = words.left < end.firstElementChild.getBoundingClientRect().left;
+    const isCut = !isCompany && (isOut || name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
+    return [isCut && `"${name.textContent}" is cut off`, isCrossed && `"${name.textContent}" is crossed out by its band`].filter(Boolean);
+  });
+}));
+
+/** A little more went out than came in. The money flow says so in whole words, also where the gap and the phone are small. */
+export async function gapInWords(app) {
+  const { page, name, screen } = app;
+  await show(app, TIMES[0]);
+  await choose(app, 'Money flow');
+  for (const width of [screen.viewport.width, 320]) {
+    await page.setViewportSize({ ...screen.viewport, width });
+    await settled(page);
+    assert.equal(await card(page).locator('[data-side="from"] > li > span').count(), 1, `${name}, ${width} wide: the money flow has the gap`);
+    assert.deepEqual(await flowFaults(page), [], `${name}, ${width} wide: every name of a small gap can be read`);
+    assert.deepEqual(await cutAmounts(page), [], `${name}, ${width} wide: no amount beside a small gap is cut off`);
+  }
+  await page.setViewportSize(screen.viewport);
+}
+
 /** What came in and went out in the time that begins with this month. What a shop gives back was not spent, so it is no money in. */
 function countedFrom(statement, month) {
   const lines = statement.filter(({ date, isOwn }) => date >= month && !isOwn);
@@ -69,6 +119,7 @@ export async function everyChart(app, statement, canUse) {
       await settled(page);
       assert.match(await reading(app), /\$[\d,]+/, `${where}: the line above the drawing says an amount`);
       assert.deepEqual(await canUse(app, '.finance-card'), [], `${where}: everything can be read and pressed`);
+      assert.deepEqual(await cutAmounts(page), [], `${where}: no amount is cut off`);
       await leads[chart](app, where, counted);
       const all = page.getByRole('button', { name: 'Show all lines', exact: true });
       await press(all);
@@ -123,6 +174,16 @@ async function pressPlace({ page, screen }, at, many, isEnd) {
   await (screen.hasTouch ? plot.tap({ position }) : plot.click({ position }));
 }
 
+/** Each side of "In and out" can be left out, but never both: the chart would be empty. */
+async function switches({ page, press }, where) {
+  const sides = ['Money in', 'Money out'].map(name => card(page).getByRole('button', { name, exact: true }));
+  for (const [side, expected] of [[1, 'true false'], [0, 'false true'], [0, 'true true']]) {
+    await press(sides[side]);
+    const now = await Promise.all(sides.map(one => one.getAttribute('aria-pressed')));
+    assert.equal(now.join(' '), expected, `${where}: money in and money out are there or not`);
+  }
+}
+
 /** One press in each chart that leads to its lines. */
 const leads = {
   async 'Where it went'(app, where, { out }) {
@@ -139,6 +200,7 @@ const leads = {
     const steps = (await along(page)).map(amountsIn);
     for (const [at, side] of ['in', 'out'].entries())
       assert.equal(steps.reduce((sum, step) => sum + (step[at] ?? 0), 0), counted[side], `${where}: money ${side} of all columns together`);
+    await switches(app, where);
     // The week or month in which most went out.
     const most = steps.reduce((best, [, out = 0], at) => (out > (steps[best][1] ?? 0) ? at : best), 0);
     await pressPlace(app, most, steps.length);
@@ -163,6 +225,7 @@ const leads = {
   },
   async 'Money flow'(app, where, counted) {
     const { page } = app;
+    assert.deepEqual(await flowFaults(page), [], `${where}: every name can be read`);
     const labels = await parts(page).evaluateAll(all => all.map(one => [one.closest('ul').ariaLabel, one.ariaLabel]));
     for (const [side, whole] of [['Came from', counted.in], ['Went to', counted.out]])
       assert.equal(labels.filter(([at]) => at === side).reduce((sum, [, label]) => sum + amountsIn(label)[0], 0), whole, `${where}: "${side}" adds up`);
@@ -217,7 +280,10 @@ export async function dayInCalendar(app) {
   await choose(app, 'Day by day');
   await press(card(page).locator('[data-day="2026-12-09"]'));
   await press(way(page, 'Open in calendar'));
-  await page.getByText('December 9').or(page.getByText('Dec 9')).first().waitFor();
+  // That day also stands on the card, so the card has to be gone, and the calendar has to have this day open.
+  await card(page).waitFor({ state: 'detached' });
+  // On a phone it is a page of its own that lies on top.
+  await page.locator('.cal-day.is-open[data-day="2026-12-09"]').or(onTop(page).getByText(/\bDec(ember)? 9\b/)).first().waitFor();
   if (await onTop(page).count()) await press(onTop(page).locator('.leaf-back'));
   await go('Finance', card(page));
   assert.equal(await card(page).getByRole('button', { name: 'Chart: Day by day', exact: true }).count(), 1, `${name}: the chart is still the same`);
@@ -253,6 +319,8 @@ export async function staysPut(app) {
       for (const chart of CHARTS) {
         await choose(app, chart);
         await settled(page);
+        const where = `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}`;
+        if (chart === 'Money flow') assert.deepEqual(await flowFaults(page), [], `${where}: every name can be read`);
         const high = () => card(page).evaluate(part => Math.round(part.getBoundingClientRect().height));
         const all = [await high()];
         await card(page).getByRole('slider').or(card(page).locator('button[aria-pressed][tabindex="0"]:not(.finance-beside *)')).first().focus();
@@ -260,7 +328,7 @@ export async function staysPut(app) {
           await page.keyboard.press(key);
           all.push(await high());
         }
-        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}: the card keeps its height`);
+        assert.deepEqual([...new Set(all)], [all[0]], `${where}: the card keeps its height`);
       }
     }
   }
@@ -274,6 +342,8 @@ export async function onlyKeys({ page, name, words }) {
   const focused = () => page.evaluate(() => ({ label: document.activeElement?.ariaLabel, text: document.activeElement?.textContent?.trim(), isOption: document.activeElement?.role === 'option' }));
   const button = card(page).getByRole('button', { name: /^Chart: / });
 
+  // A mouse that only rests on a chart is read out before the keyboard. Here there is none, so it goes out of the way.
+  await page.mouse.move(0, 0);
   await page.getByRole('group', { name: 'How much time' }).getByRole('button', { name: 'Month', exact: true }).focus();
   await key('Tab', 'Enter');
   assert.equal(await page.getByRole('button', { name: '3 months', exact: true }).getAttribute('aria-pressed'), 'true', `${name}: the Enter key switches the time`);

@@ -155,14 +155,14 @@ describe('Money flow', () => {
   it('when more went out than came in, the gap is filled from before', async () => {
     flow = {
       total: 300_000,
-      sources: [{ label: 'Brightwater Logistics', amount: 200_000, kind: 'source', key: 'B' }, { label: 'From before', amount: 100_000, kind: 'from before' }],
+      sources: [{ label: 'Brightwater Logistics', amount: 200_000, kind: 'source', key: 'B' }, { label: 'More than came in', amount: 100_000, kind: 'from before' }],
       uses: [{ label: 'Housing', amount: 300_000, kind: 'use', category: 'Housing' }]
     };
     sum = { in: 200_000, out: 300_000, left: -100_000 };
     await draw();
     expect(reading()).toBe('$2,000.00 came in $3,000.00 went out $1,000.00 more than came in');
-    expect(words(host.querySelector('ul'))).toContain('From before $1,000');
-    expect(end('From before')).toBeUndefined();
+    expect(words(host.querySelector('ul'))).toContain('More than came in $1,000');
+    expect(end('More than came in')).toBeUndefined();
   });
 
   it('an empty time says so and draws nothing', async () => {
@@ -171,5 +171,27 @@ describe('Money flow', () => {
     await draw();
     expect(words(host)).toBe('Nothing came in or went out from Oct to Dec 2026.');
     expect(host.querySelector('svg, button')).toBeNull();
+  });
+
+  it('on a narrow phone the amounts stand below the names, at all ends or at none', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    const stacked = () => new Set([...host.querySelectorAll('[aria-label="Went to"] .finance-flow-end')].map((one) => one.getAttribute('data-stacked')));
+    await draw();
+    expect(stacked()).toEqual(new Set(['false']));
+    flow = { ...WHOLE, uses: WHOLE.uses.map((one, at) => (at === 1 ? { ...one, label: 'Personal Care & Fitness' } : one)) };
+    await draw();
+    expect(stacked()).toEqual(new Set(['true']));
+    expect(host.querySelector('.finance-flow-text')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('a name that is too long for a line of a small phone breaks together with its amount', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(264);
+    flow = { ...WHOLE, uses: WHOLE.uses.map((one, at) => (at === 1 ? { ...one, label: 'Personal Care & Fitness' } : one)) };
+    await draw();
+    expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(['Personal Care & Fitness $1,927']);
+    vi.restoreAllMocks();
   });
 });

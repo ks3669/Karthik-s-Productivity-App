@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
-import { chartFollows, dayInCalendar, everyChart, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { chartFollows, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -231,13 +232,16 @@ const isRead = ({ page }) => page.waitForFunction(() => {
   return line && ['', 'All lines are read.'].includes(line.textContent.trim()) && document.querySelector('.finance-line .tag');
 }, null, { timeout: READING });
 
+/** One line in words, to compare what came in with what goes out. */
+const key = ({ date, description, amount }) => `${date} ${description.replace(/\s+/g, ' ').trim()} ${amount}`;
+
 /** In, out and left of the month that is open, in cents. */
 const sums = page => page.locator('.finance-sum .finance-number').evaluateAll(all => all.map(one => one.textContent)).then(all => all.map(cents));
 
 /** Saves all lines as a file and gives back what is in it. */
-async function exported({ page, press, toast, name }) {
+async function exported({ page, press, toast, name }, many = statement.length) {
   await press(page.getByRole('button', { name: 'More', exact: true }));
-  const [download] = await Promise.all([page.waitForEvent('download'), press(page.getByRole('button', { name: `Export all ${statement.length} lines (CSV)` }))]);
+  const [download] = await Promise.all([page.waitForEvent('download'), press(page.getByRole('button', { name: `Export all ${many} lines (CSV)` }))]);
   const file = download.suggestedFilename();
   assert.equal(file, 'finance-2027-01-02.csv', `${name}: the file has the day in its name`);
   await toast(`Downloaded ${file}`);
@@ -296,7 +300,6 @@ async function oneStatement(browser, origin, screen, signedIn) {
 
   // Every line is in the file that comes out, unchanged.
   const lines = await exported(app);
-  const key = ({ date, description, amount }) => `${date} ${description.replace(/\s+/g, ' ').trim()} ${amount}`;
   assert.deepEqual(lines.map(key).sort(), statement.map(key).sort(), `${name}: the file has every line of the statement`);
   assert(lines.filter(({ company }) => company === 'Netflix').length === 3, `${name}: Netflix is known by its name`);
 
@@ -315,7 +318,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await isRead(app);
   assert.deepEqual(await exported(app), before, `${name}: after a new start nothing is missing`);
   assert.equal(await button('Add reminder: Netflix').count(), 0, `${name}: what has its reminder is not offered again`);
-  await press(page.getByRole('button', { name: /^What comes back in/ }));
+  await press(page.getByRole('button', { name: /^(Repeating charges|What comes back) in/ }));
   await press(page.getByRole('button', { name: 'Reminder set: Netflix' }));
   await onTop(page).getByText('Netflix payment').first().waitFor();
   await press(onTop(page).locator('.leaf-back'));
@@ -323,7 +326,10 @@ async function oneStatement(browser, origin, screen, signedIn) {
 
   await anotherPerson(app, signedIn, before);
   if (!signedIn && screen === PHONE) await guestIsBen(app, before);
-  if (!signedIn) await deletedAgain(app);
+  if (!signedIn) {
+    await deletedAgain(app);
+    await aPaper(app);
+  }
   assert.deepEqual([...new Set(went.wrong)], [], `${name}: nothing of the statement leaves the device`);
   assert(went.files.length > 0, 'requests are seen');
   if (signedIn) assert.match(JSON.stringify([...server.rows]), /Netflix payment/, `${name}: the reminder is saved in the account`);
@@ -449,4 +455,157 @@ async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   await page.getByText('They are never uploaded.').waitFor();
   // The list of company names is public and stays, like any other file of the app. The lines of the statement do not.
   await nothingLeft(`${name}: nothing is left after deleting`, true);
+}
+
+/** An empty paper, and what writes on it: a row of words, and a name with its amount. */
+function sheet() {
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+  pdf.setFontSize(8);
+  const dollars = amount => `${amount < 0 ? '-' : ''}${(Math.abs(amount) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
+  let y = 60;
+  const write = (...row) => {
+    if (y > 720) {
+      pdf.addPage();
+      y = 60;
+    }
+    for (const [x, words, align] of row) pdf.text(words, x, y, { align });
+    y += 14;
+  };
+  return {
+    write,
+    sum: (words, amount) => write([50, words], [300, `$${dollars(amount)}`, 'right']),
+    list(lines) {
+      write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
+      for (const { date, description, amount } of lines)
+        write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+    },
+    printed: () => Buffer.from(pdf.output('arraybuffer'))
+  };
+}
+
+/**
+ * These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a
+ * line that is missing in print. With `isTwo` there are two accounts with one balance for both, and with `isSilent` no
+ * word says if this is an account or a card. Then money in and money out fit to the balances the wrong way round as well.
+ */
+function paper(lines, { lost, isTwo, isSilent } = {}) {
+  const { write, sum, list, printed } = sheet();
+  const total = some => some.reduce((all, { amount }) => all + amount, 0);
+  const begin = 120_455;
+  const seen = lines.filter(line => line !== lost);
+  write([50, 'Northfield Bank']);
+  write([50, `Statement period December 1, 2026 through December ${Number(lines[0].date.slice(8))}, 2026`]);
+  if (isTwo) write([50, 'Account number 0000 1111 4417'], [330, 'Account number 0000 2222 8841']);
+  sum(isTwo ? 'Total beginning balance' : isSilent ? 'Previous balance' : 'Beginning balance', begin);
+  if (!isSilent) {
+    sum('Deposits and additions', total(lines.filter(({ amount }) => amount > 0)));
+    sum('Withdrawals', -total(lines.filter(({ amount }) => amount < 0)));
+  }
+  sum(isTwo ? 'Total ending balance' : isSilent ? 'New balance' : 'Ending balance', begin + total(lines));
+  if (isTwo) {
+    write([50, 'Checking activity']);
+    list(seen.slice(0, -3));
+    write([50, 'Savings activity']);
+    list(seen.slice(-3));
+  } else list(seen);
+  return printed();
+}
+
+/** What a card paid for, and the payment for it. A card prints money out as a plain amount, and money in with a minus. */
+const CARD = [['2026-10-05', 'Greenleaf Market', 4_510], ['2026-10-08', 'Corner Cup Coffee', 500], ['2026-10-12', 'Harbor Outfitters', 6_000], ['2026-10-30', 'Payment thank you', -10_000]]
+  .map(([date, description, amount]) => ({ date, description, amount }));
+/** The paper of that card. It also has the sentences about accounts that every bank prints. */
+function cardPaper() {
+  const { write, sum, list, printed } = sheet();
+  write([50, 'Northfield Bank'], [330, 'Statement period October 3, 2026 - November 2, 2026']);
+  write([50, 'Payment due date'], [300, '11/27/2026', 'right']);
+  sum('Minimum payment due', 3_500);
+  sum('Credit limit', 500_000);
+  write([50, 'Pay online from your checking or savings account.']);
+  write([50, 'Member FDIC']);
+  sum('Previous balance', 50_000);
+  sum('New balance', CARD.reduce((all, { amount }) => all + amount, 50_000));
+  list(CARD);
+  return printed();
+}
+
+/** A paper that was only photographed: lines, and no letter that can be read. */
+function photo() {
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+  for (let y = 80; y < 700; y += 14) pdf.line(50, y, 560, y);
+  return Buffer.from(pdf.output('arraybuffer'));
+}
+
+/** The files that read a PDF. The letters that a build puts after a name are random, and "pdf" can be among them. */
+const readsPdf = file => /pdf/i.test(file.replace(/-[\w-]{8}(?=\.\w+$)/, ''));
+
+/** PDFs that are not taken in, or only with a clear word of doubt, and one that is easily read the wrong way round. */
+async function badPapers(app, lines, choose, window) {
+  const { page, press, words, name } = app;
+  for (const [what, buffer, why] of [
+    ['a PDF without words', photo(), 'This PDF is a picture of paper, without words that can be read. Download the statement as CSV or QFX'],
+    ['a PDF with two accounts', paper(lines, { isTwo: true }), 'This file holds 2 accounts. Download each account as a file of its own']
+  ]) {
+    await choose(buffer);
+    await page.locator('.finance-problem').filter({ hasText: why }).or(window).first().waitFor({ timeout: READING });
+    assert.equal(await window.count() && await words(window), 0, `${name}: ${what} is refused, and the page says why`);
+  }
+
+  const off = (Math.abs(lines[2].amount) / 100).toFixed(2);
+  for (const [what, buffer, doubt] of [
+    ['a PDF with a missing line', paper(lines, { lost: lines[2] }), `A line is missing or wrong: the balance at the end comes out $${off} different`],
+    ['a PDF that does not say if it is an account or a card', paper(lines, { isSilent: true }), 'money in and money out may be the wrong way round']
+  ]) {
+    await choose(buffer);
+    await window.waitFor({ timeout: READING });
+    await settled(page);
+    const said = await words(window);
+    assert(said.includes(doubt) && !/Checked:/.test(said), `${name}: ${what} is not called checked: ${said.slice(0, 300)}`);
+    assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: the doubt about ${what} can be read`);
+    await press(window.getByRole('button', { name: 'Cancel', exact: true }));
+    await window.waitFor({ state: 'detached' });
+  }
+
+  // With all signs turned the balances of a card fit as well. So here each amount is looked at, and not only the word "Checked".
+  await choose(cardPaper());
+  await window.waitFor({ timeout: READING });
+  await press(window.getByText(`All ${CARD.length} lines`, { exact: true }));
+  await window.locator('.finance-read li').first().waitFor();
+  const read = await window.locator('.finance-read li').allInnerTexts();
+  assert.deepEqual(read.map(one => one.replace(/\s+/g, ' ').replace(/^.*2026 /, '')).sort(),
+    CARD.map(({ description, amount }) => `${amount < 0 ? '+' : ''}$${(Math.abs(amount) / 100).toFixed(2)} ${description}`).sort(), `${name}: what a card paid for is money out, and its payment is money in`);
+  await press(window.getByRole('button', { name: 'Cancel', exact: true }));
+  await window.waitFor({ state: 'detached' });
+
+  await page.getByText('They are never uploaded.').waitFor();
+  assert.equal(await page.locator('.finance-line').count(), 0, `${name}: nothing of them was taken in`);
+}
+
+/** The bank has only a PDF. It is read on this device as well, and every line arrives as it is printed. */
+async function aPaper(app) {
+  const { page, press, words, name, toast, went } = app;
+  assert.deepEqual(went.files.filter(readsPdf), [], `${name}: what reads a PDF comes only with the first PDF`);
+  // On a computer the whole month, on two pages. On a phone its first twelve days, in which a little more went out than came in.
+  const lines = statement.filter(({ date }) => date.startsWith('2026-12') && (name === 'desktop' || date <= '2026-12-12'));
+  const window = page.getByRole('dialog', { name: 'Import statement' });
+  const choose = async buffer => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
+    await chooser.setFiles({ name: 'checking-three-months.pdf', mimeType: 'application/pdf', buffer });
+  };
+
+  await badPapers(app, lines, choose, window);
+  await choose(paper(lines));
+  await window.waitFor({ timeout: READING });
+  await settled(page);
+  assert.match(await words(window), /Checked: the balance at the start and these lines give the balance at the end/, `${name}: the lines fit to the balances`);
+  assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: the window of a PDF can be read and pressed`);
+  await press(window.getByRole('button', { name: `Import ${lines.length} lines` }));
+  await window.waitFor({ state: 'detached' });
+  await toast(`Imported ${lines.length} lines`);
+  await isRead(app);
+  // Rows of dots only lead the eye over the paper, so they are left out. Everything else is as it was printed.
+  const printed = lines.map(line => key({ ...line, description: line.description.replace(/\.{3,}/g, ' ') }));
+  assert.deepEqual((await exported(app, lines.length)).map(key).sort(), printed.sort(), `${name}: every line of the PDF is there, and no other`);
+  assert(went.files.some(readsPdf), `${name}: the files that read a PDF are seen`);
+  if (name === 'phone') await gapInWords(app);
 }

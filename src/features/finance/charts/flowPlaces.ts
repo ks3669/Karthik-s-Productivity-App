@@ -26,10 +26,12 @@ export interface FlowPlaces {
   uses: EndPlace[];
 }
 
-/** How tall the bar in the middle is, when nothing at the sides needs the room. */
-const MOST = 240;
+/** A band thinner than the letters would run through its words like a line that crosses them out. */
+const THIN = 12;
 /** Air between two thick bars. */
 const AIR = 10;
+/** An end with this much room has two lines for its name and one for its amount. */
+export const TALL = 48;
 /** The smallest amount is still seen as a short line. */
 const LEAST = 2;
 /** What all names of a side leave over for thick bars. */
@@ -44,10 +46,12 @@ const ENDS = 9;
 export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPlaces {
   const height = Math.max(ENDS, sources.length, uses.length) * low + SPARE;
   const thickIn = (all: number) => (amount: number) => (total > 0 ? (amount / total) * all : 0);
-  const roomIn = (all: number) => ({ amount }: FlowEnd) => Math.max(low, thickIn(all)(amount) + AIR);
+  // Where more went out than came in, the name of the gap is a few words of ours. It is never cut off, so a phone gives it three lines.
+  const leastOf = ({ kind }: FlowEnd) => (kind === 'from before' && low * 2 > TALL ? Math.max(low, TALL) : low);
+  const roomIn = (all: number) => (end: FlowEnd) => Math.max(leastOf(end), thickIn(all)(end.amount) + AIR);
   const tall = (ends: readonly FlowEnd[], all: number) => ends.reduce((sum, end) => sum + roomIn(all)(end), 0);
-  // The thickest bars with which both sides fit.
-  let all = MOST;
+  // The thickest bars with which both sides fit. So a few ends fill the drawing as well as many do.
+  let all = height;
   while (Math.max(tall(sources, all), tall(uses, all)) > height) all -= 1;
   const [thick, roomOf] = [thickIn(all), roomIn(all)];
   const start = (height - all) / 2;
@@ -66,6 +70,29 @@ export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPla
     });
   };
   return { height, middle: { from: start, to: start + all }, sources: side(sources), uses: side(uses) };
+}
+
+/** The words of an end: how wide they are, in pixels, and how many lines they have. */
+export interface Words {
+  wide: number;
+  lines: number;
+  /** The name alone is too long for a line, so name and amount are one text that breaks by itself. */
+  isText?: boolean;
+}
+/** From the end of a band to its words, and the air at their other side, in pixels. */
+const [TO_WORDS, AFTER] = [8, 5];
+
+/**
+ * What is seen of a thin band: everything but the piece behind its own words. Gives the outline of the whole picture with a
+ * hole in it, or nothing when the band is thick enough to carry its words. `width` is the one of the picture in pixels.
+ */
+export function aroundWords({ from, to }: EndPlace, side: 'from' | 'to', words: Words, width: number, height: number): string | undefined {
+  if (to - from >= THIN) return undefined;
+  const part = Math.min(100, ((TO_WORDS + words.wide + AFTER) / Math.max(1, width)) * 100).toFixed(1);
+  const half = words.lines * 8 + 1;
+  const [top, bottom] = [(from + to) / 2 - half, (from + to) / 2 + half].map((y) => y.toFixed(1));
+  const hole = side === 'from' ? `M0 ${top}H${part}V${bottom}H0Z` : `M100 ${top}H${100 - Number(part)}V${bottom}H100Z`;
+  return `M0 0H100V${height}H0Z${hole}`;
 }
 
 /** A band from one bar to another, in a picture that is 100 wide and as high as the places say. */
