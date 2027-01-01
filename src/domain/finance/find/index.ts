@@ -7,6 +7,6 @@ export { findDoubles } from './doubles';
 export { findHigh } from './high';
 export { REST, countedAs, monthSums, sidesOf } from './sums';
 export { dayByDay, monthByMonth, monthsOf, thisMonth, whatComesBack, whereItWent } from './charts';
-export { daysOf, flowOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum } from './period';
+export { daysOf, flowOf, partsOf, runningOf, sidesInStep, sourcesOf, stepsOf, stretchOf, stretchSum } from './period';
 export { applyGuesses, markFine, markSeries, teach } from './teach';
 export type { Taught } from './teach';

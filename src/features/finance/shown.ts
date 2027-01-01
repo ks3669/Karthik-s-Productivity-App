@@ -1,4 +1,4 @@
-import { REST, countedAs, keyOf, plainName, sidesOf } from '../../domain/finance/find';
+import { REST, countedAs, keyOf, plainName, sidesInStep, sidesOf, sourcesOf } from '../../domain/finance/find';
 import type { Account, Category, Day, DaySquare, FlowEnd, Follow, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
 import { accountWords, dayWords, monthOf, monthWords, yearOf } from './words';
 
@@ -88,31 +88,38 @@ export const isGuessedKind = (row: Transaction): boolean => row.categoryBy === '
 export const nameOf = (row: Transaction): string => row.company || plainName(row.description);
 
 /** The time a list is about: one month as '2026-12', or a stretch. */
-type Time = string | Pick<Stretch, 'from' | 'to'>;
+type Time = string | Span;
+type Span = Pick<Stretch, 'from' | 'to'>;
 
-const spanOf = (time: Time) => (typeof time === 'string' ? { from: `${time}-01`, to: `${time}-31` } : time);
+const spanOf = (time: Time): Span => (typeof time === 'string' ? { from: `${time}-01`, to: `${time}-31` } : time);
 
 const has = <T>(all: readonly T[], one: T, but?: boolean): boolean => all.includes(one) !== Boolean(but);
 
 /** What is counted by the same rules as the numbers of the charts, so what a chart leads to adds up to what it showed. */
-type Counting = Exclude<Only, { by: 'merchant' | 'rows' }>;
+type Counting = Exclude<Only, { by: 'merchant' | 'rows' | 'source' }>;
 
-/** What one part of a day, a week or a month has: one side, or both of them. */
-const isOn = (as: 'in' | 'out' | 'neither', side: Follow = 'left'): boolean => (side === 'left' ? as !== 'neither' : as === side);
+/** The sides that the chart itself has counted with. A purchase stays in the square of its day also when more came back for it later. */
+function sidesFor(rows: readonly Transaction[], span: Span, only: Counting): typeof countedAs {
+  if (only.by === 'step') return sidesInStep(rows, span, only);
+  return only.by === 'day' && !only.follow ? countedAs : sidesOf(rows, span);
+}
 
-function fits(row: Transaction, only: Counting, sideOf: typeof countedAs): boolean {
-  const isAmong = ({ keys, but }: Merchants) => has(keys, keyOf(row), but);
-  // A day is only a part of the time, and a purchase of that day stands there also when more came back for it later.
-  if (only.by === 'day') return row.date === only.day && isOn(countedAs(row).as, only.follow ?? 'out');
-  const counted = sideOf(row);
+function isInTime({ date }: Transaction, only: Counting): boolean {
+  if (only.by === 'day') return date === only.day;
+  return only.by !== 'step' || (date >= only.from && date <= only.to);
+}
+
+function isOnSide(row: Transaction, only: Counting, counted: ReturnType<typeof countedAs>): boolean {
+  const isOn = (side: Follow = 'left') => (side === 'left' ? counted.as !== 'neither' : counted.as === side);
   const isSpentOn = ({ categories, but }: Kinds) => counted.as === 'out' && has(categories, counted.category, but);
+  const isAmong = ({ keys, but }: Merchants) => has(keys, keyOf(row), but);
   switch (only.by) {
     case 'in':
-    case 'out': return counted.as === only.by;
+    case 'out': return isOn(only.by);
     case 'bar': return isSpentOn(only);
     case 'inside': return isSpentOn(only.part) && isAmong(only.merchants);
-    case 'source': return counted.as === 'in' && isAmong(only.merchants);
-    case 'step': return row.date >= only.from && row.date <= only.to && isOn(counted.as, only.side);
+    case 'step': return isOn(only.side);
+    case 'day': return isOn(only.follow ?? 'out');
   }
 }
 
@@ -123,8 +130,15 @@ function fitting(rows: readonly Transaction[], time: Time, only: Only | null): (
   const span = spanOf(time);
   const isHere = ({ date }: Transaction) => date >= span.from && date <= span.to;
   if (!only) return isHere;
-  const sideOf = sidesOf(rows, span);
-  return (row) => isHere(row) && fits(row, only, sideOf);
+  if (only.by === 'source') {
+    const sourceOf = sourcesOf(rows, span);
+    return (row) => {
+      const source = isHere(row) ? sourceOf(row) : undefined;
+      return source !== undefined && has(only.merchants.keys, source, only.merchants.but);
+    };
+  }
+  const sideOf = sidesFor(rows, span, only);
+  return (row) => isHere(row) && isInTime(row, only) && isOnSide(row, only, sideOf(row));
 }
 
 function hasWords(row: Transaction, words: string[]): boolean {
@@ -148,6 +162,12 @@ export function pick(rows: readonly Transaction[], time: Time, { find, account, 
     .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
+/** 'Week of Dec 7', and 'Oct 1 to 4' for a week that the stretch has cut. */
+function weekWords(from: Day, to: Day): string {
+  if (from === to) return dayWords(from);
+  return Date.parse(to) - Date.parse(from) === 6 * 86_400_000 ? `Week of ${dayWords(from)}` : `${dayWords(from)} to ${Number(to.slice(8))}`;
+}
+
 const DAY_WORDS: Record<Follow, string> = { out: 'Spent on', in: 'Came in on', left: 'In and out on' };
 
 function onlyWords(only: Only): string {
@@ -155,7 +175,7 @@ function onlyWords(only: Only): string {
     case 'in': return 'Money in';
     case 'out': return 'Money out';
     case 'day': return `${DAY_WORDS[only.follow ?? 'out']} ${dayWords(only.day)}`;
-    case 'step': return [only.isMonth ? monthWords(monthOf(only.from)) : `Week of ${dayWords(only.from)}`, only.side && (only.side === 'in' ? 'money in' : 'money out')].filter(Boolean).join(', ');
+    case 'step': return [only.isMonth ? monthWords(monthOf(only.from)) : weekWords(only.from, only.to), only.side && (only.side === 'in' ? 'money in' : 'money out')].filter(Boolean).join(', ');
     case 'merchant': return `${only.name} in ${only.year}`;
     case 'bar':
     case 'inside':
@@ -176,6 +196,17 @@ export function shownWords({ find, account, category, only }: Shown, accounts: r
   return words.length ? words.join(', ') : 'All lines';
 }
 
-/** What stays when another month is chosen. A day or a merchant belongs to what was open before. */
-export const forNewMonth = (shown: Shown): Shown =>
+/** What stays when another month or length of time is chosen. A day or a merchant belongs to what was open before. */
+export const forNewStretch = (shown: Shown): Shown =>
   shown.only && shown.only.by !== 'in' && shown.only.by !== 'out' ? { ...shown, only: null } : shown;
+
+/** The old name, until the page uses the new one. */
+export const forNewMonth = forNewStretch;
+
+/** A place without the names that 'Everything else' leaves out: they can change while its lines are open. */
+const placeWords = (only: Only): string => JSON.stringify(only, function (this: { but?: boolean }, key: string, value: unknown) {
+  return this.but && (key === 'categories' || key === 'keys') ? undefined : value;
+});
+
+/** True when both lead to the same place, so that a chart can mark the part whose lines are shown. */
+export const isLedFrom = (only: Only | null, other: Only | null): boolean => only !== null && other !== null && placeWords(only) === placeWords(other);
