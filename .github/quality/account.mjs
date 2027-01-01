@@ -212,16 +212,9 @@ export function readable(inside) {
   const visible = one => one.checkVisibility({ visibilityProperty: true }) && !one.closest('.sr-only, .look-sample');
   const label = one => (one.innerText || one.ariaLabel || one.tagName).trim().slice(0, 40);
   const part = document.querySelector(inside);
-  // What moves sideways in a box of its own, like the weeks of a year on a phone, is read after it was moved into view.
-  const movesSideways = one => {
-    let up = one;
-    while (up && up !== part && !(up.scrollWidth > up.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(up).overflowX))) up = up.parentElement;
-    return up && up !== part;
-  };
   const text = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
   for (let node = text.nextNode(); node; node = text.nextNode()) {
     if (!visible(node.parentElement) || node.parentElement.closest('select')) continue;
-    if (movesSideways(node.parentElement)) node.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // A line may end after a hyphen, as in "end-to-end" or between the groups of a recovery key.
     for (const { 0: word, index } of node.data.matchAll(/[^\s-]+/g)) {
       const range = document.createRange();

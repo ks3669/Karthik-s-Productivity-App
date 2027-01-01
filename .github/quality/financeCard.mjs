@@ -94,18 +94,26 @@ async function follow({ page, press, name, words }, button, where) {
 }
 const way = (page, words) => line(page).getByRole('button', { name: words });
 
-/** A chart with one place after the other, from left to right. Goes through all of them with the arrow key and gives what each says. */
-async function along(page) {
-  const plot = card(page).getByRole('slider');
-  await plot.focus();
-  await page.keyboard.press('Home');
+/**
+ * A chart with one place after the other. Goes through all of them with an arrow key and gives what each says. A year has
+ * 365 days, so the keys are sent from inside the page. `onlyKeys` presses the real ones.
+ */
+const along = (page, next = 'ArrowRight') => card(page).getByRole('slider').evaluate(async (plot, arrow) => {
+  const press = async key => {
+    plot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await null;
+  };
   const said = [];
-  for (let left = Number(await plot.getAttribute('aria-valuemax')); left; left -= 1) {
-    said.push(await plot.getAttribute('aria-valuetext'));
-    await page.keyboard.press('ArrowRight');
+  await press('Home');
+  for (let left = Number(plot.ariaValueMax); left; left -= 1) {
+    if (Number(plot.ariaValueNow) !== said.length + 1) throw new Error(`The key ${arrow} came to ${plot.ariaValueNow} and not to ${said.length + 1}`);
+    said.push(plot.ariaValueText);
+    await press(arrow);
   }
   return said;
-}
+}, next);
+/** The place of the second highest amount. The highest is often on the very first day, and a mistake by one place would not show there. */
+const secondOf = amounts => amounts.indexOf([...amounts].sort((a, b) => b - a)[1]);
 /** A press of the finger or the mouse on one of so many places. `isEnd` is true when the first and the last stand at the very ends. */
 async function pressPlace({ page, screen }, at, many, isEnd) {
   const plot = card(page).getByRole('slider');
@@ -146,9 +154,8 @@ const leads = {
       const days = await along(page);
       assert.equal(amountsIn(days.at(-1))[0], sum, `${where}: the line of "${name}" ends at the number on top of the page`);
       if (name !== 'Money out') continue;
-      // The day on which the line goes up most.
       const up = days.map((words, at) => amountsIn(words)[0] - (at ? amountsIn(days[at - 1])[0] : 0));
-      const most = up.indexOf(Math.max(...up));
+      const most = secondOf(up);
       await pressPlace(app, most, days.length, true);
       assert.equal(amountsIn(await reading(app))[0], amountsIn(days[most])[0], `${where}: the line says what the pressed day says`);
       assert.equal((await follow(app, way(page, /^Show this day, /), where)).net, up[most], `${where}: the lines of that day add up to what it changed`);
@@ -167,11 +174,20 @@ const leads = {
   },
   async 'Day by day'(app, where, { out }) {
     const { page, press } = app;
-    const labels = await parts(page).evaluateAll(all => all.map(one => one.ariaLabel));
-    const amounts = labels.map(label => (/more came back/.test(label) ? -1 : 1) * (amountsIn(label)[0] ?? 0));
+    const days = await along(page, where.endsWith('Month') ? 'ArrowRight' : 'ArrowDown');
+    const amounts = days.map(words => (/more came back/.test(words) ? -1 : 1) * (amountsIn(words)[0] ?? 0));
     assert.equal(amounts.reduce((sum, amount) => sum + amount, 0), out, `${where}: all days together are what went out`);
-    const most = amounts.indexOf(Math.max(...amounts));
-    await press(parts(page).nth(most));
+    const squares = card(page).locator('[data-day]');
+    assert.equal(await squares.count(), days.length, `${where}: every day has a square`);
+    // All of the time can be seen at once, and no square is only a dot.
+    const { least, isOut } = await squares.evaluateAll(all => {
+      const room = all[0].closest('.finance-card').getBoundingClientRect();
+      const boxes = all.map(one => one.getBoundingClientRect());
+      return { least: Math.min(...boxes.map(({ width }) => width)), isOut: boxes.some(({ left, right }) => left < room.left || right > room.right) };
+    });
+    assert(least >= 9.5 && !isOut, `${where}: every square is in the card, and the smallest is ${least} wide`);
+    const most = secondOf(amounts);
+    await press(squares.nth(most));
     assert.equal(amountsIn(await reading(app))[0], amounts[most], `${where}: the line says what was spent on that day`);
     assert.equal((await follow(app, way(page, 'Show this day'), where)).net, amounts[most], `${where}: its lines add up to it`);
   }
@@ -222,12 +238,16 @@ export async function withLessMotion({ page, name }) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
-/** Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger, also on the smallest phones. */
+/**
+ * Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger. Also on the smallest
+ * phones, and with larger letters, where the words need one line more.
+ */
 export async function staysPut(app) {
   const { page, name } = app;
   const { width, height } = page.viewportSize();
-  for (const size of [{ width, height }, { width: 320, height: 640 }]) {
+  for (const [size, letters] of [[{ width, height }, ''], [{ width: 320, height: 640 }, '130%']]) {
     await page.setViewportSize(size);
+    await page.evaluate(letters => { document.documentElement.style.fontSize = letters; }, letters);
     for (const time of [TIMES[0], TIMES[3]]) {
       await show(app, time);
       for (const chart of CHARTS) {
@@ -240,10 +260,11 @@ export async function staysPut(app) {
           await page.keyboard.press(key);
           all.push(await high());
         }
-        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, ${chart}, ${time[0]}: the card keeps its height`);
+        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}: the card keeps its height`);
       }
     }
   }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await page.setViewportSize({ width, height });
 }
 
