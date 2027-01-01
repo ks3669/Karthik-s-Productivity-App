@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hasRoom, roomsFor, type Named } from './boxNames';
 import { boxBeside, boxesOf, type Box } from './boxes';
 import { areForFingers, boxesForFingers, isForFinger, manyForFingers } from './forFingers';
+
+// The size of the letters is asked for 90,000 times here. The browser of the tests needs half a minute for that on a busy
+// machine, and only says that nobody has set one. So that answer stands here.
+beforeAll(() => vi.stubGlobal('getComputedStyle', () => ({ fontSize: '', getPropertyValue: () => '' })));
+afterAll(() => vi.unstubAllGlobals());
 
 const NAMES = ['Housing', 'Groceries', 'Restaurants', 'Transport', 'Bills & Utilities', 'Shopping', 'Personal Care & Fitness', 'Health'];
 const named = (amounts: readonly number[]): Named[] => amounts.map((amount, at) => ({ label: NAMES[at] ?? 'Travel', amount }));
