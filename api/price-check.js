@@ -4,9 +4,6 @@ import { makeGet } from '../local-notifier/prices/fetching.mjs';
 import { LIMITS, makeHostLimit, makeKept, makeLimits, senderOf } from '../local-notifier/prices/limits.mjs';
 import { lookFor } from '../local-notifier/prices/look.mjs';
 
-/** Whether a person may send the address of a website instead of a name. Not decided yet, so it is refused. */
-const SITE_MAY_BE_ASKED = false;
-
 // One look altogether, whatever the reader does. In the last second nothing new is asked, so the reader can still
 // answer with what it has.
 const MOST_CALLS = 14;
@@ -19,7 +16,7 @@ const get = makeGet();
 const limits = makeLimits();
 const mayAskHost = makeHostLimit();
 const kept = makeKept();
-/** Looks that are running now, by name. Who asks for the same name meanwhile gets the same answer. */
+/** Looks that are running now. Who asks for the same company meanwhile gets the same answer. */
 const running = new Map();
 
 /** What was asked, or null if anything about it is not as the app sends it. */
@@ -31,9 +28,10 @@ function askIn(req) {
   } catch {
     return null;
   }
-  return isAsk(ask) && (SITE_MAY_BE_ASKED || ask.site === undefined) ? ask : null;
+  return isAsk(ask) ? ask : null;
 }
 
+/** What an answer is kept under. A name and a website never share one, whatever somebody calls a company. */
 const keyOf = ({ name, site }) => (site ? `site ${site}` : `name ${name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ')}`);
 
 /** Lets the reader look, within a number of calls and a time. `isCut` is true when it did not get all it asked for. */
@@ -98,7 +96,8 @@ async function answerFor(ask, sender) {
 
 /**
  * Looks at a company's own price pages for a lower price for a group of people. The question is only the company's
- * name. It is for everybody, also without an account, so it reads no cookie and no sign-in. It saves nothing and
+ * name, or the address of its website when a person typed one. So an outsider can choose any host: what keeps that
+ * from leading inside a network is the check in `fetching.mjs`, at the moment of connecting. It is for everybody, also without an account, so it reads no cookie and no sign-in. It saves nothing and
  * writes nothing to a log, also not when something fails.
  *
  * Vercel has records of its own that we cannot empty: for a short time its dashboard can show the owner of the site
@@ -112,7 +111,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return refuse(405, 'Method not allowed');
   if (!isSameOriginRequest(req)) return refuse(403, 'Cross-site request denied');
   const ask = askIn(req);
-  if (!ask) return refuse(400, 'Invalid name');
+  if (!ask) return refuse(400, 'Invalid name or website');
 
   try {
     const answer = await answerFor(ask, senderOf(req.headers));

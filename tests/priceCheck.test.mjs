@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,10 +98,16 @@ describe('what it refuses before it looks', () => {
     [{ name: '' }], [{ name: 'T' }], [{ name: 7 }], [{ name: ['Tunehaven'] }], [{ name: ' Tunehaven' }], [{ name: 'a'.repeat(61) }],
     [{ name: 'Tunehaven 48213' }], [{ name: 'https://10.0.0.1/' }], [{ name: 'tunehaven.example/student' }], [{ name: 'a@b' }], [{ name: 'Tune\nhaven' }],
     [{ name: 'Tunehaven', amount: 11.99 }], [{ name: 'Tunehaven', group: 'students' }], [{ name: 'Tunehaven', site: 'tunehaven.example' }],
-    // Not decided yet, so no address of a website either.
-    [{ site: 'tunehaven.example' }], [{ site: '127.0.0.1' }]
+    ...['', 'localhost', 'intranet', 'LOCALHOST.', '127.0.0.1', '127.0.0.1.', '127.1', '2130706433', '0x7f.1', '0x7f000001', '0177.0.0.1',
+      '１２７.０.０.１', '127。0。0。1', '169.254.169.254', '8.8.8.8', '::1', '[::1]', '::ffff:10.0.0.1', '[fd00:ec2::254]',
+      'https://tunehaven.example', 'http://tunehaven.example', '//tunehaven.example', 'tunehaven.example/student', 'tunehaven.example?a=1',
+      'tunehaven.example#a', 'tunehaven.example:8443', 'ann@tunehaven.example', 'ann:word@tunehaven.example', 'tunehaven.example.', '.example',
+      'tunehaven..example', 'www.tunehaven.example', 'Tunehaven.example', 'tune haven.example', ' tunehaven.example', 'tunehaven.example\n',
+      'tunehaven.example\r\nHost: inside', 'tunehaven.example\0', `${'a'.repeat(80)}.example`, 7, null, ['tunehaven.example'], { host: 'tunehaven.example' }
+    ].map((site) => [{ site }]),
+    [{ site: 'tunehaven.example', amount: 11.99 }], [{ site: 'tunehaven.example', name: undefined, group: 'students' }]
   ])('the body %j', async (body) => {
-    expect(await send(body)).toMatchObject({ status: 400, body: { error: 'Invalid name' } });
+    expect(await send(body)).toMatchObject({ status: 400, body: { error: 'Invalid name or website' } });
   });
 
   it('a body that Vercel cannot read', async () => {
@@ -304,22 +311,122 @@ describe('the kept answers', () => {
   });
 });
 
-it('never reaches a machine inside, with the real way of asking pages', async () => {
-  const { makeGet } = await vi.importActual('../local-notifier/prices/fetching.mjs');
-  const inside = net.createServer(() => { inside.reached = true; });
-  await new Promise((done) => { inside.listen(0, '127.0.0.1', done); });
-  const lookUp = (_, __, done) => setImmediate(done, null, [{ address: '127.0.0.1', family: 4 }]);
-  const get = makeGet({ lookUp, connect: (options) => net.connect({ ...options, port: inside.address().port }) });
-  fetching.get.mockImplementation(get);
-  const pages = [];
-  reader.lookFor.mockImplementation(async (_, tools) => {
-    for (const url of ['https://inside.example/', 'https://127.0.0.1/', 'https://localhost/', 'http://inside.example/']) pages.push(await tools.get(url));
-    return { state: 'no-site' };
+describe('a website and a name', () => {
+  it('passes a typed address on to the reader as it is', async () => {
+    expect(await send({ site: 'lingopath.example' })).toMatchObject({ status: 200, body: { ...nothing, read: '2027-01-01T22:19:30.000Z' } });
+    expect(reader.lookFor).toHaveBeenCalledWith({ site: 'lingopath.example' }, { get: expect.any(Function) });
   });
-  expect(await ask('Inside')).toMatchObject({ status: 200, body: { state: 'no-site' } });
-  expect(pages.map(({ status }) => status)).toEqual([0, 0, 0, 0]);
-  expect(inside.reached).toBe(undefined);
-  await new Promise((done) => { inside.close(done); });
+
+  it('are never mixed up, and a website is kept for 10 minutes too', async () => {
+    reader.lookFor.mockImplementation(async ({ name }) => (name ? { state: 'no-site' } : nothing));
+    for (let round = 0; round < 2; round += 1) {
+      expect((await send({ site: 'lingopath.example' })).body.state).toBe('nothing');
+      // Each of these is a fine name for a company, also the ones that look like an address.
+      for (const name of ['lingopath.example', 'site lingopath.example', 'name lingopath.example']) expect((await ask(name)).body.state).toBe('no-site');
+    }
+    expect(reader.lookFor).toHaveBeenCalledTimes(4);
+    vi.setSystemTime(NOW + 600_000);
+    await send({ site: 'lingopath.example' });
+    expect(reader.lookFor).toHaveBeenCalledTimes(5);
+  });
+
+  it('count together for one sender', async () => {
+    for (let at = 0; at < 6; at += 1) {
+      expect((await ask(`Company ${at}`)).status).toBe(200);
+      expect((await send({ site: `company${at}.example` })).status).toBe(200);
+    }
+    expect(await send({ site: 'onemore.example' })).toMatchObject(LATER);
+    expect(await ask('One more')).toMatchObject(LATER);
+  });
+});
+
+/** The function with its real way of asking pages. Only the internet is made up: its names, and one website behind them. */
+describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'inside.example' }]])('an outsider who tries to get inside with %s', (_, body) => {
+  let site;
+  let arrived;
+  let answerWith;
+  let addresses;
+  let pages;
+  const again = () => { vi.setSystemTime(Date.now() + 600_000); return send(body); };
+
+  beforeEach(async () => {
+    arrived = [];
+    pages = [];
+    answerWith = (req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('hi');
+    site = http.createServer((req, res) => { arrived.push(req.headers.host + req.url); answerWith(req, res); });
+    await new Promise((done) => { site.listen(0, '127.0.0.1', done); });
+    const { makeGet } = await vi.importActual('../local-notifier/prices/fetching.mjs');
+    const lookUp = (host, options, done) => {
+      const turns = addresses[host];
+      if (!turns) return setImmediate(done, new Error('unknown'));
+      const now = turns.length > 1 ? turns.shift() : turns[0];
+      return setImmediate(done, null, now.map((address) => ({ address, family: net.isIP(address) })));
+    };
+    // Whatever passes the check ends at the website here. So if there were a hole, something would arrive.
+    const connect = (options) => net.connect({
+      ...options,
+      port: site.address().port,
+      lookup: (host, asks, done) => options.lookup(host, asks, (error) => {
+        if (error) return done(error);
+        return asks.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4);
+      })
+    });
+    fetching.get.mockImplementation(makeGet({ lookUp, connect }));
+    // A reader that trusts what it is told: it asks the home page and one more.
+    reader.lookFor.mockImplementation(async (asked, { get }) => {
+      const host = asked.site ?? `${asked.name.toLowerCase()}.example`;
+      for (const path of ['', 'student']) pages.push(await get(`https://${host}/${path}`));
+      return pages.at(-2).status === 200 ? { state: 'nothing', site: host, pages: 1 } : { state: 'no-site' };
+    });
+  });
+  afterEach(async () => {
+    site.closeAllConnections();
+    await new Promise((done) => { site.close(done); });
+  });
+
+  it.each([
+    ['this machine', ['127.0.0.1']], ['this machine in IPv6', ['::1']], ['this machine written inside IPv6', ['::ffff:127.0.0.1']],
+    ['the cloud itself', ['169.254.169.254']], ['the cloud itself in IPv6', ['fd00:ec2::254']], ['a private network', ['10.0.0.5']],
+    ['a private network through NAT64', ['64:ff9b::a00:5']], ['a public address and a private one', ['93.184.215.14', '192.168.1.1']]
+  ])('finds no website when the host leads to %s', async (__, leadsTo) => {
+    addresses = { 'inside.example': [leadsTo] };
+    expect(await send(body)).toMatchObject({ status: 200, body: { state: 'no-site' } });
+    expect(pages.map(({ status }) => status)).toEqual([0, 0]);
+    expect(arrived).toEqual([]);
+  });
+
+  it('gets the very same answer for a host with nothing behind it', async () => {
+    addresses = { 'inside.example': [['10.0.0.5']] };
+    const inside = await send(body);
+    addresses = {};
+    expect(await again()).toEqual(inside);
+    expect(inside.body).toEqual({ state: 'no-site' });
+  });
+
+  it('gets nothing more when the host answers public first and private after', async () => {
+    addresses = { 'inside.example': [['93.184.215.14'], ['127.0.0.1']] };
+    expect((await send(body)).body).toMatchObject({ state: 'nothing', pages: 1 });
+    expect(pages.map(({ status }) => status)).toEqual([200, 0]);
+    expect(arrived).toEqual(['inside.example/']);
+    expect((await again()).body).toEqual({ state: 'no-site' });
+    expect(arrived).toHaveLength(1);
+  });
+
+  it.each([
+    'https://private.example/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://169.254.169.254/latest/meta-data/',
+    'https://localhost/', 'http://inside.example/', 'http://127.0.0.1/', 'https://inside.example:8443/', 'file:///etc/passwd'
+  ])('is not sent on to %s', async (location) => {
+    addresses = { 'inside.example': [['93.184.215.14']], 'private.example': [['172.16.0.9']] };
+    answerWith = (req, res) => res.writeHead(302, { location }).end();
+    expect((await send(body)).body).toEqual({ state: 'no-site' });
+    expect(arrived).toEqual(['inside.example/', 'inside.example/student']);
+  });
+
+  it('does reach an open website, so the refusals above are no accident', async () => {
+    addresses = { 'inside.example': [['93.184.215.14']] };
+    expect((await send(body)).body).toEqual({ state: 'nothing', site: 'inside.example', pages: 1, read: '2027-01-01T22:19:30.000Z' });
+    expect(arrived).toEqual(['inside.example/', 'inside.example/student']);
+  });
 });
 
 it('may run for 20 seconds on the server, longer than one look', () => {
