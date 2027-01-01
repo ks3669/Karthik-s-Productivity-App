@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { offerIn, sentencesIn, shapeOf, termsFor } from './sentences.mjs';
+
+describe('a sentence that gives a group a lower price', () => {
+  it.each([
+    // The price first, then for whom.
+    ['85% off, just for students', ['students']],
+    ['Free Pennywise for college students', ['students']],
+    ['Free for eligible students and teachers.', ['students', 'teachers']],
+    ['Get 40% off an annual subscription for students and educators.', ['students', 'teachers']],
+    ['No monthly fee for students under 24.', ['students']],
+    ['Get half price membership if you are a student.', ['students']],
+    ['Get access for [$9.99 USD, €8.99, £7.99] a year while you’re a verified college or university student.', ['students']],
+    ['50% Off (Verified Students)', ['students']],
+    ['We offer a 50% discount to students and other members of academia.', ['students']],
+    // For whom first, then the price.
+    ['Students and teachers save 71%.', ['students', 'teachers']],
+    ['If you’re a teacher, military member, or medical professional, you get 25% off a yearly plan.', ['teachers', 'military', 'medical']],
+    ['Active duty military, veterans, and their families receive 10% off.', ['military']],
+    ['Eligible military, medical professionals, teachers, and more may get up to $600 off a bike.', ['military', 'medical', 'teachers']],
+    ['Students with a valid .edu email get 6 months free.', ['students']],
+    ['The $12 monthly fee is waived for students ages 17 to 23.', ['students']],
+    ['Seniors 65+ ride free.', ['seniors']],
+    ['Members 65 and older save 10%.', ['seniors']],
+    ['Senior citizens (age 62+) receive a 10% discount.', ['seniors']],
+    ['SNAP and Medicaid recipients get the plan for $6.99/month.', ['assistance']],
+    ['EBT cardholders pay $6.99 a month.', ['assistance']],
+    ['Nurses and other healthcare workers save 20% on shoes.', ['medical']],
+    ['First responders get 25% off accessories', ['responders']],
+    ['We offer all college students a free year.', ['students']],
+    // As a thing with a name.
+    ['Try Tunehaven Premium Student free for 1 month, just $5.99/month after that.', ['students']],
+    ['Price includes 10% monthly Student discount applied to base monthly rate.', ['students']],
+    ['Student plan: $4.99/month', ['students']],
+    ['Military discount – 15% off', ['military']],
+    ['Get 4 lines for $25/month per line on a Basic plan with Military Savings.', ['military']],
+    ['Adults $20, students $15, seniors $12.', ['students', 'seniors']],
+    ['Show your student ID and get 10% off.', ['students']],
+    ['Are you a student? Get 50% off Premium.', ['students']],
+    ['Welcome teachers and students! Enjoy this exclusive discount of 40% off.', ['teachers', 'students']],
+    // A lower price without a number.
+    ['We offer discounts to students, seniors and first responders.', ['students', 'seniors', 'responders']],
+    ['We offer exclusive discounts for active‑duty military, veterans and their families.', ['military']],
+    ['Military discount available to active, former and retired military members.', ['military']],
+    ['Special pricing is yours as long as you are a student, healthcare worker, first responder or senior.', ['students', 'medical', 'responders', 'seniors']]
+  ])('is found: %s', (sentence, groups) => {
+    expect(offerIn(sentence)?.groups.toSorted()).toEqual(groups.toSorted());
+  });
+
+  it('gives the words of the page as they are', () => {
+    expect(offerIn('• Students’ friends pay, but students save 20% – always.')).toMatchObject({ said: 'Students’ friends pay, but students save 20% – always.' });
+  });
+
+  it('likes a sentence with the price in it better than one without', () => {
+    const score = (sentence) => offerIn(sentence).score;
+    expect(score('Students get 20% off every plan.')).toBeGreaterThan(score('We offer special discounts for students.'));
+    expect(score('Students get 20% off every plan.')).toBeGreaterThan(score('Free access for students.'));
+  });
+});
+
+describe('a sentence that gives a group nothing', () => {
+  it.each([
+    // The price is for everybody, and the group only stands near it.
+    'Join 10 million students and get 20% off your first order.',
+    'Loved by students – free forever.',
+    'Used by students in 40 countries, from $10 a month.',
+    'Students love our free app.',
+    'Get the plan that seniors love for $30 a month.',
+    'Save 20% when you buy two, a hit with teachers.',
+    'New customers get 50% off and students can ask in store.',
+    'Free delivery on orders over $35, and a magazine for teachers.',
+    '95% of students say they get better grades for $10 a month.',
+    'And 16% of those members are international students.',
+    // Everybody is meant, or families are.
+    'Plans for individuals, families and students start at $5.99/month.',
+    'Free for individuals, students and teachers.',
+    'Families save 20%.',
+    'Everyone saves 20% with a family plan.',
+    'Students, professionals and families save with a second line for $20 a month.',
+    'Receive credit of $1200, $900 or $500 for customers on an Unlimited Plus plan.',
+    // A thing is called after them, or it is not about its price for them.
+    'Save 20% on student backpacks.',
+    '20% off backpacks for students.',
+    'Military-grade encryption for $2.99 a month.',
+    'Military jackets 20% off.',
+    'The military watch costs $99.',
+    'Senior managers get a free trial.',
+    'Save $30 on a case for teachers’ tablets.',
+    'Senior dog food 20% off.',
+    'Meet a senior trainer for $20.',
+    'Veterans Day sale: 20% off everything.',
+    'Free lesson plans for teachers.',
+    'Yoga teacher training: $500 off.',
+    'Talk to a nurse for free 24/7.',
+    'Student loans from $5,000 with no fees.',
+    'Free or reduced-priced lunch through the National School Lunch Program, Senior Citizen rent increase exemption, Disability rent increase exemption and a benefit from a utility.',
+    'We were able to snap a picture for $5 with the cardholders.',
+    // New customers of a school are called students too.
+    'New students: 2 weeks for $40.',
+    'New students get 30 days for $49.',
+    'Groups of 10 or more students: $9 each, book ahead.',
+    // Money that goes to them, or comes from them.
+    'We donate 5% of proceeds to veterans.',
+    'Win a $5,000 scholarship for students.',
+    'Hire a teacher from $15 per hour.',
+    'Our teachers earn up to $40 an hour.',
+    'We help students save $500 on textbooks.',
+    // It is not so, or it is only asked.
+    'We do not offer student discounts.',
+    'Student discount is not available on annual plans.',
+    'Discounts do not apply to students, military or seniors.',
+    'Students under 12 are not allowed, $5 fee.',
+    'Do students get 50% off?',
+    'Do you have a student discount?',
+    'If your student status isn’t verified, we enroll you at 40% off the regular price.',
+    // It says nothing, or not what.
+    'Learn more about our student discount.',
+    'Student discount',
+    'Student discount applies to orders over $50.',
+    'Students learn with ad-free music.',
+    'As a student, I saved 50%.',
+    'Everything a student needs, from $5.',
+    'Students save {{discount}} or 20% today.'
+  ])('is left out: %s', (sentence) => {
+    expect(offerIn(sentence)).toBeNull();
+  });
+
+  it('leaves out what is too long to show, and does not cut it', () => {
+    expect(offerIn(`Students save 20% on ${'every single plan and '.repeat(15)}more.`)).toBeNull();
+  });
+});
+
+describe('the sentences of a piece of text', () => {
+  it('does not end one at a price, a short word or a small letter', () => {
+    expect(sentencesIn('Students pay $6.99 vs. $12.99 in the U.S. Army store. Cancel anytime.')).toEqual(['Students pay $6.99 vs. $12.99 in the U.S. Army store.', 'Cancel anytime.']);
+  });
+
+  it('goes on over a line break only when the next line plainly belongs to it', () => {
+    expect(sentencesIn('85% off,\njust for students')).toEqual(['85% off, just for students']);
+    expect(sentencesIn('Students: 10% off\nSeniors: 15% off')).toEqual(['Students: 10% off', 'Seniors: 15% off']);
+  });
+
+  it('gives a question together with its answer as well', () => {
+    expect(sentencesIn('Are you a student? Get 50% off.')).toEqual(['Are you a student?', 'Are you a student? Get 50% off.', 'Get 50% off.']);
+  });
+});
+
+describe('who may have an offer', () => {
+  const offer = { groups: ['students'], said: 'Students save 20%.' };
+
+  it('is told by the page’s own sentence, the plainest one', () => {
+    expect(termsFor(['Students must verify once a year.', 'Offer available only to students at an accredited college.', 'Cancel anytime.'], offer))
+      .toBe('Offer available only to students at an accredited college.');
+  });
+
+  it('is left away when the page does not say it, asks it, or says it about others', () => {
+    expect(termsFor(['Terms apply to every order that is made.', 'Is the offer only available to students here?', 'Teachers must show a valid school ID at the desk.', 'Only for students, and only $5 for the first month.'], offer)).toBeUndefined();
+  });
+});
+
+it('turns a sentence into its shape', () => {
+  expect(shapeOf('Students and teachers save 71%.')).toEqual({ shape: 'G and G C.', groups: ['students', 'teachers'] });
+  expect(shapeOf('New students pay $40, families $60.').shape).toBe('new X pay P, O P.');
+});

@@ -28,7 +28,7 @@ const SIGNS = {
 const fromCode = (code) => (code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '');
 
 /** '&amp;' and the like as the signs they stand for. */
-export const decode = (text) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]{2,8}\d{0,2}));?/gi, (whole, hex, number, name) => {
+export const decode = (text) => text.replace(/&(?:#x([0-9a-f]{1,8})|#(\d{1,8})|([a-z]{2,8}\d{0,2}));?/gi, (whole, hex, number, name) => {
   if (hex) return fromCode(parseInt(hex, 16));
   if (number) return fromCode(Number(number));
   return Object.hasOwn(SIGNS, name) ? SIGNS[name] : whole;
@@ -82,6 +82,13 @@ class Text {
   /** True just after '</span>', when nothing has come since. */
   isJustClosed = false;
   raised = null;
+  /** What has come since the last link ended, or null when there was none in this piece. */
+  sinceLink = null;
+
+  /** Links in a row, with nothing or only a stroke between them, are a menu and no sentence. */
+  beginLink() {
+    if (this.sinceLink !== null && /^[\s|•·/–—-]*$/.test(this.sinceLink)) this.endPiece();
+  }
 
   add(text) {
     if (this.raised !== null) this.raised += text;
@@ -89,6 +96,7 @@ class Text {
       // Two labels side by side look apart on the page, though nothing stands between them in the source.
       if (this.isJustClosed && /[\p{L}\p{N}%][\p{L}\p{N}%]$/u.test(this.piece) && /^[\p{L}\p{N}$]{2}/u.test(text)) this.piece += ' ';
       this.piece += text;
+      if (this.sinceLink !== null) this.sinceLink += text;
       if (this.link) this.link.words += text;
     }
     this.isJustClosed = false;
@@ -108,6 +116,7 @@ class Text {
     if (lines.length) this.blocks.push(lines.join('\n'));
     this.piece = '';
     this.isJustClosed = false;
+    this.sinceLink = null;
   }
 }
 
@@ -122,6 +131,7 @@ function openTag(name, tag, text, seen) {
   else if (name === 'br') text.piece += '\n';
   else if (!INLINE.has(name)) text.endPiece();
   if (name === 'a') {
+    text.beginLink();
     const { href, 'aria-label': label } = attributesIn(tag);
     text.link = href === undefined ? null : { href: href.trim(), words: '', label: label ?? '' };
     if (text.link) seen.links.push(text.link);
@@ -129,7 +139,10 @@ function openTag(name, tag, text, seen) {
 }
 
 function closeTag(name, text) {
-  if (name === 'a') text.link = null;
+  if (name === 'a') {
+    text.link = null;
+    text.sinceLink = '';
+  }
   if (name === 'sup' && text.raised !== null) text.endRaised();
   if (!INLINE.has(name)) text.endPiece();
   else if (name === 'span') text.isJustClosed = true;

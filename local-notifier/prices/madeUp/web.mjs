@@ -18,7 +18,15 @@ export function makeWeb(places) {
     const text = place.page ? file(place.page) : place.text ?? '';
     return { status: place.status ?? 200, url, type: place.type ?? (url.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8'), text };
   };
-  return { asked, get: async (url) => { asked.push(url); return answer(url); } };
+  return {
+    asked,
+    get: async (url) => {
+      asked.push(url);
+      return answer(url);
+    },
+    /** Where an address leads in the end. */
+    endOf: (url) => answer(url).url
+  };
 }
 
 /** What the open company list answers about one name: entries with their websites. */

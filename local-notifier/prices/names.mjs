@@ -87,6 +87,7 @@ export function isNamed(seen, name) {
   const starts = said.map(wordsOf).filter((one) => words.every((word, at) => one[at] === word));
   // A name of two words or more with only the kind of place behind it is still that name.
   if (words.length > 1 && starts.some((one) => one.slice(words.length).every((word) => KIND.test(word)))) return 'yes';
-  const isPart = (one) => one === wanted || (wanted.length >= 4 && one.includes(wanted));
-  return said.some((one) => isPart(lettersOf(one))) ? 'loosely' : 'no';
+  // Inside of a longer name, or written as one word with what follows: 'orangetheoryfitness'.
+  const isPart = (one) => ` ${wordsOf(one).join(' ')} `.includes(` ${words.join(' ')} `) || (wanted.length >= 6 && lettersOf(one).startsWith(wanted));
+  return said.some(isPart) ? 'loosely' : 'no';
 }

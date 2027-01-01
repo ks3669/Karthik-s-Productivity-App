@@ -48,7 +48,7 @@ const NOT_THEM = /(?:\b(?:new|first[- ]time|beginner|prospective|incoming|future
 const SOMEBODYS = /\b(?:your|our|my)(?: (?:other|fellow|happy|active))?\s*$/;
 const THEIR_OWN = new RegExp(`^ (?:ids?|identification|status|cards?|e-?mail|discount(?:s|ed)?|${KIND})\\b`);
 /** And these things are called after people, but are for everybody. */
-const NOT_FOR_THEM = /^\s*(?:['’]s?\s)?(?:day|days|memorial|affairs|administration|hospitals?|homes?|association|union|living|center|housing|loans?|debt|athletes?|drivers?|of the)\b/;
+const NOT_FOR_THEM = new RegExp(`^(?:'s?\\s+(?!discount|${KIND}\\b)[a-z]|\\s*(?:day|days|memorial|affairs|administration|hospitals?|homes?|association|union|living|center|housing|loans?|debt|athletes?|drivers?|of the)\\b)`);
 
 const EVERYBODY = '(?:everyone|everybody|anyone|anybody|(?:all|new|existing|returning|other|regular|prime|premium|plus) (?:users|customers|members|people|guests|visitors|subscribers)|customers|members|subscribers|users|individuals?|famil(?:y|ies)|business(?:es)?|professionals|adults?|freelancers|parents|creators|beginners|companies|start-?ups|teams|friends|couples|hobbyists|first-time buyers)';
 
@@ -104,7 +104,7 @@ function letterFor(letter, text, from, to, isShort) {
  * @returns {{ shape: string, groups: string[] }}
  */
 export function shapeOf(sentence) {
-  const text = sentence.replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+  const text = sentence.replace(/[’‘]/g, "'").replace(/[\u2010\u2011]/g, '-').replace(/\s+/g, ' ');
   const low = text.toLowerCase();
   // Letters that change their length when they become small would move everything behind them.
   if (low.length !== text.length) return { shape: '', groups: [] };
@@ -137,7 +137,8 @@ const AND = '(?:, ?(?:and |or |& ?|plus )?| and | or | and\\/or | & ?| ?\\/ ?| ?
 /** One group or several in a row: 'students, teachers and military families'. */
 const ONE = 'G(?: ?\\([^)CPFNWOXT]*\\))?';
 const FAMILY = '(?:,? (?:and|or|&) (?:their|your) (?:[a-z]+ )?(?:famil(?:y|ies)(?: members)?|spouses?|dependents))?';
-const WHO = `${ONE}(?:${AND}(?:${WORD} ){0,3}?${ONE})*${FAMILY}`;
+const OTHERS = `(?:,? (?:and|or|&) (?:${WORD} ){0,2}?(?:more|others|employees|workers)\\b)?`;
+const WHO = `${ONE}(?:${AND}(?:${WORD},? ){0,3}?${ONE})*${FAMILY}${OTHERS}`;
 const PRICE = '[CPF]';
 const IS = "(?:can|may|could|will|now|also|always|still|both|all|who|automatically|each|even|only|'ll)";
 const GET = '(?:get|gets|receive|receives|enjoy|enjoys|pay|pays|save|saves|qualify for|are eligible for|are eligible to receive|are entitled to|join|joins|join for|start at|starts at|start from|take|access|have access to|score|unlock|claim|redeem|try|subscribe for|sign up for|ride|rides|eat|eats|enter|enters|attend|visit|train|play|fly|stay|park|use|travel|ski|get in|upgrade)';
@@ -158,11 +159,13 @@ const WAYS = [
   // "We offer discounts to students and seniors"
   `\\b(?:offers?|offering|gets?|receives?|provides?|have|has|gives?|extends?|available|enjoys?) (?:${WORD} ){0,4}?(?<price>W)(?<gap>${gap(4)}) (?:for|to) (?<who>(?:${WORD} ){0,3}?${WHO})`,
   // "Special discounts for military and veterans", as a heading says it
-  `^(?:(?:${WORD} ){0,3}?)(?<price>W)(?<gap>${gap(3)}) (?:for|to) (?<who>(?:${WORD} ){0,3}?${WHO})`,
+  `(?:^|[–—-] )(?:(?:${WORD} ){0,3}?)(?<price>W)(?<gap>${gap(3)}) (?:for|to) (?<who>(?:${WORD} ){0,3}?${WHO})`,
   // "We offer all college students a free year", "We offer nurses unique discounts"
   `\\b(?:offers?|offering|gives?|giving) (?:${WORD} ){0,2}?(?<who>${WHO})(?<gap>${gap(5)}) (?<price>[CPFW])`,
   // "Yes, we offer military discounts on all plans", "Save with your student discount"
   `\\b(?:offers?|provides?|extends?|gives?|save with|enjoy|claim|unlock) (?:${WORD} ){0,5}?(?<who>${WHO}) (?<price>W)`,
+  // "Military discount available to active and former members"
+  `(?<who>${WHO}) (?<price>W)(?: (?:is|are))?(?: (?:also|now))? available\\b`,
   // "Students and teachers save 71%", "Students with a valid ID get a discounted rate"
   `(?<who>${WHO})${THAT}(?: ${IS})* ${GET}(?<gap>${gap(7)}) (?<price>[CPFW])`,
   `(?<who>${WHO})${THAT}(?: ${IS})* (?<price>C)`,
@@ -183,8 +186,8 @@ const WAYS = [
   // "50% off (verified students)"
   `(?<price>[CPF])(?<gap>${gap(3)}) ?[(–—:-]+ ?(?:${WORD} ){0,2}?(?<who>${WHO})(?= ?(?:\\)|$|[.!*]))`,
   // "Show your student ID and get 10% off"
-  `\\b(?:with|show|showing|present|presenting|bring|using|use|provide) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b[^?]*?(?<price>[CPFW])`,
-  `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|using|use|provide) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b`
+  `\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b[^?]*?(?<price>[CPFW])`,
+  `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) (?:id|ids|identification|cards?|e-?mail|status)\\b`
 ].map((way) => new RegExp(way, 'dg'));
 
 /** Sentences about something else, however much money and however many students they name. */
@@ -226,6 +229,8 @@ function groupsBy(way, { shape, groups }, original) {
   return found;
 }
 
+/** A page that shows its own building blocks: '{{plan-name}}' was to become a word. */
+const UNFINISHED = /\{\{|\}\}|\$\{|\[object /;
 const WORTH = { C: 30, P: 28, N: 28, F: 24, W: 8 };
 
 /**
@@ -235,7 +240,7 @@ const WORTH = { C: 30, P: 28, N: 28, F: 24, W: 8 };
  */
 export function offerIn(sentence) {
   const said = sentence.replace(/^[\s•·*–—-]+(?=[\p{L}\p{N}$€£])/u, '').trim();
-  if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3) return null;
+  if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || UNFINISHED.test(said)) return null;
   const shaped = shapeOf(said);
   const { shape } = shaped;
   if (!shape.includes('G') || !/[CPFNW]/.test(shape) || ABOUT_OTHERS.test(shape) || shape.endsWith('?')) return null;
@@ -245,7 +250,10 @@ export function offerIn(sentence) {
   const worth = Math.max(...found.map(({ price }) => WORTH[price]));
   const hasNumber = /[\d]\s?(?:%|percent)|[$€£]\s?\d/.test(said) ? 4 : 0;
   const isWhole = /^[\p{Lu}\p{N}$€£“"]/u.test(said) && /[.!”"]$/.test(said) ? 3 : 0;
-  return { groups, said, score: worth + hasNumber + isWhole + Math.min(groups.length, 3) - said.length / 60 };
+  // Some pages say everything twice, once for the eye and once for those who listen to it.
+  const isDoubled = /(.{15,}?).*?\1/.test(said) ? 12 : 0;
+  const goesOn = /[:,]$/.test(said) ? 6 : 0;
+  return { groups, said, score: worth + hasNumber + isWhole + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn };
 }
 
 /** What ends with a dot and is no end of a sentence. */
@@ -254,7 +262,7 @@ const SHORTENED = /(?:^|[\s(])(?:u\.s|u\.k|e\.g|i\.e|vs|no|st|dr|mr|mrs|ms|mo|yr
 /** The sentences of one piece of text. A line break ends one, unless the next line plainly goes on. */
 export function sentencesIn(block) {
   const lines = block.split('\n').reduce((all, line) => {
-    const goesOn = all.length && (/^[\p{Ll}(&]/u.test(line) || /(?:,|&|\b(?:and|or|for|to|the|a|an|with|of|on|off))$/i.test(all.at(-1)));
+    const goesOn = all.length && (/^[\p{Ll}(&]/u.test(line) || /(?:,|&|\b(?:and|or|for|to|the|a|an|with|of|on))$/i.test(all.at(-1)));
     return goesOn ? [...all.slice(0, -1), `${all.at(-1)} ${line}`] : [...all, line];
   }, []);
   return lines.flatMap((line) => {
@@ -273,27 +281,26 @@ export function sentencesIn(block) {
   });
 }
 
+/** How a page says who may have an offer. The plainest way is worth the most. */
 const WHO_MAY = [
-  [/\b(?:only|exclusively|solely)\b[^.]*\b(?:available|open|valid|offered|for|to)\b|\b(?:available|open|valid|offered)\b[^.]*\b(?:only|exclusively|solely)\b/, 4],
-  [/\bmust (?:be|have|verify|provide|show|present)\b/, 3],
-  [/\b(?:enrolled|accredited|eligib\w+|qualif\w+|proof of|verif(?:y|ied|ication)|valid)\b/, 2]
-];
+  [`\\b(?:only|exclusively|solely) (?:available |open |valid |offered )?(?:to|for) (?:${WORD} ){0,6}?G|\\b(?:available|open|valid|offered|limited) (?:only |exclusively |solely )(?:to|for) (?:${WORD} ){0,6}?G`, 5],
+  [`G[^.;]{0,90} must (?:be|have|verify|provide|show|present)\\b|\\bmust be (?:${WORD} ){0,5}?G`, 4],
+  [`\\b(?:available|open|valid|offered|limited) to (?:${WORD} ){0,6}?G|G[^.;]{0,90} (?:is|are) eligible\\b|\\beligib(?:le|ility)\\b[^.;]{0,60} includes? [^.;]{0,90}G`, 3]
+].map(([way, worth]) => [new RegExp(way), worth]);
 
 /**
- * The page's own sentence about who may have an offer, for the groups of that offer. None when it has none.
+ * The page's own sentence about who may have an offer, for a group of that offer. Undefined when it has none.
  * @param {string[]} sentences
  * @param {Offer} offer
  */
 export function termsFor(sentences, offer) {
-  let best = { score: 2, text: undefined };
+  let best = { worth: 0, text: undefined };
   for (const text of sentences) {
-    if (text === offer.said || text.length > MOST.said || text.length < 30 || text.endsWith('?') || /[?!]\s/.test(text)) continue;
-    const low = text.toLowerCase();
-    const rules = WHO_MAY.reduce((sum, [test, worth]) => sum + (test.test(low) ? worth : 0), 0);
-    if (rules <= best.score) continue;
+    if (text === offer.said || text.length > MOST.said || text.length < 30 || UNFINISHED.test(text) || /[?:]$|[?!]\s|^(?:yes|no)\b/i.test(text)) continue;
     const { shape, groups } = shapeOf(text);
+    const worth = WHO_MAY.find(([way]) => way.test(shape))?.[1] ?? 0;
     const isForThem = groups.some((group) => offer.groups.includes(group));
-    if (isForThem && !/[CPFN]/.test(shape) && !ABOUT_OTHERS.test(shape) && !NOT_SO.test(shape.replace(NO_HARM, ' '))) best = { score: rules, text };
+    if (worth > best.worth && isForThem && !/[CPFN]/.test(shape) && !ABOUT_OTHERS.test(shape) && !NOT_SO.test(shape.replace(NO_HARM, ' '))) best = { worth, text };
   }
   return best.text;
 }
