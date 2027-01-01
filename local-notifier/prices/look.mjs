@@ -41,7 +41,7 @@ async function readPages(home, asker) {
   const fronts = [home.asked, home.url].filter((url) => companyOf(new URL(url).hostname) === site);
   let picks = [...links, ...guessesFor(fronts, links)];
   while (pages.length < MOST.pages && asker.left() > 0) {
-    const next = await nextOf(inOrder(picks, known), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
+    const next = await nextOf(inOrder(picks, known, pages.map(({ url }) => url)), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
     if (!next.length) break;
     next.forEach(({ url }) => known.add(keyOf(url)));
     const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));

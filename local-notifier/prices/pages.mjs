@@ -3,7 +3,7 @@ import { companyOf } from './names.mjs';
 /**
  * Picks the pages of a site that may name a lower price for a group of people, the most telling ones first.
  *
- * @typedef {{ url: string, rank: number }} Pick  A small rank is a good one.
+ * @typedef {{ url: string, rank: number, isGuess?: boolean }} Pick  A small rank is a good one.
  */
 
 const GROUP = /\b(?:students?|college|university|military|veterans?|teachers?|educators?|seniors?|first[- ]responders?|nurses?|medical[- ](?:professionals?|workers?|staff|personnel)|healthcare[- ](?:professionals?|workers?)|ebt|snap|medicaid|government[- ]assistance)\b/i;
@@ -12,7 +12,7 @@ const PRICE = /\b(?:pricing|prices?|plans?|rates?|subscri(?:be|ptions?)|membersh
 const MORE = /\b(?:premium|join|plus|pro|education|upgrade|faqs?|join-now|sign-?up)\b/i;
 
 /** Pages that never name an offer, or name somebody else's: news, work, the small print, and what needs a sign-in. */
-const NEVER = /\b(?:log-?in|sign-?in|account|cart|checkout|careers?|jobs?|hiring|press|news(?:room)?|blogs?|articles?|stories|story|privacy|cookies?|legal|investors?|gift-?cards?|refer(?:ral)?s?|affiliates?|community|forums?|podcasts?|wp-content|cdn-cgi|store-locator|locations?)\b/i;
+const NEVER = /\b(?:log-?in|sign-?in|account|cart|checkout|careers?|jobs?|hiring|press|news(?:room)?|blogs?|articles?|stories|story|privacy|cookies?|legal|investors?|gift-?cards?|refer(?:ral)?s?|affiliates?|community|forums?|podcasts?|wp-content|cdn-cgi|store-locator|locations?|verif(?:y|ication)|auth|status|developers?)\b/i;
 /** What a school or a course site has for its students, and no price. */
 const SCHOOL = /\b(?:student|teacher)s?[- ](?:success|stories|life|resources?|portal|services|loans?|housing|work|projects?|reviews?|support|training|directory|login)\b/i;
 const FILE = /\.(?:pdf|jpe?g|png|gif|svg|webp|zip|xml|json|mp[34]|docx?|xlsx?|ics|css|js)$/i;
@@ -22,7 +22,7 @@ const HERE = /^(?:en|us|en[-_]us|us[-_]en)$/i;
 
 /** Pages that many sites have without a link to them on the front page. They come after the links of the same kind. */
 const GUESSES = [
-  ['/student', 1.5], ['/student-discount', 2.3], ['/discounts', 2.4], ['/students', 2.5], ['/military', 2.6],
+  ['/student', 1.5], ['/discounts', 2.5], ['/military', 2.6], ['/student-discount', 2.7], ['/students', 2.8],
   ['/pricing', 3.5], ['/plans', 3.6], ['/education', 3.7]
 ];
 /** From here on, a page is only worth a look when nothing better is left. */
@@ -42,7 +42,7 @@ function pathOf(url) {
 function rankOf(url, text) {
   const path = pathOf(url);
   const all = `${words(path)} ${text}`;
-  if (FILE.test(path) || NEVER.test(path) || NEVER.test(words(path)) || SCHOOL.test(all)) return Infinity;
+  if (FILE.test(path) || NEVER.test(path) || NEVER.test(url.hostname.replaceAll('.', ' ')) || NEVER.test(words(path)) || SCHOOL.test(all)) return Infinity;
   // A long text is a whole card of the page, and a word in it says little about where the link goes.
   const short = text.split(' ').length <= 7 ? all : words(path);
   const isGroup = GROUP.test(short);
@@ -111,14 +111,23 @@ export function guessesFor(fronts, links) {
   const isKnown = { student: has(/student|college/i), price: has(/pric|plans?\b|subscri|membership/i) };
   return origins.flatMap((origin, at) => GUESSES
     .filter(([path]) => !(isKnown.student && /student/.test(path)) && !(isKnown.price && /^\/(?:pricing|plans)$/.test(path)))
-    .map(([path, rank]) => ({ url: `${origin}${path}`, rank: rank + at / 20 })));
+    .map(([path, rank]) => ({ url: `${origin}${path}`, rank: rank + at, isGuess: true })));
 }
 
-/** The picks in order, each page once, and none of those in `known`. */
-export function inOrder(picks, known) {
+const ABOUT_STUDENTS = /\/students?\b/i;
+
+/**
+ * The picks in order, each page once, and none of those in `known`. Once a page for students was read, no other
+ * address is guessed for one.
+ * @param {Pick[]} picks
+ * @param {Set<string>} known  The keys of what was asked for already.
+ * @param {string[]} read  The addresses of the pages that were read.
+ */
+export function inOrder(picks, known, read = []) {
   const seen = new Set(known);
-  return picks.toSorted((one, other) => one.rank - other.rank).filter(({ url }) => {
+  const hasStudents = read.some((url) => ABOUT_STUDENTS.test(new URL(url).pathname));
+  return picks.toSorted((one, other) => one.rank - other.rank).filter(({ url, isGuess }) => {
     const key = keyOf(url);
-    return !seen.has(key) && seen.add(key);
+    return !(isGuess && hasStudents && ABOUT_STUDENTS.test(url)) && !seen.has(key) && seen.add(key);
   });
 }

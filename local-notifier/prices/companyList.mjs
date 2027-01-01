@@ -52,11 +52,18 @@ function websitesIn(answer) {
 }
 
 /**
- * The companies of exactly that name with their websites. At most three calls.
+ * The companies of exactly that name with their websites. Two calls, and a third only when the first entry does not
+ * settle it.
+ * @param {(urls: string[]) => boolean} isSettled  True when one of these websites is the one that was hoped for.
  * @returns {Promise<{ isLabel: boolean, urls: string[] }[]>}
  */
-export async function lookUp(name, asker) {
+export async function lookUp(name, asker, isSettled) {
   const entries = entriesIn(readJson(await asker.ask(searchFor(name))), name).slice(0, 2);
-  const found = await Promise.all(entries.map(async ({ id, isLabel }) => ({ isLabel, urls: websitesIn(readJson(await asker.ask(websiteOf(id)))) })));
-  return found.filter(({ urls }) => urls.length);
+  const found = [];
+  for (const { id, isLabel } of entries) {
+    const urls = websitesIn(readJson(await asker.ask(websiteOf(id))));
+    if (urls.length) found.push({ isLabel, urls });
+    if (isSettled(urls)) break;
+  }
+  return found;
 }
