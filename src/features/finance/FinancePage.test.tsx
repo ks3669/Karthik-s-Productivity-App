@@ -59,7 +59,7 @@ async function open(data?: FinanceData) {
 const now = () => (saved.get(KEY) ?? EMPTY_FINANCE) as FinanceData;
 const text = (part: Element | null | undefined) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const said = () => text(document.querySelector('.said-words'));
-const status = () => text(document.querySelector('.finance-top [role=status]'));
+const status = () => text(document.querySelector('.finance-goes [role=status]'));
 const nameOf = (part: Element) => part.getAttribute('aria-label') ?? text(part);
 const button = (name: string | RegExp, inside: ParentNode = document) =>
   [...inside.querySelectorAll('button')].find((one) => (typeof name === 'string' ? nameOf(one) === name : name.test(nameOf(one))));
@@ -92,7 +92,11 @@ async function choose(name: string, words: string) {
 const dialog = () => document.querySelector('[role=dialog]');
 const lines = () => [...document.querySelectorAll('.finance-day .finance-line')];
 const heading = () => text(document.querySelector('#finance-lines'));
-const bars = () => [...document.querySelectorAll('.finance-bars button')];
+const boxes = () => [...document.querySelectorAll('.finance-boxes button')];
+const boxOf = (name: string) => boxes().find((box) => nameOf(box).startsWith(name));
+const reading = () => text(document.querySelector('.finance-reading p'));
+/** The page from top to bottom, by what each part is called. */
+const order = () => [...document.querySelectorAll('.finance-month, .seg, .finance-sum, .finance-check, .finance-card, .drawer, #finance-lines')].map((part) => part.className.split(' ').at(-1) || part.id);
 const field = (label: string) => {
   const own = [...document.querySelectorAll('label')].find((one) => text(one).startsWith(label));
   return own?.htmlFor ? document.getElementById(own.htmlFor) : own?.querySelector('input, select');
@@ -122,6 +126,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   saved.clear();
+  window.localStorage.clear();
   forgetFinance();
   canSave = true;
   isFull = false;
@@ -353,10 +358,42 @@ describe('taking in a file', () => {
   });
 });
 
-describe('one month', () => {
-  it('writes in, out and left like a sum', async () => {
+describe('the time that the page shows', () => {
+  const numbers = () => [...document.querySelectorAll('.finance-sum .finance-number')].map(text);
+
+  it('writes in, out and left, and says in one sentence what they mean', async () => {
     await open(small);
-    expect([...document.querySelectorAll('.finance-sum .finance-number')].map(text)).toEqual(['$2,148.36', '$1,527.99', '$620.37']);
+    expect(numbers()).toEqual(['$2,148.36', '$1,527.99', '$620.37']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Of every $100 that came in, $71 went out.');
+    expect(document.querySelectorAll('.finance-sum svg')).toHaveLength(0);
+    await press(button(/^Out/));
+    expect(heading()).toBe('Money out');
+    expect(text(document.querySelector('.finance-head [role=status]'))).toBe('6 lines, $1,527.99');
+  });
+
+  it('has the sum first, then the card, what comes back, and all lines last', async () => {
+    await open(small);
+    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'drawer', 'finance-lines']);
+    expect(document.querySelectorAll('.finance-card')).toHaveLength(1);
+    const last = [...document.querySelectorAll('.finance section')].at(-1);
+    expect(last?.getAttribute('aria-labelledby')).toBe('finance-lines');
+  });
+
+  it('shows more months for everything at once, and remembers that on this device only', async () => {
+    await open(small);
+    await press(button('3 months'));
+    expect(text(document.querySelector('.finance-month option:checked'))).toBe('Oct to Dec 2026');
+    expect(numbers()).toEqual(['$2,148.36', '$1,532.99', '$615.37']);
+    expect(lines()).toHaveLength(8);
+    expect(nameOf(boxOf('Restaurants')!)).toContain('$9.50');
+    expect(now()).toBe(small);
+    await press(button('Back to Sep to Nov 2026'));
+    expect(numbers()).toEqual(['$0.00', '$5.00', '-$5.00']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Nothing came in.');
+    await act(async () => root.render(null));
+    await open();
+    expect(button('3 months')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text(document.querySelector('.finance-month option:checked'))).toBe('Oct to Dec 2026');
   });
 
   it('goes from month to month, and only to those with lines', async () => {
@@ -400,11 +437,13 @@ describe('one month', () => {
   });
 });
 
-describe('what a bar or a filter shows', () => {
-  it('leads from a bar to its lines and back', async () => {
+describe('what a chart or a filter shows', () => {
+  it('leads from a box to its lines and back', async () => {
     await open(small);
-    const entertainment = bars().find((bar) => text(bar).startsWith('Entertainment'));
-    await press(entertainment);
+    await press(boxOf('Entertainment'));
+    expect(heading()).toBe('All lines');
+    expect(reading()).toBe('Entertainment $36.00 2% of the $1,528 that went out, in 2 payments');
+    await press(button('Show these lines'));
     expect(heading()).toBe('Entertainment');
     expect(lines()).toHaveLength(2);
     expect(document.activeElement?.id).toBe('finance-lines');
@@ -414,14 +453,31 @@ describe('what a bar or a filter shows', () => {
     expect(lines()).toHaveLength(7);
   });
 
-  it('leads from every bar to lines that add up to it', async () => {
+  it('leads from every box to lines that add up to it', async () => {
     await open(small);
-    for (const at of bars().keys()) {
-      const amount = text(bars()[at]!.querySelector('.finance-number'));
-      await press(bars()[at]);
+    expect(boxes().length).toBeGreaterThan(3);
+    for (const at of boxes().keys()) {
+      await press(boxes()[at]);
+      const amount = reading().match(/\$[\d,.]+/)![0];
+      await press(button('Show these lines'));
       expect(text(document.querySelector('.finance-head [role=status]'))).toContain(amount);
       await press(button('Show all lines'));
     }
+  });
+
+  it('shows another chart after a press on its name, and has it again the next time', async () => {
+    await open(small);
+    await press(button('Chart: Where it went'));
+    const names = [...document.querySelectorAll<HTMLElement>('[role=option]')];
+    expect(names.map(text)).toEqual(['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day']);
+    await press(names[3]);
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    expect(text(document.querySelector('#finance-chart'))).toBe('Money flow');
+    expect(boxes()).toHaveLength(0);
+    await act(async () => root.render(null));
+    await open();
+    expect(text(document.querySelector('#finance-chart'))).toBe('Money flow');
+    expect(now()).toBe(small);
   });
 
   it('finds by words, by category and by account', async () => {
@@ -539,62 +595,19 @@ describe('things to look at', () => {
   });
 });
 
-describe('more charts', () => {
-  it('waits behind a heading, and leads to months and days', async () => {
-    await open(small);
-    expect(document.querySelector('.finance-months')).toBeNull();
-    await press(button(/^More charts/));
-    expect(button('December 2026: $2,148.36 in, $1,527.99 out')?.getAttribute('aria-current')).toBe('true');
-    const slider = document.querySelector('[role=slider]')!;
-    const key = (name: string) => act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
-    await key('Home');
-    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Dec 1, $1,450.00, $0.00 in November');
-    await key('Enter');
-    await settle();
-    expect(heading()).toBe('Spent on Dec 1');
-    await press(button(/^November 2026:/));
-    expect(document.querySelector<HTMLSelectElement>('.finance-month select')?.value).toBe('2026-11');
-  });
-});
-
-describe('a small month beside a large one', () => {
-  it('still has a column that can be seen, and nothing has none', async () => {
-    const rows = [row('o', '2026-10-15', 'STATE TREASURY REFUND', 81200, by('State Treasury', 'Income', 'list')), row('n', '2026-11-12', 'WIRE', -123456789)];
-    await open({ ...small, rows });
-    await press(button(/^More charts/));
-    const heights = [...document.querySelectorAll('.finance-months rect')].map((one) => parseFloat(one.getAttribute('height')!));
-    expect(heights).toHaveLength(4);
-    expect(heights[0]).toBeGreaterThanOrEqual(1);
-    expect(heights[1]).toBe(0);
-    expect(heights[2]).toBe(0);
-    expect(heights[3]).toBeGreaterThan(50);
-  });
-});
-
 describe('what comes back', () => {
   it('names each charge of the month, leads to its lines, and has a place for its reminder', async () => {
     const months = ['08', '09', '10', '11', '12'];
     const rows = months.map((month) => row(month, `2026-${month}-12`, 'NETFLIX.COM', -1549, by('Netflix', 'Subscriptions', 'list')));
     await open({ ...small, rows });
-    await press(button(/^More charts/));
+    expect(document.querySelector('.finance-costs')).toBeNull();
+    await press(button('What comes back in December'));
     const costs = [...document.querySelectorAll('.finance-costs li')];
     expect(costs.map((cost) => text(cost.querySelector('button')))).toEqual(['Netflix taken Dec 12 $15.49']);
     expect(costs[0]?.querySelector('[data-reminder=Netflix]')).not.toBeNull();
     await press(costs[0]?.querySelector('button'));
     expect(heading()).toBe('Netflix');
     expect(lines()).toHaveLength(5);
-  });
-});
-
-describe('a month that is shorter than the one before', () => {
-  it('never offers a day that the month does not have', async () => {
-    const rows = [row('j', '2026-01-31', 'OAKRIDGE RENT', -5000), row('f', '2026-02-03', 'OAKRIDGE RENT', -7000)];
-    await open({ ...small, rows });
-    await press(button(/^More charts/));
-    const slider = document.querySelector('[role=slider]')!;
-    expect(slider.getAttribute('aria-valuemax')).toBe('28');
-    await act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
-    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Feb 28, $70.00, $0.00 in January');
   });
 });
 
@@ -698,7 +711,7 @@ describe('the keyboard goes on when the pressed button is gone', () => {
     await key(/^This is fine: /);
     expect(at()).toMatch(/^This is fine: /);
     await key(/^This is fine: /);
-    expect(at()).toBe('Where it went');
+    expect(document.activeElement?.className).toBe('finance-card');
   });
 
   it('to the first line that was not there before, and back to the heading', async () => {

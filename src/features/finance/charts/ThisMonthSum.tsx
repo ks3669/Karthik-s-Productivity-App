@@ -1,27 +1,48 @@
-import type { ThisMonth } from '../../../domain/finance/types';
+import type { Day, Stretch, StretchSum } from '../../../domain/finance/types';
 import type { Only } from '../shown';
-import { dollars, monthWords } from '../words';
-import { Bar } from './Bar';
+import { dollars, monthName, timeWords } from '../words';
 
-/** Chart 1: what came in, what went out and what is left, written like a sum on paper. */
-export function ThisMonthSum({ sum, onLead }: { sum: ThisMonth; onLead: (only: Only) => void }) {
-  const most = Math.max(sum.in, sum.out, 1);
+interface ThisMonthSumProps {
+  sum: StretchSum;
+  stretch: Stretch;
+  today: Day;
+  onLead: (only: Only) => void;
+}
+
+/** What the three numbers say together, in one plain sentence. */
+export function sentence(sum: StretchSum, { to, before }: Stretch, today: Day): string {
+  if (sum.in > 0) {
+    if (sum.out > sum.in) return `${dollars(sum.out - sum.in)} more went out than came in.`;
+    if (sum.out <= 0) return 'Nothing went out.';
+    const ofHundred = Math.round((sum.out / sum.in) * 100);
+    return `Of every $100 that came in, ${ofHundred ? `$${ofHundred}` : 'less than $1'} went out.`;
+  }
+  // On a card nothing comes in. Then the time before says more, as soon as this time is over.
+  if (!sum.before || to >= today) return 'Nothing came in.';
+  const more = sum.out - sum.before.out;
+  const then = before.months.length > 1 ? timeWords(before.months) : monthName(before.months[0] ?? '');
+  return more ? `${dollars(Math.abs(more))} ${more > 0 ? 'more' : 'less'} went out than in ${then}.` : `As much went out as in ${then}.`;
+}
+
+/** What came in, what went out and what is left. The first two lead to their lines. */
+export function ThisMonthSum({ sum, stretch, today, onLead }: ThisMonthSumProps) {
   return (
-    <section className="finance-sum" aria-label={monthWords(sum.month)}>
-      <button type="button" className="finance-bar-row" onClick={() => onLead({ by: 'in' })}>
-        <span>In</span>
-        <Bar part={sum.in / most} />{' '}
-        <span className="finance-number">{dollars(sum.in)}</span>
-      </button>
-      <button type="button" className="finance-bar-row" onClick={() => onLead({ by: 'out' })}>
-        <span>Out</span>
-        <Bar part={sum.out / most} tone="out" />{' '}
-        <span className="finance-number">{dollars(sum.out)}</span>
-      </button>
-      <p className="finance-left">
-        <span>Left</span>{' '}
-        <span className="finance-number">{dollars(sum.left)}</span>
-      </p>
+    <section className="finance-sum" aria-label={timeWords(stretch.months)}>
+      <div>
+        <button type="button" onClick={() => onLead({ by: 'in' })}>
+          <span>In</span>{' '}
+          <span className="finance-number" data-in="true">{dollars(sum.in)}</span>
+        </button>
+        <button type="button" onClick={() => onLead({ by: 'out' })}>
+          <span>Out</span>{' '}
+          <span className="finance-number">{dollars(sum.out)}</span>
+        </button>
+        <p>
+          <span>Left</span>{' '}
+          <span className="finance-number">{dollars(sum.left)}</span>
+        </p>
+      </div>
+      <p className="finance-quiet">{sentence(sum, stretch, today)}</p>
     </section>
   );
 }

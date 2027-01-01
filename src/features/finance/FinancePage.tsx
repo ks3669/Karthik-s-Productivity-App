@@ -5,15 +5,16 @@ import { Overlay } from '../../core/ui/Dialog';
 import { Notice } from '../../core/ui/Notice';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useSay } from '../../core/ui/useSay';
-import { monthsOf } from '../../domain/finance/find';
-import type { Account } from '../../domain/finance/types';
+import { monthsOf, stretchOf } from '../../domain/finance/find';
+import type { Account, Period } from '../../domain/finance/types';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import { AccountsView } from './AccountsView';
 import { useSave } from './change';
+import { useRemembered } from './charts/card/remembered';
 import { EmptyPage } from './EmptyPage';
 import { FinanceTop } from './FinanceTop';
 import { ImportWindow } from './ImportWindow';
-import { MonthChooser } from './MonthChooser';
+import { MonthChooser, PeriodSwitch } from './MonthChooser';
 import { MonthView } from './MonthView';
 import { KINDS } from './readFile';
 import { useReading, type NotRead, type Reading } from './reading';
@@ -31,6 +32,8 @@ export interface FinancePageProps {
   /** Goes to another page of the app, for example to the reminders. */
   onShow: (view: AppView) => void;
 }
+
+const PERIODS: readonly Period[] = ['month', '3m', '6m', 'year'];
 
 const NOT_READ: Record<NotRead, string> = {
   offline: 'No internet. Companies and categories are still missing.',
@@ -53,6 +56,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
   const [isOnAccounts, setIsAccounts] = useState(false);
   const isAccounts = isOnAccounts && !unreadable;
   const [chosen, setChosen] = useState('');
+  const [period, setPeriod] = useRemembered('workspace.finance.period', PERIODS, 'month');
   const [shown, setShown] = useState(ALL);
   const chooser = useRef<HTMLInputElement>(null);
   const { found, backup, problem, isBusy, open, close, forgetProblem } = useImport();
@@ -76,8 +80,14 @@ export function FinancePage({ onShow }: FinancePageProps) {
   const newest = months[0] ?? '';
   // The chosen month can go, when its import is removed.
   const month = months.includes(chosen) ? chosen : newest;
+  /** The time that everything on the page is about. It ends with the chosen month. */
+  const stretch = useMemo(() => stretchOf(month, period), [month, period]);
   const toMonth = (next: string) => {
     setChosen(next);
+    setShown(forNewMonth);
+  };
+  const toPeriod = (next: Period) => {
+    setPeriod(next);
     setShown(forNewMonth);
   };
 
@@ -103,7 +113,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
         data={data}
         loaded={loaded && !unreadable}
         isAccounts={isAccounts}
-        shown={() => pick(data.rows, month, shown)}
+        shown={() => pick(data.rows, stretch, shown)}
         onAccounts={setIsAccounts}
         onChoose={choose}
       />
@@ -131,14 +141,14 @@ export function FinancePage({ onShow }: FinancePageProps) {
         {!isAccounts && !isEmpty && (
           <>
             <div className="finance-top">
-              <MonthChooser months={months} month={month} onMonth={toMonth} />
-              <HowItGoes isBusy={isBusy} reading={reading} />
+              <MonthChooser months={months} month={month} period={period} onMonth={toMonth} />
+              <PeriodSwitch period={period} onPeriod={toPeriod} />
             </div>
+            <HowItGoes isBusy={isBusy} reading={reading} />
             <MonthView
               data={data}
               newest={newest}
-              month={month}
-              onMonth={toMonth}
+              stretch={stretch}
               shown={shown}
               onShown={setShown}
               today={today}
@@ -165,7 +175,7 @@ function HowItGoes({ isBusy, reading }: { isBusy: boolean; reading: Reading }) {
   const place = useRef<HTMLParagraphElement>(null);
   const goesOn = useGoesOn();
   return (
-    <>
+    <div className="finance-goes">
       <p ref={place} className="finance-quiet" role="status" tabIndex={-1}>
         {isBusy && 'Reading the file…'}
         {!isBusy && many > 0 && (isLoading ? 'Loading our model onto this device…' : `Reading ${count(many, 'line')} on this device…`)}
@@ -183,6 +193,6 @@ function HowItGoes({ isBusy, reading }: { isBusy: boolean; reading: Reading }) {
           Try again
         </button>
       )}
-    </>
+    </div>
   );
 }
