@@ -229,6 +229,16 @@ describe('Day by day', () => {
     expect([...host.querySelectorAll('.finance-squares-month')].map(words)).toHaveLength(12);
   });
 
+  it('on a phone half a year without any line has no row, and the other half is whole', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(330);
+    await draw('2026-12', 'year');
+    expect(host.querySelectorAll('.finance-squares-weeks')).toHaveLength(2);
+    begins = '2026-10-01';
+    await draw('2026-12', 'year', { rows: [] });
+    expect([...host.querySelectorAll('.finance-squares-month')].map(words)).toEqual(['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+    expect([host.querySelectorAll('.finance-square').length, host.querySelectorAll('[data-day]').length]).toEqual([184, 92]);
+  });
+
   it('the biggest days stand beside it, and a press chooses one', async () => {
     await draw('2026-12', '3m');
     const list = host.querySelector('.finance-beside');

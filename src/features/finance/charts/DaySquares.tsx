@@ -147,7 +147,8 @@ function Squares({ days, stretch, at, chosen, pointed, onChoose, onPoint, onKeyD
         onPointerLeave={() => onPoint('')}
         onKeyDown={onKeyDown}
       >
-        {bands.map((places) => (
+        {/* A row in which nothing is known, as the half year before the first line, would only be empty. */}
+        {bands.filter((places) => places.some(({ day }) => known.has(day))).map((places) => (
           <div key={places[0]?.day} className={isSheet ? 'finance-squares-sheet' : 'finance-squares-weeks'} aria-hidden="true">
             <Names places={places} isSheet={isSheet} />
             {places.map(({ day, weekday, week }) => (
@@ -192,8 +193,7 @@ interface SquareProps {
 
 /** One day. A year has 365 of them, so each is only drawn again when something about it has changed. */
 const Square = memo(function Square({ day, level, mark, isSheet, row, column }: SquareProps) {
-  // Without a level its place stays empty, and in the sheet it has its number, so the month looks whole.
-  if (level === undefined && !isSheet) return null;
+  // Without a level it is only an empty place, so all rows stay equally high. In the sheet it still has its number.
   return (
     <span className="finance-square" data-day={level === undefined ? undefined : day} data-level={level} data-mark={mark} style={{ gridArea: `${row} / ${column}` }}>
       {isSheet && Number(day.slice(8))}
