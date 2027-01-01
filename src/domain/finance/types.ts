@@ -252,7 +252,10 @@ export interface InOut {
   left: Cents;
 }
 
-/** The three numbers on top of the page. `before` is missing when the time before has no line. */
+/**
+ * The three numbers on top of the page. `before` is missing when the two times cannot be compared: when the time before has
+ * no line, when an account only begins later, and when the stretch is still going on.
+ */
 export interface StretchSum extends InOut {
   before?: InOut;
 }
@@ -265,7 +268,7 @@ export interface Part {
   amount: Cents;
   /** Its part of all that went out in the stretch, from 0 to 1. */
   share: number;
-  /** How many payments. */
+  /** How many payments. Money that came back is no payment, but it is taken off the amount. */
   count: number;
   inside: PartInside[];
 }
@@ -281,7 +284,7 @@ export interface PartInside {
   count: number;
 }
 
-/** Chart 'In and out': one week (Monday to Sunday) or one month of the stretch. */
+/** Chart 'In and out': one week (Monday to Sunday, but never a day outside of the stretch) or one month of the stretch. */
 export interface Step extends InOut {
   from: Day;
   to: Day;
@@ -297,7 +300,7 @@ export interface RunningDay {
   day: Day;
   /** Missing for the days that have not come yet. */
   total?: Cents;
-  /** As far into the time before as this day is into the stretch. Missing when that time has no line. */
+  /** As far into the time before as this day is into the stretch. Missing when that time cannot be compared. */
   before?: Cents;
   /** What this day alone changed. */
   added: Cents;

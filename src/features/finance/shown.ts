@@ -1,4 +1,4 @@
-import { REST, countedAs, keyOf, plainName, sidesOf } from '../../domain/finance/find';
+import { REST, countedAs, keyOf, plainName, sidesInStep, sidesOf } from '../../domain/finance/find';
 import type { Account, Category, Day, DaySquare, FlowEnd, Follow, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
 import { accountWords, dayWords, monthOf, monthWords, yearOf } from './words';
 
@@ -88,31 +88,39 @@ export const isGuessedKind = (row: Transaction): boolean => row.categoryBy === '
 export const nameOf = (row: Transaction): string => row.company || plainName(row.description);
 
 /** The time a list is about: one month as '2026-12', or a stretch. */
-type Time = string | Pick<Stretch, 'from' | 'to'>;
+type Time = string | Span;
+type Span = Pick<Stretch, 'from' | 'to'>;
 
-const spanOf = (time: Time) => (typeof time === 'string' ? { from: `${time}-01`, to: `${time}-31` } : time);
+const spanOf = (time: Time): Span => (typeof time === 'string' ? { from: `${time}-01`, to: `${time}-31` } : time);
 
 const has = <T>(all: readonly T[], one: T, but?: boolean): boolean => all.includes(one) !== Boolean(but);
 
 /** What is counted by the same rules as the numbers of the charts, so what a chart leads to adds up to what it showed. */
 type Counting = Exclude<Only, { by: 'merchant' | 'rows' }>;
 
-/** What one part of a day, a week or a month has: one side, or both of them. */
-const isOn = (as: 'in' | 'out' | 'neither', side: Follow = 'left'): boolean => (side === 'left' ? as !== 'neither' : as === side);
+/** The sides that the chart itself has counted with. A square counts its day alone, the line of 'Over time' the whole stretch. */
+function sidesFor(rows: readonly Transaction[], span: Span, only: Counting): typeof countedAs {
+  if (only.by === 'step') return sidesInStep(rows, span, only);
+  return sidesOf(rows, only.by === 'day' && !only.follow ? { from: only.day, to: only.day } : span);
+}
 
-function fits(row: Transaction, only: Counting, sideOf: typeof countedAs): boolean {
-  const isAmong = ({ keys, but }: Merchants) => has(keys, keyOf(row), but);
-  // A day is only a part of the time, and a purchase of that day stands there also when more came back for it later.
-  if (only.by === 'day') return row.date === only.day && isOn(countedAs(row).as, only.follow ?? 'out');
-  const counted = sideOf(row);
+function isInTime({ date }: Transaction, only: Counting): boolean {
+  if (only.by === 'day') return date === only.day;
+  return only.by !== 'step' || (date >= only.from && date <= only.to);
+}
+
+function isOnSide(row: Transaction, only: Counting, counted: ReturnType<typeof countedAs>): boolean {
+  const isOn = (side: Follow = 'left') => (side === 'left' ? counted.as !== 'neither' : counted.as === side);
   const isSpentOn = ({ categories, but }: Kinds) => counted.as === 'out' && has(categories, counted.category, but);
+  const isAmong = ({ keys, but }: Merchants) => has(keys, keyOf(row), but);
   switch (only.by) {
     case 'in':
-    case 'out': return counted.as === only.by;
+    case 'out': return isOn(only.by);
     case 'bar': return isSpentOn(only);
     case 'inside': return isSpentOn(only.part) && isAmong(only.merchants);
-    case 'source': return counted.as === 'in' && isAmong(only.merchants);
-    case 'step': return row.date >= only.from && row.date <= only.to && isOn(counted.as, only.side);
+    case 'source': return isOn('in') && isAmong(only.merchants);
+    case 'step': return isOn(only.side);
+    case 'day': return isOn(only.follow ?? 'out');
   }
 }
 
@@ -123,8 +131,8 @@ function fitting(rows: readonly Transaction[], time: Time, only: Only | null): (
   const span = spanOf(time);
   const isHere = ({ date }: Transaction) => date >= span.from && date <= span.to;
   if (!only) return isHere;
-  const sideOf = sidesOf(rows, span);
-  return (row) => isHere(row) && fits(row, only, sideOf);
+  const sideOf = sidesFor(rows, span, only);
+  return (row) => isHere(row) && isInTime(row, only) && isOnSide(row, only, sideOf(row));
 }
 
 function hasWords(row: Transaction, words: string[]): boolean {

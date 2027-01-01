@@ -3,7 +3,7 @@ import type {
 } from '../types';
 import { dayOf, daysIn, monthPlus, numberOf } from './days';
 import { keyOf, plainName } from './merchant';
-import { Purse, REST, slicesOf } from './sums';
+import { Purse, REST, sidesOf, slicesOf, type Counted } from './sums';
 
 /**
  * The numbers for the time the page shows: one month, or the 3, 6 or 12 months that end with it. A chart only draws
@@ -60,9 +60,16 @@ function linesBefore(rows: readonly Transaction[], stretch: Stretch): Transactio
   return within(rows, stretch.before);
 }
 
-/** Money in, money out and what is left, for the stretch and for the time before it. */
+/** The lines can end so many days before the stretch does, and it still counts as whole. */
+const QUIET_END = 3;
+
+/**
+ * Money in, money out and what is left, for the stretch and for the time before it. Ten days of December say nothing next
+ * to a whole November, so a stretch that is still going on, or that was only taken in half, has no time before it here.
+ */
 export function stretchSum(rows: readonly Transaction[], stretch: Stretch): StretchSum {
-  const before = linesBefore(rows, stretch);
+  const end = dayOf(numberOf(stretch.to) - QUIET_END);
+  const before = rows.some(({ date }) => date >= end) ? linesBefore(rows, stretch) : [];
   return { ...inOut(purseOf(within(rows, stretch))), ...(before.length ? { before: inOut(purseOf(before)) } : {}) };
 }
 
@@ -145,6 +152,11 @@ function weeksOf({ from, to }: Time): Time[] {
   return weeks;
 }
 
+/** What the lines of one step add up to on each side. Below zero when more came back in the step than was spent in it. */
+type Sides = Record<Counted['as'], Cents>;
+
+const addTo = (sides: Sides, { as }: Counted, { amount }: Transaction): void => { sides[as] += as === 'out' ? -amount : amount; };
+
 /**
  * In and out step by step, oldest first: weeks for a month and for 3 months, months for 6 months and a year.
  * A line stands on the side where the whole stretch has it, so the steps add up to the stretch. Only when more came back in
@@ -155,23 +167,29 @@ export function stepsOf(rows: readonly Transaction[], stretch: Stretch): Step[] 
   const times = isMonth ? stretch.months.map(month => ({ from: firstDay(month), to: lastDay(month) })) : weeksOf(stretch);
   const here = within(rows, stretch);
   const purse = purseOf(here);
-  const sums = times.map(() => ({ in: 0, out: 0 }));
-  const stepOf = new Map<Day, number>();
-  const find = (date: Day): number => {
-    let index = stepOf.get(date);
-    if (index === undefined) stepOf.set(date, index = times.findIndex(({ to }) => date <= to));
-    return index;
-  };
+  const steps = times.map(time => ({ time, sides: { in: 0, out: 0, neither: 0 } }));
+  const stepOn = new Map<Day, Sides | undefined>();
   for (const row of here) {
-    const { as } = purse.sideOf(row);
-    const sum = sums[find(row.date)];
-    if (sum && as === 'in') sum.in += row.amount;
-    if (sum && as === 'out') sum.out -= row.amount;
+    if (!stepOn.has(row.date)) stepOn.set(row.date, steps.find(({ time }) => row.date <= time.to)?.sides);
+    const sides = stepOn.get(row.date);
+    if (sides) addTo(sides, purse.sideOf(row), row);
   }
-  return times.map((time, index) => {
-    const { in: into, out } = sums[index] ?? { in: 0, out: 0 };
-    return { ...time, isMonth, ...inOut({ in: Math.max(0, into) + Math.max(0, -out), out: Math.max(0, out) + Math.max(0, -into) }) };
-  });
+  return steps.map(({ time, sides }) => ({
+    ...time, isMonth,
+    ...inOut({ in: Math.max(0, sides.in) + Math.max(0, -sides.out), out: Math.max(0, sides.out) + Math.max(0, -sides.in) })
+  }));
+}
+
+/** On which side of its step each line stands, so that the lines behind a column add up to it. */
+export function sidesInStep(rows: readonly Transaction[], stretch: Time, step: Time): (row: Transaction) => Counted {
+  const sideOf = sidesOf(rows, stretch);
+  const sides: Sides = { in: 0, out: 0, neither: 0 };
+  for (const row of within(rows, step)) addTo(sides, sideOf(row), row);
+  return row => {
+    const counted = sideOf(row);
+    if (counted.as === 'out' && sides.out < 0) return { as: 'in' };
+    return counted.as === 'in' && sides.in < 0 ? { as: 'out', category: 'Unclear' } : counted;
+  };
 }
 
 function linesByDay(rows: Iterable<Transaction>): Map<Day, Transaction[]> {
@@ -184,38 +202,44 @@ function linesByDay(rows: Iterable<Transaction>): Map<Day, Transaction[]> {
   return days;
 }
 
-/** The running sum for so many days from `from` on. On the last day it is the same number as for the whole time. */
-function running(rows: readonly Transaction[], from: number, days: number, follow: Follow): Cents[] {
+/** What each of so many days from `from` on adds to what the line follows. Each line stands on the side where the whole time has it. */
+function addedOf(rows: readonly Transaction[], from: Day, days: number, follow: Follow): Cents[] {
+  const first = numberOf(from);
+  const purse = purseOf(rows);
   const byDay = linesByDay(rows);
-  const purse = new Purse();
   return Array.from({ length: days }, (_, index) => {
-    byDay.get(dayOf(from + index))?.forEach(row => purse.add(row));
-    return follow === 'left' ? purse.in - purse.out : purse[follow];
+    const sides: Sides = { in: 0, out: 0, neither: 0 };
+    byDay.get(dayOf(first + index))?.forEach(row => addTo(sides, purse.sideOf(row), row));
+    return follow === 'left' ? sides.in - sides.out : sides[follow];
   });
 }
+
+function sumsSoFar(added: readonly Cents[]): Cents[] {
+  let sum = 0;
+  return added.map(cents => (sum += cents));
+}
+
+const lengthOf = ({ from, to }: Time): number => numberOf(to) - numberOf(from) + 1;
 
 /** How many days of the stretch are known. Some banks date a line a day ahead, and then that day counts as well. */
 function knownDays(here: readonly Transaction[], { from, to }: Time, today: Day): number {
   const last = here.reduce((day, { date }) => (date > day ? date : day), today);
-  return Math.max(0, numberOf(last < to ? last : to) - numberOf(from) + 1);
+  return Math.max(0, lengthOf({ from, to: last < to ? last : to }));
 }
 
-/** The running sum of what the line follows, for every day of the stretch. */
+/**
+ * The running sum of what the line follows, for every day of the stretch. On its last day it is the number on top of the
+ * page. 'Money out' can go down, and even start below zero, on a day when a shop paid something back.
+ */
 export function runningOf(rows: readonly Transaction[], stretch: Stretch, follow: Follow, today: Day): RunningDay[] {
   const here = within(rows, stretch);
-  const [from, days] = [numberOf(stretch.from), numberOf(stretch.to) - numberOf(stretch.from) + 1];
-  const now = running(here, from, knownDays(here, stretch, today), follow);
+  const added = addedOf(here, stretch.from, knownDays(here, stretch, today), follow);
   const earlier = linesBefore(rows, stretch);
-  const then = numberOf(stretch.before.from);
-  const before = earlier.length ? running(earlier, then, numberOf(stretch.before.to) - then + 1, follow) : [];
-  return Array.from({ length: days }, (_, index) => {
+  const [now, before] = [sumsSoFar(added), earlier.length ? sumsSoFar(addedOf(earlier, stretch.before.from, lengthOf(stretch.before), follow)) : []];
+  const first = numberOf(stretch.from);
+  return Array.from({ length: lengthOf(stretch) }, (_, index) => {
     const [total, was] = [now[index], before[index]];
-    return {
-      day: dayOf(from + index),
-      ...(total === undefined ? {} : { total }),
-      ...(was === undefined ? {} : { before: was }),
-      added: total === undefined ? 0 : total - (now[index - 1] ?? 0)
-    };
+    return { day: dayOf(first + index), ...(total === undefined ? {} : { total }), ...(was === undefined ? {} : { before: was }), added: added[index] ?? 0 };
   });
 }
 
