@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GROUPS, MOST, isAnswer, isAsk, isName, isOwnLink, isSite } from './answer.mjs';
+import { GROUPS, MOST, isAnswer, isAsk, isLooked, isName, isOwnLink, isSite } from './answer.mjs';
 
 const examples = JSON.parse(readFileSync(new URL('./answers.examples.json', import.meta.url), 'utf8'));
 
@@ -19,9 +19,27 @@ describe('what a look at price pages may answer', () => {
 
   it('takes every group, and a sentence and a count at their limits', () => {
     const offer = (group) => ({ groups: [group], said: 'x'.repeat(MOST.said), link: 'https://t.example/a' });
-    expect(GROUPS.every((group) => isAnswer({ state: 'found', site: 't.example', pages: MOST.pages, offers: [offer(group)] }))).toBe(true);
-    expect(isAnswer({ state: 'found', site: 't.example', pages: 1, offers: [{ ...offer('students'), said: 'x'.repeat(MOST.said + 1) }] })).toBe(false);
-    expect(isAnswer({ state: 'found', site: 't.example', pages: 1, offers: [{ ...offer('students'), terms: 'x'.repeat(MOST.said + 1) }] })).toBe(false);
+    expect(GROUPS.every((group) => isLooked({ state: 'found', site: 't.example', pages: MOST.pages, offers: [offer(group)] }))).toBe(true);
+    expect(isLooked({ state: 'found', site: 't.example', pages: 1, offers: [{ ...offer('students'), said: 'x'.repeat(MOST.said + 1) }] })).toBe(false);
+    expect(isLooked({ state: 'found', site: 't.example', pages: 1, offers: [{ ...offer('students'), terms: 'x'.repeat(MOST.said + 1) }] })).toBe(false);
+  });
+
+  it.each(examples.looked.good.map((looked) => [looked.state, looked]))('takes from the reader a made-up %s', (_, looked) => {
+    expect(isLooked(looked)).toBe(true);
+    // The server adds the moment. Without it, what was found or not found may not leave.
+    expect(isAnswer(looked)).toBe(looked.state === 'refuses' || looked.state === 'no-site');
+  });
+
+  it.each(examples.looked.bad.map(({ why, looked }) => [why, looked]))('refuses from the reader: %s', (_, looked) => {
+    expect(isLooked(looked)).toBe(false);
+  });
+
+  it('takes a moment with and without parts of a second', () => {
+    const nothing = { state: 'nothing', site: 't.example', pages: 2 };
+    expect(isAnswer({ ...nothing, read: '2027-01-01T22:19:30Z' })).toBe(true);
+    expect(isAnswer({ ...nothing, read: new Date(0).toISOString() })).toBe(true);
+    expect(isAnswer({ ...nothing, read: '2027-01-01 22:19:30' })).toBe(false);
+    expect(isAnswer({ ...nothing, read: 1798841970000 })).toBe(false);
   });
 
   it('knows which links belong to a site', () => {

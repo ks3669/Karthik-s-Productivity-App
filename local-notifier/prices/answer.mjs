@@ -57,21 +57,38 @@ function isOffer(offer, site) {
 const areOffers = (offers, site) => Array.isArray(offers) && offers.length >= 1 && offers.length <= MOST.offers &&
   offers.every((offer) => isOffer(offer, site));
 
+/** A moment as the server writes it: '2027-01-01T22:19:30.000Z'. */
+const isMoment = (read) => typeof read === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(read) &&
+  !Number.isNaN(Date.parse(read));
+
 /**
- * True when an answer is one of the five that exist, with nothing added:
- * 'found' (site, pages, offers), 'nothing' (site, pages), 'refuses' (site), 'no-site' and 'later'.
+ * True for what the reader gives, with nothing added: 'found' (site, pages, offers), 'nothing' (site, pages),
+ * 'refuses' (site) or 'no-site'. The reader knows no clock, so it says nothing about when.
  */
-export function isAnswer(answer) {
-  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return false;
-  const { state, site, pages, offers, ...rest } = answer;
+export function isLooked(looked) {
+  if (!looked || typeof looked !== 'object' || Array.isArray(looked)) return false;
+  const { state, site, pages, offers, ...rest } = looked;
   if (Object.keys(rest).length) return false;
   const has = { site: site !== undefined, pages: pages !== undefined, offers: offers !== undefined };
   switch (state) {
     case 'found': return isSite(site) && isCount(pages) && areOffers(offers, site);
     case 'nothing': return isSite(site) && isCount(pages) && !has.offers;
     case 'refuses': return isSite(site) && !has.pages && !has.offers;
-    case 'no-site':
-    case 'later': return !has.site && !has.pages && !has.offers;
+    case 'no-site': return !has.site && !has.pages && !has.offers;
     default: return false;
   }
+}
+
+/** The answers that say when the pages were read: the person is told, so a kept answer never reads as a new one. */
+const HAS_READ = ['found', 'nothing'];
+
+/**
+ * True when an answer of the server is one of the five that exist, with nothing added: what the reader gives, with
+ * `read` (the moment the pages were read) on 'found' and 'nothing', or 'later' when there were too many looks.
+ */
+export function isAnswer(answer) {
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return false;
+  if (answer.state === 'later') return Object.keys(answer).length === 1;
+  const { read, ...looked } = answer;
+  return (HAS_READ.includes(answer.state) ? isMoment(read) : read === undefined) && isLooked(looked);
 }
