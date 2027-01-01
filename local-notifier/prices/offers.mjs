@@ -1,5 +1,6 @@
 import { MOST, isOwnLink } from './answer.mjs';
 import { offersUnderHeading } from './about.mjs';
+import { bestOf } from './bigger.mjs';
 import { lettersOf } from './names.mjs';
 import { offerIn, rowsIn, sentencesIn, tellingOf, termsFor } from './sentences.mjs';
 
@@ -17,8 +18,8 @@ function offersOn(seen, link, onHome) {
 }
 
 /**
- * One offer for each group: the clearest sentence of all pages. A sentence that is the best for several groups is one
- * offer with all of them.
+ * One offer for each group: the clearest sentence of all pages, or the bigger percentage when two pages name different
+ * ones. A sentence that is the best for several groups is one offer with all of them.
  * @param {{ url: string, asked: string, seen: import('./html.mjs').Seen }[]} pages  The front page first. `asked` is
  *   the address a page was asked at, `url` where it ended.
  * @param {string} site
@@ -31,14 +32,13 @@ export function offersFrom(pages, site, name = '') {
   const linked = pages.map(({ url, asked, seen }) => ({ seen, link: [url, asked].find((one) => isOwnLink(one, site)) })).filter(({ link }) => link);
   const onHome = new Set(pages[0].seen.blocks.flatMap(sentencesIn));
   const all = linked.flatMap(({ link, seen }) => offersOn(seen, link, onHome))
-    .map((offer) => (isAsked(offer.said) ? { ...offer, score: offer.score + 8 } : offer))
+    .map((offer) => ({ ...offer, isAsked: isAsked(offer.said), score: offer.score + (isAsked(offer.said) ? 8 : 0) }))
     .sort((one, other) => other.score - one.score);
+  const best = new Map([...new Set(all.flatMap(({ groups }) => groups))].map((group) => [group, bestOf(all.filter(({ groups }) => groups.includes(group)))]));
   const offers = [];
-  const has = new Set();
   for (const offer of all) {
-    const groups = offer.groups.filter((group) => !has.has(group));
+    const groups = offer.groups.filter((group) => best.get(group) === offer);
     if (!groups.length || offers.length === MOST.offers) continue;
-    groups.forEach((group) => has.add(group));
     const terms = termsFor(offer.sentences, offer);
     offers.push({ groups, said: offer.said, ...(terms && { terms }), link: offer.link });
   }
