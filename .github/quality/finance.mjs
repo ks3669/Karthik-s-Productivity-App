@@ -457,12 +457,16 @@ async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   await nothingLeft(`${name}: nothing is left after deleting`, true);
 }
 
-/** These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a line that is missing in print. */
-function paper(lines, lost) {
+/**
+ * These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a
+ * line that is missing in print. With `isTwo` there are two accounts with one balance for both, and with `isSilent` no
+ * word says if this is an account or a card. Then money in and money out fit to the balances the wrong way round as well.
+ */
+function paper(lines, { lost, isTwo, isSilent } = {}) {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   const dollars = amount => `${amount < 0 ? '-' : ''}${(Math.abs(amount) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
+  const total = some => some.reduce((sum, { amount }) => sum + amount, 0);
   const begin = 120_455;
-  const end = lines.reduce((sum, { amount }) => sum + amount, begin);
   let y = 60;
   const write = (...row) => {
     if (y > 720) {
@@ -472,14 +476,28 @@ function paper(lines, lost) {
     for (const [x, words, align] of row) pdf.text(words, x, y, { align });
     y += 14;
   };
+  const sum = (words, amount) => write([50, words], [300, `$${dollars(amount)}`, 'right']);
+  const list = some => {
+    write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
+    for (const { date, description, amount } of some.filter(line => line !== lost))
+      write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+  };
   pdf.setFontSize(8);
   write([50, 'Northfield Bank']);
   write([50, `Statement period December 1, 2026 through December ${Number(lines[0].date.slice(8))}, 2026`]);
-  write([50, 'Beginning balance'], [300, `$${dollars(begin)}`, 'right']);
-  write([50, 'Ending balance'], [300, `$${dollars(end)}`, 'right']);
-  write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
-  for (const { date, description, amount } of lines.filter(line => line !== lost))
-    write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+  if (isTwo) write([50, 'Account number 0000 1111 4417'], [330, 'Account number 0000 2222 8841']);
+  sum(isTwo ? 'Total beginning balance' : isSilent ? 'Previous balance' : 'Beginning balance', begin);
+  if (!isSilent) {
+    sum('Deposits and additions', total(lines.filter(({ amount }) => amount > 0)));
+    sum('Withdrawals', -total(lines.filter(({ amount }) => amount < 0)));
+  }
+  sum(isTwo ? 'Total ending balance' : isSilent ? 'New balance' : 'Ending balance', begin + total(lines));
+  if (isTwo) {
+    write([50, 'Checking activity']);
+    list(lines.slice(0, -3));
+    write([50, 'Savings activity']);
+    list(lines.slice(-3));
+  } else list(lines);
   return Buffer.from(pdf.output('arraybuffer'));
 }
 
@@ -488,6 +506,36 @@ function photo() {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   for (let y = 80; y < 700; y += 14) pdf.line(50, y, 560, y);
   return Buffer.from(pdf.output('arraybuffer'));
+}
+
+/** PDFs that are not taken in, or only with a clear word of doubt. None of them may be called checked. */
+async function badPapers(app, lines, choose, window) {
+  const { page, press, words, name } = app;
+  for (const [what, buffer, why] of [
+    ['a PDF without words', photo(), 'This PDF is a picture of paper, without words that can be read. Download the statement as CSV or QFX'],
+    ['a PDF with two accounts', paper(lines, { isTwo: true }), 'This file holds 2 accounts. Download each account as a file of its own']
+  ]) {
+    await choose(buffer);
+    await page.locator('.finance-problem').filter({ hasText: why }).or(window).first().waitFor({ timeout: READING });
+    assert.equal(await window.count() && await words(window), 0, `${name}: ${what} is refused, and the page says why`);
+  }
+
+  const off = (Math.abs(lines[2].amount) / 100).toFixed(2);
+  for (const [what, buffer, doubt] of [
+    ['a PDF with a missing line', paper(lines, { lost: lines[2] }), `A line is missing or wrong: the balance at the end comes out $${off} different`],
+    ['a PDF that does not say if it is an account or a card', paper(lines, { isSilent: true }), 'money in and money out may be the wrong way round']
+  ]) {
+    await choose(buffer);
+    await window.waitFor({ timeout: READING });
+    await settled(page);
+    const said = await words(window);
+    assert(said.includes(doubt) && !/Checked:/.test(said), `${name}: ${what} is not called checked: ${said.slice(0, 300)}`);
+    assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: the doubt about ${what} can be read`);
+    await press(window.getByRole('button', { name: 'Cancel', exact: true }));
+    await window.waitFor({ state: 'detached' });
+  }
+  await page.getByText('They are never uploaded.').waitFor();
+  assert.equal(await page.locator('.finance-line').count(), 0, `${name}: nothing of them was taken in`);
 }
 
 /** The bank has only a PDF. It is read on this device as well, and every line arrives as it is printed. */
@@ -502,25 +550,7 @@ async function aPaper(app) {
     await chooser.setFiles({ name: 'checking-three-months.pdf', mimeType: 'application/pdf', buffer });
   };
 
-  await choose(photo());
-  const refused = page.locator('.finance-problem');
-  await refused.waitFor({ timeout: READING });
-  assert.match(await words(refused), /This PDF is a picture of paper, without words that can be read\. Download the statement as CSV or QFX/, `${name}: a PDF without words is refused, and the page says what helps`);
-  assert.equal(await window.count(), 0, `${name}: and there is nothing to import`);
-
-  // A line is missing in print. The balances do not fit then, and the window has to say so and not that it was checked.
-  await choose(paper(lines, lines[2]));
-  await window.waitFor({ timeout: READING });
-  await settled(page);
-  const said = await words(window);
-  const off = (Math.abs(lines[2].amount) / 100).toFixed(2);
-  assert(said.includes(`A line is missing or wrong: the balance at the end comes out $${off} different`) && !/Checked:/.test(said), `${name}: a PDF with a missing line is not called checked: ${said.slice(0, 300)}`);
-  assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: what the window says about the missing line can be read`);
-  await press(window.getByRole('button', { name: 'Cancel', exact: true }));
-  await window.waitFor({ state: 'detached' });
-  await page.getByText('They are never uploaded.').waitFor();
-  assert.equal(await page.locator('.finance-line').count(), 0, `${name}: nothing of it was taken in`);
-
+  await badPapers(app, lines, choose, window);
   await choose(paper(lines));
   await window.waitFor({ timeout: READING });
   await settled(page);
