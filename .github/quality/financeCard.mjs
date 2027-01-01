@@ -58,8 +58,10 @@ export async function everyChart(app, statement, canUse) {
   for (const time of TIMES) {
     await show(app, time);
     const counted = countedFrom(statement, time[2]);
-    const sums = (await page.locator('.finance-sum .finance-number').allInnerTexts()).map(cents);
-    assert.deepEqual(sums, [counted.in, counted.out, counted.in - counted.out], `${name}: in, out and left of ${time[1]}`);
+    const sums = await page.locator('.finance-sum .finance-number').allInnerTexts();
+    // Where three long numbers have no room on a phone, none of them has cents.
+    const as = sums.some(one => one.includes('.')) ? amount => amount : amount => Math.round(amount / 100) * 100;
+    assert.deepEqual(sums.map(cents), [counted.in, counted.out, counted.in - counted.out].map(as), `${name}: in, out and left of ${time[1]}`);
     for (const chart of CHARTS) {
       const where = `${name}, ${chart}, ${time[0]}`;
       await choose(app, chart);
@@ -157,6 +159,18 @@ export async function dayInCalendar(app) {
   assert.equal(await page.getByRole('button', { name: '3 months', exact: true }).getAttribute('aria-pressed'), 'true', `${name}: and so is the time`);
 }
 
+/** Somebody who has asked this device for less motion gets each chart at once: nothing fades, grows or slides in. */
+export async function withLessMotion({ page, name }) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const chart of CHARTS) {
+    await card(page).getByRole('button', { name: /^Chart: / }).click();
+    await card(page).getByRole('option', { name: chart, exact: true }).click();
+    const moving = await card(page).evaluate(part => part.getAnimations({ subtree: true }).filter(({ effect }) => effect.getComputedTiming().endTime > 20).length);
+    assert.equal(moving, 0, `${name}: nothing moves when ${chart} comes`);
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+}
+
 /** Without a mouse: the switch, the name of the chart, and each chart with one stop, the arrow keys and Enter. */
 export async function onlyKeys({ page, name, words }) {
   const key = (...keys) => keys.reduce((before, one) => before.then(() => page.keyboard.press(one)), Promise.resolve());
@@ -183,6 +197,8 @@ export async function onlyKeys({ page, name, words }) {
       said.push(await reading({ page, words }));
     }
     assert(new Set([first, ...said]).size > 2, `${name}: the arrow keys go through ${chart}, which began at ${stop} and said ${said.join(' | ')}`);
+    // A day on which nothing went out leads nowhere, so the keyboard goes on to one that does.
+    for (let i = 0; i < 9 && !await way(page, /^Show this day$/).count() && chart === 'Day by day'; i += 1) await key('ArrowLeft');
     await key('Enter');
     await until(() => page.evaluate(() => document.activeElement?.id === 'finance-lines'), `${name}: Enter leads from ${chart} to its lines`);
     await page.getByRole('button', { name: 'Show all lines', exact: true }).focus();
