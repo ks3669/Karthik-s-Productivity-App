@@ -1,10 +1,14 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { keyOf, merchantKey } from '../../../domain/finance/find';
+import { bankLine } from './bankLines';
 import { companyFinder, readCompany } from './companies';
 import { makeGuesser, type GuesserFiles } from './guesser';
 import examples from './guess.examples.json';
+import { immigrationLine } from './offices';
 import shipped from './shipped.json';
+import { GUESSER_VERSION } from './version';
 import { readWeights } from './weights';
 
 const reads = vi.hoisted(() => ({ count: 0 }));
@@ -89,6 +93,47 @@ describe('a company with its own category', () => {
     const off = makeGuesser(files, shipped.bar, 0);
     expect(off(lines).map(({ category = '' }) => category)).toEqual(rows.map(({ reader }) => reader));
     expect(guess(lines).map(({ category = '' }) => category)).toEqual(rows.map(({ withList }) => withList));
+  });
+});
+
+// Lines of USCIS have words of their own by now (`offices.ts`) and do not come here. They still show best what this rule does.
+describe('an office of the state', () => {
+  // As people get it: without a third number.
+  const asShipped = makeGuesser(files, shipped.bar);
+  const says = (description: string, amount = -8500) => asShipped([{ description, amount }])[0]!;
+  const office = { category: 'Government & Taxes', categoryBy: 'model', companyBy: 'model' };
+
+  it.each([
+    // The reader alone said nothing here, or Transport, Insurance, Travel and Fees & Interest.
+    'USCIS', 'USCIS ELIS 8003755283 DC', 'DHS*USCIS', 'PAY.GOV USCIS', 'POS DEBIT USCIS ELIS 800-375-5283 DC', 'USCIS LOCKBOX PHOENIX AZ',
+    'USCIS TEXAS SERVICE CTR', 'USCIS PREMIUM PROCESSING', 'USCIS I-90 RENEWAL', 'USCIS I-765 FEE', 'USCIS N-400 FILING FEE'
+  ])('is Government & Taxes in %s', (description) => {
+    expect(says(description)).toEqual({ company: 'USCIS', ...office });
+  });
+
+  it('counts for the other offices of the list too', () => {
+    expect(says('PACER 800-676-6856 TX')).toEqual({ company: 'PACER', ...office });
+  });
+
+  it.each([
+    ['LOS ANGELES SUPERIOR COURT DIRECT DEP', 'Los Angeles Superior Court'], ['NYC PARKING TICKETS PAYROLL', 'NYC Parking Tickets'],
+    ['GEORGIA DDS TAX REF', 'Georgia DDS']
+  ])('leaves money that comes in to the reader: %s', (description, company) => {
+    // The reader is not sure of them, so without the look at the sign they would change.
+    expect(says(description, 185_000)).toMatchObject({ company, category: 'Income' });
+    expect(says(description)).toMatchObject({ company, category: 'Government & Taxes' });
+  });
+
+  it.each([
+    ['CITY OF AUSTIN ELECTRIC BILL', 'Bills & Utilities'], ['ACH DEBIT CITY OF CHICAGO SEWER PMT', 'Bills & Utilities'],
+    ['CITY OF SEATTLE PARKING', 'Transport'], ['CITY OF CHICAGO ZOO 888-149-1142 MA', 'Entertainment']
+  ])('is no city: %s', (description, category) => {
+    expect(says(description)).toMatchObject({ category });
+  });
+
+  it('does not overrule a reader that is sure', () => {
+    const rent = 'ORIG CO NAME:RIVER RIDGE ESTA ORIG ID:8461689411 DESC DATE:260802 CO ENTRY DESCR:RESIDENT SEC:PPD';
+    expect(says(rent, -127_500)).toMatchObject({ company: 'ESTA', category: 'Housing' });
   });
 });
 
@@ -183,5 +228,17 @@ describe('a file that is no model', () => {
   it('is refused', () => {
     expect(() => readWeights(new TextEncoder().encode('<!doctype html><title>Not here</title>').buffer)).toThrow('no file of a model');
     expect(() => readWeights(files.reader.slice(0, 100_000))).toThrow('too short');
+  });
+});
+
+describe('the version', () => {
+  it('goes up when any answer is another one, or people keep the old answers', () => {
+    const more = ['USCIS I-765 FEE', 'U.S. DEPT OF HOMELAND SECURITY', 'SEVIS I901 FEE', 'CBP ESTA', 'UKVI LONDON GB', 'VFS GLOBAL', 'PACER 800-676-6856 TX', 'CITY OF AUSTIN ELECTRIC BILL', 'LATE FEE', 'PAYMENT THANK YOU'];
+    const lines = [...examples.rows.map(({ line: description, in: came }) => ({ description, amount: came ? 5 : -5 })), ...more.map((description) => ({ description, amount: -5 }))];
+    const model = makeGuesser(files, shipped.bar)(lines);
+    const answers = lines.map(({ description, amount }, at) => bankLine(description, amount) ?? immigrationLine(description, amount) ?? model[at]!)
+      .map(({ company = '', category = '' }) => `${company}|${category}`).join('\n');
+    // Other answers? Raise `GUESSER_VERSION`, and then write both here.
+    expect([GUESSER_VERSION, createHash('sha256').update(answers).digest('hex').slice(0, 16)]).toEqual([1, '342b02afad7807a0']);
   });
 });

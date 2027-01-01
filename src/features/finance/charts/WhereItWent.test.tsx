@@ -11,6 +11,14 @@ let root: Root;
 let led: Array<Only | null>;
 /** How much room the card has. */
 let wide: { mockReturnValue: (pixels: number) => unknown; mockRestore: () => void };
+/**
+ * The tests press far faster than anybody could. On a quick machine the guard against a double tap took the first press
+ * of a test for the second half of a press in the test before it, and swallowed it. So every test begins long after the
+ * last one, and inside a test the time runs as it is.
+ */
+const clock = performance.now.bind(performance);
+let later = 0;
+let time: { mockRestore: () => void };
 
 const paid = (id: string, company: string, category: Category | undefined, dollars: number, day = '05'): Transaction =>
   ({ id, accountId: 'a', importId: 'i', date: `2026-12-${day}`, description: company.toUpperCase(), company, amount: -dollars * 100, ...(category ? { category } : {}) });
@@ -32,6 +40,13 @@ const press = (part: HTMLElement | undefined) => act(async () => part!.click());
 const key = (name: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
 const point = (part: HTMLElement, type: string, pointerType = 'mouse') =>
   act(async () => void part.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType })));
+const slices = () => [...document.querySelectorAll<HTMLElement>('.finance-pie [role=button]')];
+const slice = (name: string) => slices().find((one) => one.getAttribute('aria-label')!.startsWith(name))!;
+const shape = (name: string) => [...document.querySelectorAll<HTMLElement>('.seg button')].find((one) => text(one) === name)!;
+const rowsBeside = () => [...document.querySelectorAll<HTMLElement>('.finance-beside li button')];
+/** A slice is no HTML, so it has no `click` of its own. */
+const tap = (part: Element) => act(async () => void part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+const inkOn = (part: Element | null | undefined) => `${part?.getAttribute('data-hue')} ${part?.getAttribute('data-step')}`;
 const draw = (lines: readonly Transaction[], time = stretch) =>
   act(async () => root.render(<WhereItWent rows={lines} stretch={time} today="2026-12-31" shown={ALL} onLead={(only) => led.push(only)} onDay={() => {}} />));
 
@@ -39,6 +54,8 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   led = [];
+  later += 5000;
+  time = vi.spyOn(performance, 'now').mockImplementation(() => clock() + later);
   wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(702);
   const host = document.createElement('div');
   document.body.append(host);
@@ -47,7 +64,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = '';
+  window.localStorage.clear();
   wide.mockRestore();
+  time.mockRestore();
   vi.unstubAllGlobals();
 });
 
@@ -249,4 +268,78 @@ it('keeps a tiny payment beside a huge one inside the drawing, as a thin line', 
     expect(parseFloat(top) + parseFloat(tallness)).toBeLessThanOrEqual(height + 5);
     await act(async () => root.render(null));
   }
+});
+
+it('has every box in the colour of its category, and all companies inside one in the colour of that one', async () => {
+  await draw(rows);
+  expect(boxes().map(inkOn)).toEqual(['green 0', 'orange 0', 'orange 2', 'teal 0', 'gray 0']);
+  // The list beside them has the same colours in its dots.
+  expect(rowsBeside().map((one) => inkOn(one.querySelector('.dot')))).toEqual(boxes().map(inkOn));
+  await press(box('Groceries'));
+  await press(button('Split by company'));
+  expect(boxes().map(inkOn)).toEqual(['orange 0', 'orange 0']);
+  const parts = boxes().map((one) => Number.parseFloat(one.style.getPropertyValue('--of-hue')));
+  expect(parts[0]).toBeGreaterThan(parts[1]!);
+});
+
+it('is a ring after one press, with the same pieces and the sum in the middle, and is one again the next time', async () => {
+  await draw(rows);
+  const labels = boxes().map((one) => one.getAttribute('aria-label'));
+  expect([shape('Boxes'), shape('Pie')].map((one) => one.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+  await press(shape('Pie'));
+  expect(boxes()).toHaveLength(0);
+  expect(slices().map((one) => one.getAttribute('aria-label'))).toEqual(labels);
+  expect(slices().map(inkOn)).toEqual(['green 0', 'orange 0', 'orange 2', 'teal 0', 'gray 0']);
+  expect(text(document.querySelector('.finance-pie > p'))).toBe('$1,600.00 went out');
+  await act(async () => root.render(null));
+  await draw(rows);
+  expect(slices()).toHaveLength(5);
+  await press(shape('Boxes'));
+  expect(boxes()).toHaveLength(5);
+});
+
+it('uses the ring as the boxes: a press chooses, another one goes into it, and the button leads to the lines', async () => {
+  await draw(rows);
+  await press(shape('Pie'));
+  await tap(slice('Restaurants'));
+  expect(reading()).toBe('Restaurants $90.00 6% of what went out, 1 payment');
+  await tap(slice('Groceries'));
+  await tap(slice('Groceries'));
+  expect(slices().map((one) => one.getAttribute('aria-label')!.split(' $')[0])).toEqual(['Greenleaf Market', 'Harbor Foods']);
+  expect(text(document.querySelector('.finance-pie > p'))).toBe('$600.00 Groceries');
+  await press(button('Show these lines'));
+  expect(led.at(-1)).toMatchObject({ by: 'inside', name: 'Greenleaf Market, Groceries' });
+  expect(pick(rows, stretch, { ...ALL, only: led.at(-1)! }).map(({ id }) => id)).toEqual(['2', '3']);
+});
+
+it('goes round the ring with the keys, says each slice, and the space bar presses it', async () => {
+  await draw(rows);
+  await press(shape('Pie'));
+  expect(slices().map((one) => one.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+  await act(async () => slice('Housing').focus());
+  await key('ArrowLeft');
+  expect(document.activeElement).toBe(slice('No category'));
+  await key('ArrowRight');
+  await key('ArrowRight');
+  expect(document.activeElement).toBe(slice('Groceries'));
+  expect(slices().filter((one) => one.getAttribute('aria-pressed') === 'true')).toEqual([slice('Groceries')]);
+  await key('Enter');
+  expect(pick(rows, stretch, { ...ALL, only: led.at(-1)! })).toHaveLength(3);
+  await key(' ');
+  expect(document.activeElement).toBe(slice('Greenleaf Market'));
+  await key('Escape');
+  expect(document.activeElement).toBe(slice('Groceries'));
+});
+
+it('chooses a slice with its row in the list, so a thin one needs no steady finger, also on a phone', async () => {
+  wide.mockReturnValue(340);
+  await draw(rows);
+  await press(shape('Pie'));
+  // On a phone the boxes say all of it, but a slice has no room for a name.
+  expect(rowsBeside().map((one) => text(one))).toEqual(['Housing$900.0056%', 'Groceries$600.0038%', 'Restaurants$90.006%', 'Everything else$10.001%']);
+  await press(rowsBeside()[3]);
+  expect(slice('Everything else').getAttribute('aria-pressed')).toBe('true');
+  await press(button('Show these lines'));
+  expect(pick(rows, stretch, { ...ALL, only: led.at(-1)! }).map(({ id }) => id).sort()).toEqual(['6', '7']);
+  expect(text(document.querySelector('.finance-unnamed'))).toContain('In Everything else: Transport $9, No category $1');
 });

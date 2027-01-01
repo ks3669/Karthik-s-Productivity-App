@@ -1,5 +1,5 @@
 import type {
-  Category, Cents, Day, DaySquare, Flow, FlowEnd, Follow, InOut, Part, PartInside, Period, RunningDay, Step, Stretch, StretchSum, Transaction
+  Cents, Day, DaySquare, Flow, FlowEnd, Follow, InOut, Kind, Part, PartInside, Period, RunningDay, Step, Stretch, StretchSum, Transaction
 } from '../types';
 import { dayOf, daysIn, monthPlus, numberOf } from './days';
 import { keyOf, plainName } from './merchant';
@@ -166,7 +166,7 @@ export function partsOf(rows: readonly Transaction[], stretch: Stretch, most = 7
   const here = within(rows, stretch);
   const purse = purseOf(here);
   const slices = slicesOf(purse, most);
-  const named = new Map<Category, number>();
+  const named = new Map<Kind, number>();
   slices.forEach(({ label, category }, index) => { if (label !== REST) named.set(category ?? 'Unclear', index); });
   // A category that adds up to nothing has no slice. Its lines belong to the others, and when there are none, to no slice.
   const others = slices.findIndex(({ label }) => label === REST);
@@ -293,7 +293,7 @@ export function runningOf(rows: readonly Transaction[], stretch: Stretch, follow
 const SOURCES = 5;
 
 /** The key of a source that is a whole category. No merchant has small letters in its key. */
-const keyOfTurned = (category: Category): string => `CATEGORY ${category}`;
+const keyOfTurned = (category: Kind): string => `CATEGORY ${category}`;
 
 /**
  * Which source each line of money in belongs to, by its key. Nothing for all other lines. Mostly it is the one who paid. But when
@@ -302,8 +302,8 @@ const keyOfTurned = (category: Category): string => `CATEGORY ${category}`;
  */
 function sourcesIn(here: readonly Transaction[]): (row: Transaction) => string | undefined {
   const purse = purseOf(here);
-  const turned = new Map<Category, Set<string>>();
-  const turnedOf = (row: Transaction): Category | undefined => {
+  const turned = new Map<Kind, Set<string>>();
+  const turnedOf = (row: Transaction): Kind | undefined => {
     const counted = countedAs(row);
     return counted.as === 'out' ? counted.category : undefined;
   };
@@ -323,9 +323,9 @@ function sourcesIn(here: readonly Transaction[]): (row: Transaction) => string |
 export const sourcesOf = (rows: readonly Transaction[], stretch: Time): (row: Transaction) => string | undefined => sourcesIn(within(rows, stretch));
 
 /** All sources, the biggest first. */
-function sourceGroups(here: readonly Transaction[]): Array<Group & { category?: Category }> {
+function sourceGroups(here: readonly Transaction[]): Array<Group & { category?: Kind }> {
   const sourceOf = sourcesIn(here);
-  const turned = new Map<Category, Group & { category: Category }>();
+  const turned = new Map<Kind, Group & { category: Kind }>();
   const others: Transaction[] = [];
   for (const row of here) {
     const key = sourceOf(row);

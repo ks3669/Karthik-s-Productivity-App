@@ -24,13 +24,15 @@ function nameOf(step: Step): { before?: string; name: string } {
   return { name: step.from === step.to ? dayWords(step.from) : `${dayWords(step.from)} to ${Number(step.to.slice(8))}` };
 }
 
+/** Nothing is earned on a credit card, so with only those there is only what was spent. */
+const nothingWords = (isCard: boolean): string => (isCard ? 'Nothing was spent' : 'Nothing came in or went out');
 /** What there is to say when a step has no money in it. */
-const nothing = ({ from }: Step, today: Day): string => (from > today ? 'Not there yet' : 'Nothing came in or went out');
+const nothing = ({ from }: Step, today: Day, isCard: boolean): string => (from > today ? 'Not there yet' : nothingWords(isCard));
 
-function wordsOf(step: Step, today: Day): string {
+function wordsOf(step: Step, today: Day, isCard: boolean): string {
   const { before = '', name } = nameOf(step);
-  const sums = isEmpty(step) ? nothing(step, today) : `in ${dollars(step.in)}, out ${dollars(step.out)}, left ${dollars(step.left)}`;
-  return `${before}${name}: ${sums}`;
+  const sums = isCard ? `spent ${dollars(step.out)}` : `in ${dollars(step.in)}, out ${dollars(step.out)}, left ${dollars(step.left)}`;
+  return `${before}${name}: ${isEmpty(step) ? nothing(step, today, isCard) : sums}`;
 }
 
 /** Every month has its name. Weeks have it where a month begins, and in a single month each week has its first day. */
@@ -52,7 +54,7 @@ const startOf = (steps: readonly Step[], today: Day): number => {
   return full >= 0 ? full : lastPlace(steps, ({ from }) => from <= today);
 };
 
-const Sums = ({ into, out, left }: { into: Cents; out: Cents; left: Cents }) => (
+const Sums = ({ into, out, left, isCard }: { into: Cents; out: Cents; left: Cents; isCard: boolean }) => isCard ? <span>Spent <strong>{dollars(out)}</strong></span> : (
   <>
     <span>In <strong>{dollars(into)}</strong></span>
     <span>Out <strong>{dollars(out)}</strong></span>
@@ -60,10 +62,30 @@ const Sums = ({ into, out, left }: { into: Cents; out: Cents; left: Cents }) => 
   </>
 );
 
-/** In and out: two columns for every week or month, money in beside money out. */
-export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
+/** Which columns are there. One of the two always is: who switches the last one off wants to see the other one. */
+function Sides({ on, onPress }: { on: Record<Side, boolean>; onPress: (next: Record<Side, boolean>) => void }) {
+  const press = (side: Side) => {
+    const other = side === 'in' ? 'out' : 'in';
+    onPress({ ...on, [side]: !on[side], [other]: on[other] || on[side] });
+  };
+  return (
+    <InHead>
+      <div className="finance-sides" role="group" aria-label="What the columns show">
+        {SIDES.map(({ side, words }) => (
+          <button key={side} type="button" data-side={side} aria-pressed={on[side]} onClick={() => press(side)}>{words}</button>
+        ))}
+      </div>
+    </InHead>
+  );
+}
+
+/** In and out: two columns for every week or month, money in beside money out. With only credit cards one: what was spent. */
+export function InAndOut({ rows, stretch, today, onLead, card }: ChartProps) {
   const steps = useMemo(() => stepsOf(rows, stretch), [rows, stretch]);
-  const [on, setOn] = useState<Record<Side, boolean>>({ in: true, out: true });
+  const isCard = card !== undefined;
+  const [chosen, setChosen] = useState<Record<Side, boolean>>({ in: true, out: true });
+  const on = isCard ? { in: false, out: true } : chosen;
+  const sides = isCard ? SIDES.filter(({ side }) => side === 'out') : SIDES;
   const lead = (step: Step | undefined) => {
     if (step && !isEmpty(step)) onLead(linesOfStep(step));
   };
@@ -76,38 +98,27 @@ export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
   });
 
   const step = steps[at];
-  if (!step || steps.every(isEmpty)) return <p className="finance-quiet">Nothing came in or went out {inTime(stretch.months)}.</p>;
+  if (!step || steps.every(isEmpty)) return <p className="finance-quiet">{nothingWords(isCard)} {inTime(stretch.months)}.</p>;
 
-  // One of the two is always there. Who switches the last one off wants to see the other one.
-  const press = (side: Side) => setOn((now) => {
-    const other = side === 'in' ? 'out' : 'in';
-    return { ...now, [side]: !now[side], [other]: now[other] || now[side] };
-  });
-  const ends = endsOf(steps.flatMap((one) => SIDES.map(({ side }) => (on[side] ? one[side] : 0))));
+  const ends = endsOf(steps.flatMap((one) => sides.map(({ side }) => (on[side] ? one[side] : 0))));
   const most = Math.max(...steps.flatMap((one) => [one.in, one.out, Math.abs(one.left)]));
   const { before, name } = nameOf(step);
   const button = step.isMonth ? 'Show this month' : 'Show this week';
 
   return (
     <>
-      <InHead>
-        <div className="finance-sides" role="group" aria-label="What the columns show">
-          {SIDES.map(({ side, words }) => (
-            <button key={side} type="button" data-side={side} aria-pressed={on[side]} onClick={() => press(side)}>{words}</button>
-          ))}
-        </div>
-      </InHead>
+      {!isCard && <Sides on={chosen} onPress={setChosen} />}
       <Reading
         words={(
           <>
             <span className="finance-own-row">{before}<strong>{name}</strong></span>
-            {isEmpty(step) ? <span>{nothing(step, today)}</span> : <Sums into={step.in} out={step.out} left={step.left} />}
+            {isEmpty(step) ? <span>{nothing(step, today, isCard)}</span> : <Sums into={step.in} out={step.out} left={step.left} isCard={isCard} />}
           </>
         )}
         longest={(
           <>
             <span className="finance-own-row">{step.isMonth ? <strong>September</strong> : <>Week of <strong>Nov 30</strong></>}</span>
-            <Sums into={most} out={most} left={-most} />
+            <Sums into={most} out={most} left={-most} isCard={isCard} />
           </>
         )}
       >
@@ -117,12 +128,12 @@ export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
         <div
           {...plot}
           className="finance-steps"
-          aria-label={step.isMonth ? 'Money in and money out, month by month' : 'Money in and money out, week by week'}
-          aria-valuetext={wordsOf(step, today)}
+          aria-label={`${isCard ? 'What was spent' : 'Money in and money out'}, ${step.isMonth ? 'month by month' : 'week by week'}`}
+          aria-valuetext={wordsOf(step, today, isCard)}
         >
           {steps.map((one, index) => (
             <div key={`${one.from}${one.isMonth}`} className="finance-step" data-here={index === at}>
-              {SIDES.map(({ side }) => (
+              {sides.map(({ side }) => (
                 <span key={side} className="finance-column" data-side={side}>
                   <i style={{ transform: `translateY(${downOf(on[side] ? one[side] : 0, ends)}%)` }} />
                 </span>

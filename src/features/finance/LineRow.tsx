@@ -1,9 +1,10 @@
 import { memo, useId, useState } from 'react';
 import type { AppView } from '../../core/theme/ThemeContext';
-import { Ai, Stars } from '../../core/ui/Ai';
+import { Stars } from '../../core/ui/Ai';
 import { Unfold } from '../../core/ui/Unfold';
 import type { Account, Transaction } from '../../domain/finance/types';
 import type { Save } from './change';
+import { KindDot } from './colours';
 import { LineDetails } from './LineDetails';
 import { isGuessedKind, isGuessedName, knownCategory, nameOf, type Only } from './shown';
 import { signed } from './words';
@@ -46,7 +47,12 @@ export const LineRow = memo(function LineRow({ row, rows, account, startsOpen = 
             )}
           </span>{' '}
           <span className="row-info">
-            {category && <span className="tag">{isGuessedKind(row) ? <Ai>{category}</Ai> : category}</span>}
+            {category && (
+              <span className="tag">
+                <KindDot category={category} />
+                {isGuessedKind(row) ? <span className="ai finance-by-model">{category}<Stars /></span> : category}
+              </span>
+            )}
             {row.note && <span className="finance-note">{row.note}</span>}
           </span>
         </span>{' '}

@@ -3,8 +3,10 @@ import { askForDay } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Drawer } from '../../core/ui/Drawer';
 import { isStill } from '../../core/ui/isStill';
-import { findDoubles, findHigh, findSeries, linesBegin, stretchSum } from '../../domain/finance/find';
-import type { FinanceData, Stretch } from '../../domain/finance/types';
+import { byAccount, findDoubles, findHigh, findSeries, linesBegin, lookOf, stretchSum, type OneAccount } from '../../domain/finance/find';
+import type { FinanceData, Stretch, Transaction } from '../../domain/finance/types';
+import { accountWords } from './accountNames';
+import { ByAccount, besideOf, besideSentence } from './Accounts';
 import type { Save } from './change';
 import { ChartCard } from './charts/card/ChartCard';
 import { ComesBack } from './charts/ComesBack';
@@ -17,7 +19,13 @@ import type { Held } from './useHeld';
 import { monthName, monthOf } from './words';
 
 interface MonthViewProps {
+  /** All accounts and all lines. */
   data: FinanceData;
+  /** The account the page is about, or nothing for all of them. */
+  only: OneAccount;
+  onOnly: (only: OneAccount) => void;
+  /** The lines as they count for this account, or for all. */
+  rows: Transaction[];
   /** The newest month that has lines. */
   newest: string;
   /** The time the page shows. */
@@ -31,8 +39,13 @@ interface MonthViewProps {
 }
 
 /** One stretch of time: what came in and went out, what to look at, the chart card, what comes back, and all its lines. */
-export function MonthView({ data, newest, stretch, shown, onShown, today, save, onShow, held }: MonthViewProps) {
-  const { rows, accounts } = data;
+export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, onShown, today, save, onShow, held }: MonthViewProps) {
+  const accounts = useMemo(() => (only ? data.accounts.filter(({ id }) => id === only) : data.accounts), [data.accounts, only]);
+  const looked = useMemo(() => ({ ...data, rows }), [data, rows]);
+  const sums = useMemo(() => byAccount(data, stretch), [data, stretch]);
+  const look = lookOf(data, only);
+  const beside = useMemo(() => besideOf(sums.filter(({ account }) => !only || account.id === only)), [sums, only]);
+  const cards = data.accounts.filter(({ kind }) => kind === 'card').length;
   const month = stretch.months.at(-1) ?? newest;
   const [isOpen, setIsOpen] = useState(false);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
@@ -54,9 +67,9 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement>(null);
   const [led, setLed] = useState(0);
-  const leadTo = useCallback((only: Only | null) => {
-    onShown({ ...ALL, only });
-    if (only) setLed((times) => times + 1);
+  const leadTo = useCallback((to: Only | null) => {
+    onShown({ ...ALL, only: to });
+    if (to) setLed((times) => times + 1);
   }, [onShown]);
   useEffect(() => {
     if (!led) return;
@@ -66,9 +79,21 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
 
   return (
     <>
-      <ThisMonthSum sum={sum} stretch={stretch} begin={begin} today={today} onLead={leadTo} />
+      <ThisMonthSum
+        sum={sum}
+        stretch={stretch}
+        begin={begin}
+        today={today}
+        onLead={leadTo}
+        look={look}
+        paid={beside.paid}
+        cards={only ? 1 : cards}
+        beside={accounts.length === 1 ? besideSentence(beside, look === 'card', cards) : undefined}
+        isMissingBank={lookOf(data) === 'card'}
+      />
+      {accounts.length > 1 && <ByAccount accounts={accounts} sums={sums} stretch={stretch} onOnly={onOnly} />}
       <Found
-        data={data}
+        data={looked}
         doubles={doubles}
         highs={highs}
         series={series}
@@ -82,6 +107,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
       />
       <ChartCard
         ref={card}
+        card={look === 'card' ? (accounts.length === 1 ? accountWords(accounts[0]!) : 'Credit cards') : undefined}
         rows={rows}
         stretch={stretch}
         today={today}

@@ -47,10 +47,10 @@ export function showChart(Chart: ComponentType<ChartProps>) {
     led,
     plot,
     button,
-    draw(rows: Transaction[], period: Period = 'month', month = '2026-12', today: Day = '2027-01-01') {
+    draw(rows: Transaction[], period: Period = 'month', month = '2026-12', today: Day = '2027-01-01', card?: string) {
       now = { rows, stretch: stretchOf(month, period) };
       act(() => root.render(
-        <Chart {...now} today={today} shown={ALL} onLead={(only) => led.push(only)} onDay={() => {}} />
+        <Chart {...now} today={today} card={card} shown={ALL} onLead={(only) => led.push(only)} onDay={() => {}} />
       ));
     },
     /** What the line above the drawing says right now. */

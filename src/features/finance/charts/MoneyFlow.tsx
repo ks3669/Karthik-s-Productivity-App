@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react';
 import { flowOf, REST, stretchSum } from '../../../domain/finance/find';
 import type { Flow, FlowEnd, StretchSum } from '../../../domain/finance/types';
+import { inkOf } from '../colours';
 import { linesOfEnd, type Only } from '../shown';
 import { dollars, inTime, shareWords, wholeDollars } from '../words';
 import { Named, Reading } from './card/Reading';
@@ -21,6 +22,8 @@ const needsRoom = () => window.matchMedia?.(NEEDS_ROOM).matches ?? false;
 
 const keyOfEnd = ({ kind, label }: FlowEnd) => `${kind} ${label}`;
 const isIn = ({ kind }: FlowEnd) => kind === 'source' || kind === 'left';
+/** Spending has the colour of its category. What came in, and what is left of it, has the one of Income. What was there before has none. */
+const colourOf = (end: FlowEnd) => (end.kind === 'from before' ? {} : inkOf(isIn(end) ? 'Income' : end.category));
 /** Only the name of a company or a person can be of any length, so only that one may end in "…". All others are our own words. */
 const isCompany = ({ kind, label, category }: FlowEnd) => kind === 'source' && !category && label !== REST;
 /** Beside a name there is no room for cents, but what is less than a dollar has nothing else. */
@@ -48,24 +51,29 @@ interface Columns {
 
 /**
  * How words break where a line has room for `most` pixels: into how many lines, and how wide the widest is once the browser has
- * made them evenly long. A word itself never breaks. All are counted as strong letters, which a name has once it is pressed.
+ * made them evenly long. A word itself never breaks.
  */
-function broken(words: string, most: number): { lines: number; wide: number } {
+function broken(words: string, most: number, weight: 400 | 600 = 600): { lines: number; wide: number } {
+  const wideOf = (part: string) => textWidth(part, 'xs', weight);
   const lines: string[] = [];
   for (const word of words.split(' ')) {
     const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
-    if (lines.length && textWidth(longer, 'xs', 600) <= most) lines[lines.length - 1] = longer;
+    if (lines.length && wideOf(longer) <= most) lines[lines.length - 1] = longer;
     else lines.push(word);
   }
-  const wide = Math.max(...lines.map((line) => textWidth(line, 'xs', 600)));
+  const wide = Math.max(...lines.map(wideOf));
   // A single word that is wider than the line stays so, however it is tried.
-  const even = lines.length > 1 && wide <= most ? broken(words, wide - 1) : undefined;
+  const even = lines.length > 1 && wide <= most ? broken(words, wide - 1, weight) : undefined;
   return even?.lines === lines.length && even.wide < wide ? even : { lines: lines.length, wide };
 }
-/** The same where the browser may need a line more: room for all lines that there can be, and for the widest of them. */
+/**
+ * The same for whatever the browser makes of it: as many lines as there can be, and as wide as one can be. The strong letters of
+ * a pressed name can need a line more than the usual ones, and where the usual ones need a line less, that line is wider.
+ */
 function brokenForSure(words: string, most: number): { lines: number; wide: number } {
-  const [usual, tight] = [broken(words, most), broken(words, most / SURE)];
-  return { lines: Math.max(usual.lines, tight.lines), wide: Math.max(usual.wide, tight.wide) * SURE };
+  const wide = Math.max(broken(words, most).wide, broken(words, most * SURE, 400).wide) * SURE;
+  const longest = Math.max(...words.split(' ').map((word) => textWidth(word, 'xs', 600))) * SURE;
+  return { lines: broken(words, most / SURE).lines, wide: Math.max(longest, Math.min(wide, most)) };
 }
 
 /**
@@ -108,7 +116,14 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
     const wide = words.wide * (textWidth('n', '2xs') / textWidth('n', 'xs'));
     return { ...words, isSmall: true, wide: Math.min(wide, room), lines: words.lines + (wide > room ? 1 : 0) };
   };
-  const wordsAt = (end: FlowEnd, high: number) => (isFrom(end) ? fit(from(end, high), most.from) : fit(to(end), most.to));
+  // The drawing asks again with every press, and each answer measures many words.
+  const known = new Map<string, Words>();
+  const wordsAt = (end: FlowEnd, high: number): Words => {
+    const key = `${keyOfEnd(end)} ${high >= TALL}`;
+    const words = known.get(key) ?? (isFrom(end) ? fit(from(end, high), most.from) : fit(to(end), most.to));
+    known.set(key, words);
+    return words;
+  };
   return {
     middle,
     linesOf: (end) => (isCompany(end) ? 1 : wordsAt(end, 0).lines),
@@ -117,15 +132,26 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
 }
 
 /** What one end says beside its name and amount. */
-function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
+function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum, isCard: boolean): string {
   const isOut = kind === 'use' || kind === 'from before';
-  return isOut ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came in`;
+  return isOut ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came ${isCard ? 'back' : 'in'}`;
 }
 
+/** On a card nothing is earned and nothing is left. All was paid with the card, and now and then shops give back more than was spent. */
+const onCard = (flow: Flow, card: string): Flow => ({
+  ...flow,
+  sources: flow.sources.map((end) => (end.kind === 'from before' ? { ...end, label: card } : end)),
+  uses: flow.uses.map((end) => (end.kind === 'left' ? { ...end, label: 'More came back' } : end))
+});
+
 /** Money flow: where the money came from, all of it in the middle, where it went, and what is left. */
-export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
-  const flow = useMemo(() => flowOf(rows, stretch), [rows, stretch]);
+export function MoneyFlow({ rows, stretch, shown, onLead, card }: ChartProps) {
+  const flow = useMemo(() => {
+    const all = flowOf(rows, stretch);
+    return card ? onCard(all, card) : all;
+  }, [rows, stretch, card]);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
+  const isCard = card !== undefined;
   const isRoomy = useSyncExternalStore(listen, needsRoom);
   const [drawing, width] = useWidth();
   const { middle, linesOf, wordsOf } = useMemo(() => columnsOf(flow.uses, width, isRoomy), [flow, width, isRoomy]);
@@ -139,9 +165,9 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
   return (
     <div className="finance-flow" style={{ '--flow-middle': `${middle * 100}%` } as CSSProperties}>
       {/* Three large amounts can need three lines on a phone. That room is kept while only one end is read out. */}
-      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} />} longest={<AllWords sum={sum} />} />
+      <Reading words={pointed ? <EndWords end={pointed} {...{ sum, isCard }} /> : <AllWords {...{ sum, isCard }} />} longest={<AllWords {...{ sum, isCard }} />} />
       <div className="finance-flow-heads" aria-hidden="true">
-        <span>Came from</span>
+        <span>{isCard && sum.left < 0 ? 'Paid with' : 'Came from'}</span>
         <span>Went to</span>
       </div>
       <div ref={drawing} className="finance-flow-drawing" style={{ height: `${places.height / 16}rem` }}>
@@ -151,27 +177,27 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
           className="finance-flow-all"
           style={{ top: `${(places.middle.from / places.height) * 100}%`, bottom: `${(1 - places.middle.to / places.height) * 100}%` }}
         />
-        <Ends {...{ places, flow, sum, at, wordsOf, onLead }} only={shown.only} onPoint={setAt} />
+        <Ends {...{ places, flow, sum, isCard, at, wordsOf, onLead }} only={shown.only} onPoint={setAt} />
       </div>
     </div>
   );
 }
 
 /** The line above the drawing while an end is pointed at. */
-const EndWords = ({ end, sum }: { end: FlowEnd; sum: StretchSum }) => (
+const EndWords = ({ end, sum, isCard }: { end: FlowEnd; sum: StretchSum; isCard: boolean }) => (
   <>
     <Named name={end.label} amount={end.amount} />{' '}
-    <span>{aboutWords(end, sum)}</span>
+    <span>{aboutWords(end, sum, isCard)}</span>
   </>
 );
 
 /** And otherwise all three sums. */
-const AllWords = ({ sum }: { sum: StretchSum }) => (
+const AllWords = ({ sum, isCard }: { sum: StretchSum; isCard: boolean }) => (
   <>
-    <span><strong>{dollars(sum.in)}</strong> came in</span>{' '}
+    {!isCard && <><span><strong>{dollars(sum.in)}</strong> came in</span>{' '}</>}
     <span><strong>{dollars(sum.out)}</strong> went out</span>{' '}
-    {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> is left</span>}
-    {sum.left < 0 && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
+    {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> {isCard ? 'more came back' : 'is left'}</span>}
+    {sum.left < 0 && !isCard && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
   </>
 );
 
@@ -199,6 +225,7 @@ function Bands({ places, height, width, side, at, wordsOf }: BandsProps) {
           key={keyOfEnd(end)}
           clipPath={seen[index] && `url(#${id}${index})`}
           data-in={isIn(end)}
+          {...colourOf(end)}
           data-on={keyOfEnd(end) === at}
           d={side === 'from' ? band([from, to], [midFrom, midTo]) : band([midFrom, midTo], [from, to])}
         />
@@ -211,6 +238,8 @@ interface EndsProps {
   places: { height: number; sources: EndPlace[]; uses: EndPlace[] };
   flow: Flow;
   sum: StretchSum;
+  /** Only credit cards are looked at. */
+  isCard: boolean;
   /** The chosen part of the list of lines. */
   only: Only | null;
   at: string;
@@ -220,7 +249,7 @@ interface EndsProps {
 }
 
 /** The names with their amounts. Each leads to its lines, and the arrow keys go from one to the next. */
-function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsProps) {
+function Ends({ places, flow, sum, isCard, only, at, wordsOf, onPoint, onLead }: EndsProps) {
   const whole = useRef<HTMLDivElement>(null);
   const [last, setLast] = useState('');
   const sides = [places.sources, places.uses].map((side) => side.filter(({ end }) => linesOfEnd(end, flow)));
@@ -266,7 +295,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
     );
     const inside = (
       <>
-        <i data-in={isIn(end)} style={bar} />
+        <i data-in={isIn(end)} {...colourOf(end)} style={bar} />
         {isText ? <span className="finance-flow-text">{words}</span> : words}
       </>
     );
@@ -289,7 +318,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
           {...shared}
           type="button"
           data-end={key}
-          aria-label={`${end.label}, ${dollars(end.amount)}, ${aboutWords(end, sum)}`}
+          aria-label={`${end.label}, ${dollars(end.amount)}, ${aboutWords(end, sum, isCard)}`}
           aria-pressed={isOn}
           tabIndex={end === stop ? 0 : -1}
           onFocus={() => {

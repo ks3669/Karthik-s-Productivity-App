@@ -4,7 +4,7 @@ import type { Columns, Role } from './columns';
 import { isDay, readDay, writesDayFirst } from './day';
 import { isWellsFargo, layoutOf, OWN, WELLS_FARGO } from './layouts';
 import type { Layout } from './layouts';
-import { checkOf, finish, formatOf, lastDigitsOf, LONGEST_TEXT, LONGEST_WORDS, memoText, MOST_LINES, oneLine, severalAccounts, TOO_LONG } from './lines';
+import { checkOf, finish, formatOf, lastDigitsOf, LONGEST_TEXT, LONGEST_WORDS, memoText, mixedAccounts, MOST_LINES, oneLine, severalAccounts, TOO_LONG } from './lines';
 import { below, isBlank, readMoney } from './money';
 import { MARKS_OF_BANKS, OUR_MARKS, splitRows } from './rows';
 import type { Row } from './rows';
@@ -112,10 +112,13 @@ function prepare(table: Table): Reading {
   return { ...table, booked, day, dayFirst, signs: { debit: signOf('debit'), credit: signOf('credit') } };
 }
 
+/** Whether the row has the names of the columns once more: somebody put two files into one. */
+const isHeaderAgain = ({ names }: Table, { cells }: Row) => names.length > 0 && cells.every((cell, at) => plainHeader(cell) === (names[at] ?? ''));
+
 /** Why a row is no payment, whatever its amount is. */
 function leaveOut(reading: Reading, row: Row): string | undefined {
-  const { names, booked, day, dayFirst, layout } = reading;
-  if (names.length && row.cells.every((cell, at) => plainHeader(cell) === (names[at] ?? ''))) return 'These are the names of the columns again.';
+  const { booked, day, dayFirst, layout } = reading;
+  if (isHeaderAgain(reading, row)) return 'These are the names of the columns again.';
   // our own export holds payments only, whatever their words say
   if (layout?.bank === OWN) return undefined;
   const words = cellOf(reading, row, 'description') || (row.cells.find(Boolean) ?? '');
@@ -204,12 +207,20 @@ function draftOf(reading: Reading, row: Row): Draft | string {
 const bankWroteMemo = ({ names, columns: { memo }, layout }: Table) =>
   layout?.bank !== OWN && memo !== undefined && !/^(?:notes?|comments?)$/.test(names[memo] ?? '');
 
+/** The names of the accounts in our own list as a file, each one once. */
+const ownAccounts = (table: Table): string[] =>
+  [...new Set(table.rows.filter((row) => !isHeaderAgain(table, row)).map((row) => cellOf(table, row, 'account')).filter(Boolean))];
+
 /** What the columns say about the account. Digits only when all rows agree, a card can have several numbers. */
-function accountOf({ rows, columns, layout }: Table, fileName: string): FileAccount {
+function accountOf(table: Table, fileName: string): FileAccount {
+  const { rows, columns, layout } = table;
+  if (layout?.bank === OWN) {
+    const [name] = ownAccounts(table);
+    return name ? { name: oneLine(withoutGuard(name)).slice(0, 80) } : {};
+  }
   const at = columns.account;
   const written = new Set(at === undefined ? [] : rows.map(({ cells }) => cells[at] ?? '').filter(Boolean));
   const [only = ''] = written.size === 1 ? written : [];
-  if (layout?.bank === OWN) return only ? { name: oneLine(withoutGuard(only)).slice(0, 80) } : {};
   const kind: AccountKind | undefined = layout?.kind === 'checking' && /saving/i.test(fileName) ? 'savings' : layout?.kind;
   // Chase and Capital One put the last digits into the name of the file: Chase1234_Activity_20261231.CSV
   const named = /^chase(\d{4})_/i.exec(fileName)?.[1] ?? /\.\.\.(\d{4})\b/.exec(fileName)?.[1];
@@ -217,13 +228,10 @@ function accountOf({ rows, columns, layout }: Table, fileName: string): FileAcco
   return { ...(layout ? { bank: layout.bank } : {}), ...(kind ? { kind } : {}), ...(lastDigits ? { lastDigits } : {}) };
 }
 
-/**
- * How many accounts the rows belong to. The numbers of several cards do not count, because they can share one account.
- * Our own export may hold several, and says so with their names.
- */
+/** How many accounts the rows belong to. The numbers of several cards do not count, because they can share one account. */
 function accountsIn({ rows, columns, names, layout }: Table): number {
   const at = columns.account;
-  if (at === undefined || !names[at]?.startsWith('account') || layout?.kind === 'card' || layout?.bank === OWN) return 1;
+  if (at === undefined || !names[at]?.startsWith('account') || layout?.kind === 'card') return 1;
   return new Set(rows.map(({ cells }) => cells[at] ?? '').filter(Boolean)).size;
 }
 
@@ -240,8 +248,9 @@ export function readTable(text: string, fileName: string): StatementFile | FileP
   if (isTrades(table.names)) {
     return { problem: 'This is a list of trades from an investment account. Finance reads the statements of bank accounts and cards.' };
   }
-  const accounts = accountsIn(table);
-  if (accounts > 1) return { problem: severalAccounts(accounts) };
+  const isOwn = table.layout?.bank === OWN;
+  const accounts = isOwn ? ownAccounts(table).length : accountsIn(table);
+  if (accounts > 1) return { problem: isOwn ? mixedAccounts(accounts) : severalAccounts(accounts) };
   const reading = prepare(table);
   const drafts: Draft[] = [];
   const skipped: StatementFile['skipped'] = [];
@@ -265,5 +274,5 @@ export function readTable(text: string, fileName: string): StatementFile | FileP
   });
   skipped.sort((a, b) => a.row - b.row);
   const account = accountOf(table, fileName);
-  return finish(table.layout?.bank === OWN ? `${OWN}, CSV` : formatOf(account, 'CSV'), account, lines, skipped);
+  return finish(isOwn ? `${OWN}, CSV` : formatOf(account, 'CSV'), account, lines, skipped);
 }

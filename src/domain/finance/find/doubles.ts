@@ -5,9 +5,9 @@ import { BILLS } from './series';
 
 /**
  * Kinds of spending where the same amount twice is ordinary, so nothing is ever said:
- * two tickets for one flight, a fee for each of two bookings, two children at one school, cash taken out twice.
+ * two tickets for one flight, a fee for each of two bookings, two children at one school, one fee to an office for each of two people, cash taken out twice.
  */
-const NEVER = new Set<Category>(['Travel', 'Education', 'Cash & ATM', 'Transfer', 'Fees & Interest', 'Government & Taxes', 'Income']);
+const NEVER = new Set<Category>(['Travel', 'Education', 'Cash & ATM', 'Transfer', 'Fees & Interest', 'Government & Taxes', 'Immigration', 'Income']);
 
 /** Below this amount people really pay twice: a bus there and back, two coffees, two tickets, a doctor for two children. */
 const FLOORS: Partial<Record<Category, Cents>> = { Transport: 3000, Entertainment: 3000, Health: 6000 };

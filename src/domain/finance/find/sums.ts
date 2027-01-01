@@ -1,4 +1,4 @@
-import type { Category, Cents, Day, Slice, Transaction } from '../types';
+import type { Cents, Day, Kind, Slice, Transaction } from '../types';
 import { bankWords, keyOf, kindOfKey } from './merchant';
 
 /**
@@ -8,11 +8,17 @@ import { bankWords, keyOf, kindOfKey } from './merchant';
  *  - Income: the category Income, and money that came in and that nobody could name.
  *  - Neither: money moved between own accounts, into an investment account or to the own credit card.
  *    The purchases on the card are already counted when they are made, so the payment of the card would count them twice.
+ *    Whether the lines of that card are here only `linesFor` knows, because it sees all accounts. What it finds out comes first.
  *  - Money to or from a person (Zelle, Venmo) and by wire really leaves or arrives, so it does count.
  *    Somebody who does not want that sets the category Transfer by hand.
  *  - Cash from a machine is spending on the day it is taken out, because nobody knows where it goes later.
  */
-export type Counted = { as: 'in' } | { as: 'out'; category: Category } | { as: 'neither' };
+export type Counted = { as: 'in' } | { as: 'out'; category: Kind } | { as: 'neither' };
+
+const COUNTED = Symbol('counted');
+interface Known extends Transaction { [COUNTED]?: Counted }
+/** The same line, for which somebody who sees more than this one line has said how it counts. It is never saved. */
+export const knownAs = (row: Transaction, counted: Counted): Transaction => ({ ...row, [COUNTED]: counted } as Known);
 
 /** Money that a card gets comes back from a shop: 'Point Of Sale Deposit', 'POS CREDIT'. */
 const REFUND = /\b(?:REFUND|RETURN|CREDIT VOUCHER|REVERSAL|(?:POS|POINT OF SALE|DEBIT CARD) (?:DEPOSIT|CREDIT)|DEPOSIT DEBIT CARD)\b/i;
@@ -29,6 +35,8 @@ function transferCounts(row: Transaction): boolean {
 }
 
 export function countedAs(row: Transaction): Counted {
+  const known = (row as Known)[COUNTED];
+  if (known) return known;
   const { category, amount } = row;
   if (!amount) return { as: 'neither' };
   if (category === 'Transfer') {
@@ -44,7 +52,7 @@ export function countedAs(row: Transaction): Counted {
 /** Adds lines up. Both sums stay at zero or above, and `in` minus `out` is always what really changed. */
 export class Purse {
   private income = 0;
-  private spent = new Map<Category, Cents>();
+  private spent = new Map<Kind, Cents>();
 
   add(row: Transaction): void {
     const counted = countedAs(row);
@@ -73,8 +81,8 @@ export class Purse {
     return sum;
   }
 
-  get byCategory(): Partial<Record<Category, Cents>> {
-    const all: Partial<Record<Category, Cents>> = {};
+  get byCategory(): Partial<Record<Kind, Cents>> {
+    const all: Partial<Record<Kind, Cents>> = {};
     for (const [category, cents] of this.spent) if (cents > 0) all[category] = cents;
     // a salary that was taken back is money out, and no category fits
     if (this.income < 0) all.Unclear = (all.Unclear ?? 0) - this.income;
@@ -95,14 +103,14 @@ export function sidesOf(rows: readonly Transaction[], { from, to }: { from: Day;
 }
 
 /** Only money to people is left in Transfer, as said above. */
-const LABELS: Partial<Record<Category, string>> = { Unclear: 'No category', Transfer: 'To people' };
-export const labelOf = (category: Category): string => LABELS[category] ?? category;
+const LABELS: Partial<Record<Kind, string>> = { Unclear: 'No category', Transfer: 'To people' };
+export const labelOf = (category: Kind): string => LABELS[category] ?? category;
 /** The name of all that is too small for a name of its own. */
 export const REST = 'Everything else';
 
 /** Spending by category, biggest first, at most `most` of them and then 'Everything else'. */
 export function slicesOf({ byCategory, out }: Pick<Purse, 'byCategory' | 'out'>, most: number): Slice[] {
-  const all = (Object.entries(byCategory) as Array<[Category, Cents]>).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const all = (Object.entries(byCategory) as Array<[Kind, Cents]>).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const slices = all.slice(0, most).map(([category, amount]): Slice => ({
     label: labelOf(category), ...(category === 'Unclear' ? {} : { category }), amount, share: amount / out
   }));

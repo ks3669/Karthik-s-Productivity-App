@@ -65,3 +65,7 @@ const SHORT_NAMES: Readonly<Record<string, string>> = {
 
 /** The name of a bank as people say it, from what its QFX file says. */
 export const bankName = (short: string) => (Object.hasOwn(SHORT_NAMES, short.toLowerCase()) ? SHORT_NAMES[short.toLowerCase()] : short) ?? short;
+
+const BANKS = new Set([...LAYOUTS.map(({ bank }) => bank), ...Object.values(SHORT_NAMES)].filter((bank) => bank !== OWN).map((bank) => bank.toLowerCase()));
+/** Whether we write this bank ourselves into the name of a new account. */
+export const isBankName = (name: string) => BANKS.has(name.toLowerCase());

@@ -36,6 +36,16 @@ function once<T>(work: (text: string) => T): (text: string) => T {
 export const LIST_CATEGORY_BELOW = 0;
 
 /**
+ * An office of the state is the exception. The reader never learned names like PACER and guessed anything for them, also
+ * Health. So where it is less sure than this, the list says Government & Taxes. Above it the reader keeps the last word:
+ * in 'RIVER RIDGE ESTA' it knows the rent of an estate, and the list would see the travel permit ESTA.
+ */
+const OFFICE_BELOW = 0.8;
+
+/** Only for money that goes out, for an office pays salaries too. And no city: it also sends bills for water and has a zoo. */
+const isPaidOffice = ({ key, category }: Company, amount: Cents) => category === 'Government & Taxes' && amount < 0 && !key.startsWith('CITY OF ');
+
+/**
  * Puts the parts together: the list proposes the companies that stand in a line, the chooser takes the closest one, and
  * the reader says what kind of spending the line is. `bar` is how sure the reader has to be before its answer counts.
  */
@@ -73,9 +83,10 @@ export function makeGuesser(files: GuesserFiles, bar: number, listBelow = LIST_C
       const company = pick(finder.standing(description), () => lineNumbers(lineText(text)));
       const { sure, category } = readerSays(text);
       // The list only proposes. The chooser can refuse every name, also the only one, so a model decides each company.
-      // The category of the list is switched off as shipped (`LIST_CATEGORY_BELOW`), and then only the reader says one.
+      // The category of the list is switched off as shipped (`LIST_CATEGORY_BELOW`). Then only the reader says one, but for offices.
       const guess: Guess = company ? { company: company.name, companyBy: 'model' } : {};
-      if (company?.category && sure < listBelow) Object.assign(guess, { category: company.category, categoryBy: 'model' });
+      const below = company && isPaidOffice(company, amount) ? Math.max(listBelow, OFFICE_BELOW) : listBelow;
+      if (company?.category && sure < below) Object.assign(guess, { category: company.category, categoryBy: 'model' });
       else if (category && category !== 'Unclear' && sure >= bar) Object.assign(guess, { category, categoryBy: 'model' });
       onLine?.(i + 1);
       return guess;

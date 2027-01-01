@@ -19,6 +19,9 @@ interface LineDetailsProps {
   onShow: (view: AppView) => void;
 }
 
+/** In the menu Immigration stands beside what it is closest to, and not at the end as in `CATEGORIES`. */
+const IN_MENU = CATEGORIES.filter((one) => one !== 'Immigration').flatMap((one) => (one === 'Government & Taxes' ? [one, 'Immigration' as const] : [one]));
+
 /** The person says what a line is. It counts for all lines of this merchant, and the quiet line says for how many. */
 function useTeach(row: Transaction, save: Save) {
   return (patch: { company?: string; category?: Category }): Promise<boolean> => {
@@ -94,7 +97,7 @@ export function LineDetails({ row, rows, account, save, onLead, onShow }: LineDe
             onChange={(event) => void say({ category: event.target.value as Category })}
           >
             {!knownCategory(row) && <option value="">Choose one</option>}
-            {CATEGORIES.map((one) => (
+            {IN_MENU.map((one) => (
               <option key={one}>{one}</option>
             ))}
           </select>

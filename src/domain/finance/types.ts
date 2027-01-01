@@ -9,14 +9,24 @@ export type Cents = number;
 /** A day as the calendar writes it: '2026-12-31'. */
 export type Day = string;
 
-/** The 24 kinds of spending and income. `Unclear` means: nobody can tell from the line, so we say nothing. */
+/**
+ * The kinds of spending and income. `Unclear` means: nobody can tell from the line, so we say nothing.
+ * The model that reads the lines and the list of companies know them only by their place here. So each of the first 24
+ * keeps its place, and a new one comes at the end.
+ */
 export const CATEGORIES = [
   'Groceries', 'Restaurants', 'Shopping', 'Home', 'Transport', 'Travel', 'Entertainment', 'Subscriptions',
   'Bills & Utilities', 'Housing', 'Health', 'Insurance', 'Personal Care & Fitness', 'Education', 'Pets',
   'Charity & Gifts', 'Government & Taxes', 'Services', 'Fees & Interest', 'Loans & Debt', 'Cash & ATM',
-  'Transfer', 'Income', 'Unclear'
+  'Transfer', 'Income', 'Unclear', 'Immigration'
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
+
+/**
+ * What a chart can show as one kind of spending. 'Credit card' is no category of a line: it is a payment to a card whose own
+ * lines are not here, so nobody knows what was bought with it.
+ */
+export type Kind = Category | 'Credit card';
 
 /**
  * Who said what a line is. Only `model` gets the pink stars.
@@ -87,6 +97,8 @@ export interface ImportRecord {
   to: Day;
   /** True once the list and the models have read its lines. One without it is read the next time Finance is open. */
   read?: boolean;
+  /** Which guesser read them (`GUESSER_VERSION`). Missing when it was one from before they were counted. */
+  readBy?: number;
 }
 
 /** A saved line: what the bank wrote, plus what was worked out and what the person added. */
@@ -195,7 +207,7 @@ export interface ThisMonth {
 export interface Slice {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
-  category?: Category;
+  category?: Kind;
   amount: Cents;
   share: number;
 }
@@ -245,7 +257,7 @@ export interface StretchSum extends InOut {
 export interface Part {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
-  category?: Category;
+  category?: Kind;
   amount: Cents;
   /** Its part of all that went out in the stretch, from 0 to 1. */
   share: number;
@@ -300,7 +312,7 @@ export interface FlowEnd {
    */
   kind: 'source' | 'use' | 'left' | 'from before';
   /** For a use: its category, as in `Part`. For a source only when a whole category is one: more came back in it than was spent. */
-  category?: Category;
+  category?: Kind;
   /** For a source: what tells it from the others. Mostly the merchant key that `keyOf` gives. */
   key?: string;
 }

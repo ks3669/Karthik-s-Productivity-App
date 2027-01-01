@@ -43,8 +43,9 @@ describe('the guesser says the same as the lab', () => {
     expect(rows.length).toBeGreaterThan(400);
   });
 
-  it('has the categories in the order of the reader', () => {
-    expect(examples.categories).toEqual([...CATEGORIES]);
+  it('has the 24 categories of the reader in its order, and behind them only Immigration, which it never says', () => {
+    expect(examples.categories.length).toBe(24);
+    expect([...CATEGORIES]).toEqual([...examples.categories, 'Immigration']);
   });
 
   it('spells every line and every company the same way', () => {

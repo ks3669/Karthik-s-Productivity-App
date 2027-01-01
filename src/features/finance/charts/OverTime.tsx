@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { runningOf } from '../../../domain/finance/find';
 import type { Cents, Follow, RunningDay, Stretch } from '../../../domain/finance/types';
 import { linesOfDay } from '../shown';
@@ -68,9 +68,16 @@ const changeWords = (added: Cents, follow: Follow): string => (follow === 'left'
 
 const biggest = (amounts: readonly Cents[]) => amounts.reduce((most, amount) => (Math.abs(amount) > Math.abs(most) ? amount : most), 0);
 
-/** Over time: the sum up to every day, with the time before as a thinner line behind it. */
-export function OverTime({ rows, stretch, today, onLead }: ChartProps) {
+/** What the line follows, and the choice of it. Nothing is earned on a credit card, so with only those it is what was spent. */
+function useFollow(isCard: boolean): [Follow, ReactNode] {
   const [follow, setFollow] = useState<Follow>('out');
+  if (isCard) return ['out', null];
+  return [follow, <InHead key="follow"><Choose small label="What the line follows" value={follow} options={FOLLOWS} onChange={setFollow} /></InHead>];
+}
+
+/** Over time: the sum up to every day, with the time before as a thinner line behind it. */
+export function OverTime({ rows, stretch, today, onLead, card }: ChartProps) {
+  const [follow, choice] = useFollow(card !== undefined);
   const days = useMemo(() => runningOf(rows, stretch, follow, today), [rows, stretch, follow, today]);
   const drawn = useMemo(() => {
     const known = days.flatMap(({ total, before }) => [total ?? 0, before ?? 0]);
@@ -95,7 +102,6 @@ export function OverTime({ rows, stretch, today, onLead }: ChartProps) {
     onEnter: (place) => lead(days[place])
   });
 
-  const choice = <InHead><Choose small label="What the line follows" value={follow} options={FOLLOWS} onChange={setFollow} /></InHead>;
   const here = days[at];
   if (!here || drawn.isEmpty) return <>{choice}<p className="finance-quiet">{emptyWords(follow, stretch.months)}</p></>;
 

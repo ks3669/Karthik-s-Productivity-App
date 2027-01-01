@@ -3,8 +3,9 @@ import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
+import { CATEGORIES, EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
 import { beginWords } from './charts/ThisMonthSum';
+import { GUESSER_VERSION } from './guess/version';
 
 const saved = new Map<string, unknown>();
 let canSave = true;
@@ -110,7 +111,7 @@ const by = (company: string, category: Transaction['category'], who: Transaction
 const small: FinanceData = {
   ...EMPTY_FINANCE,
   accounts: [{ id: 'a', name: 'Checking', kind: 'checking', lastDigits: '4417' }, { id: 'b', name: 'Card', kind: 'card' }],
-  imports: [{ id: 'i', accountId: 'a', fileName: 'december.csv', at: 1, lines: 8, from: '2026-11-03', to: '2026-12-20', read: true }],
+  imports: [{ id: 'i', accountId: 'a', fileName: 'december.csv', at: 1, lines: 8, from: '2026-11-03', to: '2026-12-20', read: true, readBy: GUESSER_VERSION }],
   rows: [
     row('n1', '2026-11-03', 'SQ *CORNER CUP COFFEE AUSTIN TX', -500, by('Corner Cup Coffee', 'Restaurants', 'model')),
     row('d1', '2026-12-01', 'OAKRIDGE RENT', -145000, by('Oakridge Rent', 'Housing', 'list')),
@@ -442,7 +443,7 @@ describe('the time that the page shows', () => {
 
   it('has the sum first, then the card, what comes back, and all lines last', async () => {
     await open(small);
-    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'drawer', 'finance-lines']);
+    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'seg', 'drawer', 'finance-lines']);
     expect(document.querySelectorAll('.finance-card')).toHaveLength(1);
     const last = [...document.querySelectorAll('.finance section')].at(-1);
     expect(last?.getAttribute('aria-labelledby')).toBe('finance-lines');
@@ -552,18 +553,44 @@ describe('what a chart or a filter shows', () => {
     expect(now()).toBe(small);
   });
 
-  it('finds by words, by category and by account', async () => {
+  it('finds by words and by category, and leaves the account to the row at the top', async () => {
     await open(small);
     await type(document.querySelector('input[type=search]'), 'netflix');
     expect(lines()).toHaveLength(1);
     await press(button('Show all lines'));
     await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
     expect(lines()).toHaveLength(1);
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
+    await type(document.querySelector('input[type=search]'), 'netflix');
     expect(host.textContent).toContain('No line fits.');
+    expect([...document.querySelectorAll('.finance-tools select')].map((one) => one.getAttribute('aria-label'))).toEqual(['Category']);
+  });
+});
+
+describe('the colour of a category', () => {
+  const dots = (part: Element | null | undefined) => [...(part?.querySelectorAll('.dot') ?? [])].map((dot) => `${dot.getAttribute('data-hue')} ${dot.getAttribute('data-step')}`);
+  const lineOf = (name: string) => lines().find((line) => text(line).startsWith(name));
+
+  it('stands as a dot in front of the category of a line, and a line without one has no dot', async () => {
+    await open({ ...small, rows: [...small.rows, row('x1', '2026-12-03', 'ZQX', -100)] });
+    expect(dots(lineOf('Corner Cup'))).toEqual(['orange 2']);
+    expect(dots(lineOf('Netflix'))).toEqual(['purple 2']);
+    expect(dots(lineOf('Zqx') ?? lineOf('ZQX'))).toEqual([]);
+  });
+
+  it('stands in front of the heading when all lines below have that category', async () => {
+    await open(small);
+    const head = () => document.querySelector('#finance-lines');
+    expect(dots(head())).toEqual([]);
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
+    expect([heading(), dots(head())]).toEqual(['Housing', ['green 0']]);
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
-    expect(lines()).toHaveLength(2);
+    await press(boxes().find((one) => one.getAttribute('aria-label')!.startsWith('Housing')));
+    await press(button('Show these lines'));
+    expect([heading(), dots(head())]).toEqual(['Housing', ['green 0']]);
+    await type(document.querySelector('input[type=search]'), 'x');
+    await press(button('Show all lines'));
+    await press(document.querySelector<HTMLElement>('.finance-sum button'));
+    expect(dots(head())).toEqual([]);
   });
 });
 
@@ -577,7 +604,7 @@ describe('an opened line', () => {
     await openCoffee();
     const more = text(document.querySelector('.finance-more'));
     expect(more).toContain('SQ *CORNER CUP COFFEE AUSTIN TX');
-    expect(more).toContain('Checking ··4417');
+    expect(more).toContain('Bank account ··4417');
     await press(button('2 times, $9.50 in all'));
     expect(heading()).toBe('Corner Cup Coffee in 2026');
     expect(lines()).toHaveLength(2);
@@ -594,6 +621,18 @@ describe('an opened line', () => {
     await press(button('Undo'));
     expect(coffee().map(({ category }) => category)).toEqual(['Restaurants', 'Restaurants']);
     expect(now().rules).toEqual([]);
+  });
+
+  it('can be called Immigration, which stands beside the other offices in the menu', async () => {
+    await openCoffee();
+    const options = [...(field('Category') as HTMLSelectElement).options].map(({ value }) => value);
+    expect([...options].sort()).toEqual([...CATEGORIES].sort());
+    expect(options[options.indexOf('Government & Taxes') + 1]).toBe('Immigration');
+    await type(field('Category'), 'Immigration');
+    const line = lines().find((one) => text(one).startsWith('Corner Cup'))!;
+    expect(text(line)).toContain('Immigration');
+    expect(line.querySelector('.dot')?.getAttribute('data-hue')).toBe('red');
+    expect(boxes().map((one) => one.getAttribute('aria-label')).join()).toContain('Immigration $4.50');
   });
 
   it('saves a name and a note when somebody is done with the field', async () => {
@@ -702,7 +741,7 @@ describe('imports and accounts', () => {
   });
 
   it('leaves the lines that another file also has, says so, and counts only what went', async () => {
-    const later = { id: 'j', accountId: 'a', fileName: 'winter.csv', at: 2, lines: 1, from: '2026-12-01', to: '2026-12-31', read: true };
+    const later = { id: 'j', accountId: 'a', fileName: 'winter.csv', at: 2, lines: 1, from: '2026-12-01', to: '2026-12-31', read: true, readBy: GUESSER_VERSION };
     const both: FinanceData = {
       ...small,
       imports: [...small.imports, later],

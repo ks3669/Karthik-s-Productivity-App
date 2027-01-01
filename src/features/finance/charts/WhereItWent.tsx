@@ -1,38 +1,37 @@
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ignoreSecond } from '../../../core/ui/pressed';
 import { useNarrow } from '../../../core/ui/useNarrow';
 import { REST, partsOf } from '../../../domain/finance/find';
-import type { Part, PartInside } from '../../../domain/finance/types';
+import type { Part } from '../../../domain/finance/types';
 import { linesInside, linesOfPart } from '../shown';
 import { useGoesOn } from '../useGoesOn';
-import { count, dollars, inTime, shareWords, wholeDollars } from '../words';
-import { wordsIn } from './boxNames';
-import { GAP, boxBeside, boxesOf, type Box } from './boxes';
+import { count, dollars, inTime, shareWords } from '../words';
+import { Amounts, BoxMap, withLine } from './BoxMap';
 import { Beside } from './card/Beside';
+import { InHead } from './card/InHead';
 import { Named, Reading } from './card/Reading';
+import { useRemembered } from './card/remembered';
 import { textWidth } from './card/textWidth';
 import type { ChartProps } from './card/types';
 import { useWidth } from './card/useWidth';
-import { boxesForFingers, isForFinger, manyForFingers } from './forFingers';
+import { colourOf, type DrawnProps, type One } from './drawn';
+import { manyForFingers } from './forFingers';
+import { Pie } from './Pie';
 import './whereItWent.css';
+
+const SHAPES = ['boxes', 'pie'] as const;
+type Shape = (typeof SHAPES)[number];
+const SHAPE_WORDS: Record<Shape, string> = { boxes: 'Boxes', pie: 'Pie' };
 
 /** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
 const WIDE = 560;
-/** So much of the width the drawing has then. */
-const MAP = 0.6;
+/** So much of the width the boxes have then. The ring needs less, and its names stand only in the list. */
+const MAP = { boxes: 0.6, pie: 0.48 };
 /** The height of the drawing. It never depends on the amounts, so nothing below it moves. */
 const HEIGHT = { wide: 250, narrow: 260 };
 /** On the smallest phones it is never higher than wide. So a small box stands upright there, and does not lie flat at the bottom. */
-const sizeOf = (width: number): [number, number] => (width >= WIDE ? [Math.round(width * MAP), HEIGHT.wide] : [width, Math.min(HEIGHT.narrow, width)]);
-/** How much ink each box has, the biggest first, in percent. */
-const INK = [19, 15, 12.5, 10.5, 9, 8, 7, 6];
-/** In the dark a faint box is harder to tell from the card, so there even the palest one has more. */
-const INK_DARK = [23, 20, 18, 16.5, 15, 14, 13, 12];
-/** The line of paper after the last box is outside. So the drawing ends where its last box ends. */
-const withLine = ([width, height]: [number, number]): [number, number] => [width + GAP, height + GAP];
+const sizeOf = (width: number, shape: Shape = 'boxes'): [number, number] => (width >= WIDE ? [Math.round(width * MAP[shape]), HEIGHT.wide] : [width, Math.min(HEIGHT.narrow, width)]);
 
-/** One box: a category, or a company inside it. */
-type One = Part | PartInside;
 /** '21% of what went out', and inside a category '30% of Groceries'. */
 const shareOf = (one: One, whole?: string) => `${shareWords(one.share)} of ${whole ?? 'what went out'}`;
 const aboutWords = (one: One, whole?: string) => `${shareOf(one, whole)}, ${count(one.count, 'payment')}`;
@@ -61,11 +60,21 @@ function useDrawn({ rows, stretch }: Pick<ChartProps, 'rows' | 'stretch'>, split
   }, [rows, stretch, whole, splitBy, width]);
 }
 
-/** Where the money went: a box for every category, as big as its amount. One of them can be split by company. */
+/** The same numbers as boxes or as a ring. This device remembers which. */
+const Shapes = ({ shape, onShape }: { shape: Shape; onShape: (shape: Shape) => void }) => (
+  <InHead>
+    <div className="seg" role="group" aria-label="How it is drawn">
+      {SHAPES.map((one) => <button key={one} type="button" aria-pressed={one === shape} onClick={() => onShape(one)}>{SHAPE_WORDS[one]}</button>)}
+    </div>
+  </InHead>
+);
+
+/** Where the money went: a box or a slice for every category, as big as its amount. One of them can be split by company. */
 export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
   const [splitBy, setSplitBy] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [pointed, setPointed] = useState<string | null>(null);
+  const [shape, setShape] = useRemembered<Shape>('workspace.finance.where', SHAPES, 'boxes');
   const [place, width] = useWidth();
   const drawing = useRef<HTMLDivElement>(null);
   const isNarrow = useNarrow();
@@ -105,7 +114,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     // A press on the one that is chosen already goes into it.
     if (label === chosen.label && canSplit) return turn(label);
     setPicked(label);
-    drawing.current?.querySelectorAll<HTMLElement>('button')[all.findIndex((one) => one.label === label)]?.focus({ preventScroll: true });
+    drawing.current?.querySelectorAll<HTMLElement>('[aria-pressed]')[all.findIndex((one) => one.label === label)]?.focus({ preventScroll: true });
   };
 
   // Not every box can be split. So the button that is always there stands at the edge, and never moves: at the right end
@@ -114,117 +123,52 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     ? <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>
     : split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>;
 
+  const drawn: DrawnProps = {
+    ref: drawing, all, chosen, split,
+    name: split ? `${split.label} by company` : 'Where it went, by category',
+    wordsOf: (one) => `${one.label} ${dollars(one.amount)}, ${aboutWords(one, split?.label)}`,
+    onPress: press,
+    onPoint: setPointed,
+    onEnter: showLines,
+    onEscape: split && (() => turn(null))
+  };
+  const inRest = shared.length > 0 && <span>In {REST}: <Amounts of={shared} />{hasMore && ' and smaller ones'}.</span>;
+
   return (
     <div ref={place} onKeyDownCapture={forgetMouse} onKeyUp={forgetMouse}>
+      <Shapes shape={shape} onShape={setShape} />
       <Reading words={<><Named name={read.label} amount={read.amount} />{' '}<span>{about(read, split?.label)}</span></>}>
         {!isNarrow && turning}
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
         {isNarrow && turning}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
-        <Boxes
-          key={splitBy}
-          ref={drawing}
-          all={all}
-          chosen={chosen}
-          size={sizeOf(width)}
-          name={split ? `${split.label} by company` : 'Where it went, by category'}
-          wordsOf={(one) => `${one.label} ${dollars(one.amount)}, ${aboutWords(one, split?.label)}`}
-          isWide={isWide}
-          shared={shared}
-          hasMore={hasMore}
-          onPress={press}
-          onPoint={setPointed}
-          onEnter={showLines}
-          onEscape={split ? () => turn(null) : undefined}
-        />
-        {isWide && (
-          <Beside
-            rows={all.map(({ label, amount, share }) => ({ key: label, name: label, amount, share }))}
-            chosen={chosen.label}
-            onPress={press}
-            onPoint={setPointed}
-          />
-        )}
+        <Drawing key={`${shape} ${splitBy}`} shape={shape} drawn={drawn} size={sizeOf(width, shape)} isWide={isWide} inRest={inRest} />
       </div>
     </div>
   );
 }
 
-interface BoxesProps {
-  ref: Ref<HTMLDivElement>;
-  all: One[];
-  chosen: One;
+interface DrawingProps {
+  shape: Shape;
+  drawn: DrawnProps;
   size: [number, number];
-  name: string;
-  /** All that the reading line would say about one of them, for a screen reader. */
-  wordsOf: (one: One) => string;
-  /** The names stand beside the drawing, so those without room need no sentence below it. */
   isWide: boolean;
-  /** Those without a box of their own. They are in 'Everything else', and `hasMore` says that smaller ones are in it, too. */
-  shared: readonly One[];
-  hasMore: boolean;
-  onPress: (label: string) => void;
-  onPoint: (label: string | null) => void;
-  onEnter: () => void;
-  onEscape?: () => void;
+  /** What is in the last piece on a phone. */
+  inRest: ReactNode;
 }
 
-/** Without its line of paper. Beside a very large payment a small one is thinner than that line, and would have no size at all. */
-const thick = (length: number) => Math.max(2, length - GAP);
-const placeOf = ({ x, y, w, h }: Box) => ({ left: x, top: y, width: thick(w), height: thick(h) });
-
-/** The drawing itself. The keyboard comes to the chosen box, and the arrows go to the one beside it. */
-function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide, shared, hasMore, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
-  const boxes = useMemo(
-    () => (isWide ? boxesOf(all.map(({ amount }) => amount), ...withLine([width, height])) : boxesForFingers(all, ...withLine([width, height]))),
-    [all, isWide, width, height]
+/** The boxes or the ring, and the names with their numbers. A slice has no room for its name, so the ring always has them. */
+function Drawing({ shape, drawn, size, isWide, inRest }: DrawingProps) {
+  const { all, chosen, split, onPress, onPoint } = drawn;
+  const list = (
+    <Beside
+      rows={all.map((one, at) => ({ key: one.label, name: one.label, dot: <i className="dot" {...colourOf(one, at, split)} />, amount: one.amount, share: one.share }))}
+      chosen={chosen.label}
+      onPress={onPress}
+      onPoint={onPoint}
+    />
   );
-  const words = useMemo(() => wordsIn(all, boxes), [all, boxes]);
-  const unnamed = all.filter((_, at) => words[at] === 'none');
-
-  const onKey = (event: KeyboardEvent) => {
-    const at = all.indexOf(chosen);
-    const next = all[boxBeside(boxes, at, event.key)];
-    if (event.key === 'Enter') onEnter();
-    else if (event.key === 'Escape' && onEscape) onEscape();
-    else if (next && next !== chosen) onPress(next.label);
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
-  return (
-    <div className="fade-in">
-      <div ref={ref} className="finance-boxes" role="group" aria-label={name} style={{ width, height }} onKeyDown={onKey}>
-        {all.map((one, at) => (
-          <button
-            key={one.label}
-            type="button"
-            style={{ ...placeOf(boxes[at]!), '--strength': `${INK[at] ?? 6}%`, '--strength-dark': `${INK_DARK[at] ?? 12}%` } as CSSProperties}
-            tabIndex={one === chosen ? 0 : -1}
-            aria-pressed={one === chosen}
-            aria-label={wordsOf(one)}
-            data-words={words[at]}
-            data-thin={(!isWide && !isForFinger(boxes[at]!)) || undefined}
-            onClick={() => onPress(one.label)}
-            onPointerMove={({ pointerType }) => pointerType === 'mouse' && onPoint(one.label)}
-            onPointerLeave={() => onPoint(null)}
-          >
-            {words[at] !== 'none' && <span>{one.label}</span>}
-            {(words[at] === 'both' || words[at] === 'small') && <span>{wholeDollars(one.amount)}</span>}
-          </button>
-        ))}
-      </div>
-      {!isWide && (
-        <p className="finance-unnamed">
-          {unnamed.length > 0 && <span aria-hidden="true">Not named above: <Amounts of={unnamed} />. </span>}
-          {shared.length > 0 && <span>In {REST}: <Amounts of={shared} />{hasMore && ' and smaller ones'}.</span>}
-        </p>
-      )}
-    </div>
-  );
+  if (shape === 'boxes') return <><BoxMap {...drawn} size={size} isWide={isWide}>{inRest}</BoxMap>{isWide && list}</>;
+  return <><Pie {...drawn} width={size[0]} />{list}{!isWide && <p className="finance-unnamed">{inRest}</p>}</>;
 }
-
-/** 'Health $362, Home $244' */
-const Amounts = ({ of }: { of: readonly One[] }) => of.map(({ label, amount }, at) => <span key={label}>{at > 0 && ', '}{label} <b>{wholeDollars(amount)}</b></span>);

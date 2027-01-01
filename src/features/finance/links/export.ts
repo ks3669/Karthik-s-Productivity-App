@@ -1,6 +1,7 @@
 import { saveFile } from '../../../core/export/saveFile';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { Account, Cents, FinanceData, Transaction } from '../../../domain/finance/types';
+import { accountWords } from '../accountNames';
 
 /** The first line of the file. Our own reader knows it by these words, so they never change. */
 const CSV_HEADER = ['Date', 'Description', 'Company', 'Category', 'Amount', 'Account', 'Note'];
@@ -25,7 +26,7 @@ function plainAmount(amount: Cents): string {
 
 /** The lines as the text of a CSV file, in the order they are given. */
 export function linesAsCsv(rows: readonly Transaction[], accounts: readonly Account[]): string {
-  const names = new Map(accounts.map(({ id, name }) => [id, name]));
+  const names = new Map(accounts.map((one) => [one.id, accountWords(one)]));
   const lines = rows.map((row) => [
     row.date,
     textCell(row.description),

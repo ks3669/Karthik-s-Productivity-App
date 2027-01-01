@@ -112,6 +112,10 @@
     overflow-wrap: anywhere;
     scroll-margin-top: 10px;
   }
+  .finance-head .dot {
+    margin-inline-end: 9px;
+    vertical-align: 0.14em;
+  }
   /* The keyboard comes to these from a chart or from a button that is gone. They cannot be pressed, so they have no frame. */
   .finance:focus,
   .finance-accounts:focus,
@@ -171,6 +175,10 @@
   .finance-sum-room > div > :last-child {
     font-weight: 600;
   }
+  /* With only credit cards what was spent is the number that counts, and not the last one. */
+  .finance-sum > [data-look='card'] > p > .finance-number {
+    font-weight: 400;
+  }
   /* The same three once more with their cents, as wide as they need to be. Nobody sees them. `useHasRoom` compares them
      with the room that there is. */
   .finance-sum > .finance-sum-room {
@@ -191,6 +199,11 @@
   }
   .finance-sum > .finance-quiet {
     margin-top: 6px;
+  }
+  .finance-sum > .finance-missing {
+    max-width: 38rem;
+    margin-top: 2px;
+    text-wrap: pretty;
   }
   .finance-costs {
     isolation: isolate;
@@ -528,5 +541,108 @@
     .finance-more .link-btn {
       min-height: 40px;
     }
+  }
+}
+
+/* ---------- The colours of the categories: those of Reminders and Calendar. `colours.tsx` says which has which ---------- */
+@layer components {
+  .finance [data-hue='green'] {
+    --hue: var(--hue-green);
+    --strong: var(--dot-green);
+  }
+  .finance [data-hue='orange'] {
+    --hue: var(--hue-orange);
+    --strong: var(--dot-orange);
+  }
+  .finance [data-hue='teal'] {
+    --hue: var(--hue-teal);
+    --strong: var(--dot-teal);
+  }
+  .finance [data-hue='pink'] {
+    --hue: var(--hue-pink);
+    --strong: var(--dot-pink);
+  }
+  .finance [data-hue='purple'] {
+    --hue: var(--hue-purple);
+    --strong: var(--dot-purple);
+  }
+  .finance [data-hue='yellow'] {
+    --hue: var(--hue-yellow);
+    --strong: var(--dot-yellow);
+  }
+  .finance [data-hue='blue'] {
+    --hue: var(--hue-blue);
+    --strong: var(--dot-blue);
+  }
+  .finance [data-hue='gray'] {
+    --hue: var(--hue-gray);
+    --strong: var(--dot-gray);
+  }
+  /* Immigration stands out on purpose: its areas have the strong red of the dot, and more of it than the others have of theirs.
+     The strength of an area is `--fill`, and `card.css` has the one of all others. More than this, and the amounts on a box or
+     a band could not be read. So a band that is pointed at is only a little stronger. */
+  .finance [data-hue='red'] {
+    --hue: var(--dot-red);
+    --strong: var(--dot-red);
+    --fill: 42%;
+    --fill-ring: 66%;
+    --fill-lit: 80%;
+    --flow-lit: 44%;
+  }
+  body[data-active-mode='dark'] .finance [data-hue='red'] {
+    --fill: 41%;
+    --fill-ring: 60%;
+    --fill-lit: 74%;
+    --flow-lit: 43%;
+  }
+
+  /* Inside a family every next category is a little lighter: an area by `--of-hue` (`--part` is the same as a number), and a
+     dot by less, because a tiny dot has to be strong anyway. */
+  .finance [data-step='0'] {
+    --of-hue: 100%;
+    --part: 1;
+    --part-dot: 100%;
+  }
+  .finance [data-step='1'] {
+    --of-hue: 74%;
+    --part: 0.74;
+    --part-dot: 89%;
+  }
+  .finance [data-step='2'] {
+    --of-hue: 52%;
+    --part: 0.52;
+    --part-dot: 79%;
+  }
+  .finance [data-step='3'] {
+    --of-hue: 38%;
+    --part: 0.38;
+    --part-dot: 73%;
+  }
+  /* Yellow is the lightest colour of all, and grey is the next. So their dots have smaller steps. */
+  .finance [data-hue='yellow'][data-step='1'] {
+    --part-dot: 96%;
+  }
+  .finance [data-hue='yellow'][data-step='2'] {
+    --part-dot: 92%;
+  }
+  .finance [data-hue='yellow'][data-step='3'] {
+    --part-dot: 88%;
+  }
+  .finance [data-hue='gray'][data-step='1'] {
+    --part-dot: 94%;
+  }
+  .finance [data-hue='gray'][data-step='2'] {
+    --part-dot: 87%;
+  }
+  .finance [data-hue='gray'][data-step='3'] {
+    --part-dot: 80%;
+  }
+
+  /* The full colour of one category. An area takes a part of it: `--fill` in the boxes and bands, more in the ring. */
+  .finance [data-hue] {
+    --kind: color-mix(in srgb, var(--hue) var(--of-hue), var(--pal-card));
+  }
+  .finance .dot[data-hue] {
+    --dot: color-mix(in srgb, var(--strong) var(--part-dot), var(--pal-card));
   }
 }

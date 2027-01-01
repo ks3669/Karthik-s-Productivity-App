@@ -3,6 +3,12 @@
   .finance-flow {
     /* Where the bar in the middle stands, `--flow-middle`, comes from the drawing. */
     --flow-bar: 5px;
+    /* A band has as much of its colour as a box: `--fill`. The one that is pointed at has more, whichever it is. */
+    --flow-lit: 46%;
+  }
+  /* At night more colour means brighter, and then the amounts could not be read. `tints.test.tsx` works it out. */
+  body[data-active-mode='dark'] .finance-flow {
+    --flow-lit: 37%;
   }
   /* Every name leads on by itself, so no buttons stand here. */
   .finance-flow > .finance-reading > div {
@@ -36,13 +42,26 @@
     fill: var(--ink-flow-out);
   }
   .finance-flow-bands > path[data-in='true'] {
-    fill: var(--ink-flow-in);
+    --fill: 24%;
   }
-  .finance-flow-bands > path[data-on='true'] {
+  .finance-flow-bands > path[data-hue] {
+    fill: color-mix(in srgb, var(--hue) calc(var(--fill) * var(--part)), var(--pal-card));
+  }
+  .finance-flow-bands > path[data-hue][data-on='true'] {
+    fill: color-mix(in srgb, var(--hue) var(--flow-lit), var(--pal-card));
+  }
+  .finance-flow-bands > path:not([data-hue])[data-on='true'] {
     fill: color-mix(in srgb, var(--pal-text) 14%, var(--pal-card));
   }
-  .finance-flow-bands > path[data-in='true'][data-on='true'] {
-    fill: color-mix(in srgb, var(--area) 24%, var(--pal-card));
+  /* The grey look has no colours. There what came in is darker than what went out. */
+  body[data-theme-palette='monochrome'] .finance-flow-bands > path[data-hue] {
+    fill: var(--ink-flow-out);
+  }
+  body[data-theme-palette='monochrome'] .finance-flow-bands > path[data-hue][data-in='true'] {
+    fill: var(--ink-flow-in);
+  }
+  body[data-theme-palette='monochrome'] .finance-flow-bands > path[data-hue][data-on='true'] {
+    fill: color-mix(in srgb, var(--pal-text) 20%, var(--pal-card));
   }
   .finance-flow-all {
     position: absolute;
@@ -102,7 +121,13 @@
     border-radius: 2px;
     background: var(--ink-out);
   }
-  .finance-flow-end > i[data-in='true'] {
+  .finance-flow-end > i[data-hue] {
+    background: color-mix(in srgb, var(--hue) calc(100% * var(--part)), var(--pal-card));
+  }
+  body[data-theme-palette='monochrome'] .finance-flow-end > i[data-hue] {
+    background: var(--ink-out);
+  }
+  body[data-theme-palette='monochrome'] .finance-flow-end > i[data-in='true'] {
     background: var(--ink-in);
   }
   [data-side='to'] > li > .finance-flow-end > i {
@@ -120,7 +145,7 @@
   }
   /* The quiet ink of the page is too faint on a band, so this one is only a little softer than the names. */
   .finance-flow-sum {
-    color: color-mix(in srgb, var(--pal-text) 80%, var(--pal-card));
+    color: color-mix(in srgb, var(--pal-text) 88%, var(--pal-card));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

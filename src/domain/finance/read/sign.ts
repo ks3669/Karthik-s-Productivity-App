@@ -44,7 +44,7 @@ const wordsIn = (description: string) => description.slice(0, 200).toUpperCase()
  * Whether a line is the paid bill of this very card. There it names no company: 'ONLINE PAYMENT, THANK YOU'. A bill
  * that was paid from an account says to whom: 'ONLINE PAYMENT CITY POWER', and that one says nothing about signs.
  */
-function isCardBill(description: string): boolean {
+export function isCardBill(description: string): boolean {
   const words = wordsIn(description);
   return words.some((word) => BILL.includes(word)) && words.every((word) => AROUND_BILL.has(word));
 }
