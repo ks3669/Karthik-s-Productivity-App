@@ -8,7 +8,9 @@ import { OverTime } from './OverTime';
 
 const TWO_MONTHS = [
   line('2026-11-01', -145_000, { category: 'Housing' }), line('2026-11-13', 214_836), line('2026-11-20', -30_000),
-  line('2026-12-01', -145_000, { category: 'Housing' }), line('2026-12-11', 214_836), line('2026-12-11', -4_500), line('2026-12-21', -21_998)
+  line('2026-12-01', -145_000, { category: 'Housing' }), line('2026-12-11', 214_836), line('2026-12-11', -4_500), line('2026-12-21', -21_998),
+  // the lines go on after December, so nothing of it is missing and it can be compared
+  line('2027-01-01', -145_000, { category: 'Housing' })
 ];
 
 let chart: ReturnType<typeof showChart>;
@@ -95,8 +97,22 @@ describe('Over time', () => {
     expect(chart.host.querySelectorAll('polyline')).toHaveLength(1);
   });
 
+  it('draws only its own line once the month is over and its lines end too early', () => {
+    const early = TWO_MONTHS.slice(0, -1);
+    chart.draw(early);
+    expect(chart.host.querySelectorAll('polyline')).toHaveLength(1);
+    expect(points('out')).toHaveLength(31);
+    expect(chart.reading()).toBe('Up to Thu, Dec 31 | December $1,714.98 | No change on this day');
+    chart.press(day(21));
+    expect(chart.reading()).toBe('Up to Mon, Dec 21 | December $1,714.98 | Show this day, $219.98');
+    expect(chart.plot()!.getAttribute('aria-valuetext')).toBe('Up to Mon, Dec 21, December $1,714.98');
+    // on its last day the month still goes on
+    chart.draw(early, 'month', '2026-12', '2026-12-31');
+    expect(points('before')).toHaveLength(30);
+  });
+
   it('calls the times what they are', () => {
-    const rows = Array.from({ length: 36 }, (_, index) => line(`${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`, -10_000));
+    const rows = Array.from({ length: 37 }, (_, index) => line(`${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`, -10_000));
     const said = (period: '3m' | '6m' | 'year', month: string) => {
       chart.draw(rows, period, month);
       return chart.reading().split(' | ').slice(1, 3).map((words) => words.replace(/ -?\$.*/, ''));
