@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { stretchOf } from '../../../domain/finance/find';
+import type { Category, Transaction } from '../../../domain/finance/types';
+import { ALL, pick, type Only } from '../shown';
+import { WhereItWent } from './WhereItWent';
+
+let root: Root;
+let led: Array<Only | null>;
+/** How much room the card has. */
+let wide: { mockReturnValue: (pixels: number) => unknown; mockRestore: () => void };
+
+const paid = (id: string, company: string, category: Category | undefined, dollars: number, day = '05'): Transaction =>
+  ({ id, accountId: 'a', importId: 'i', date: `2026-12-${day}`, description: company.toUpperCase(), company, amount: -dollars * 100, ...(category ? { category } : {}) });
+const rows = [
+  paid('1', 'Oakridge Rent', 'Housing', 900),
+  paid('2', 'Greenleaf Market', 'Groceries', 300), paid('3', 'Greenleaf Market', 'Groceries', 100), paid('4', 'Harbor Foods', 'Groceries', 200),
+  paid('5', 'Old Mill Taqueria', 'Restaurants', 90), paid('6', 'Shell', 'Transport', 9), paid('7', 'Zqx', undefined, 1)
+];
+const stretch = stretchOf('2026-12', 'month');
+
+const text = (part: Element | null | undefined) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const boxes = () => [...document.querySelectorAll<HTMLElement>('.finance-boxes button')];
+const box = (name: string) => boxes().find((one) => one.getAttribute('aria-label')!.startsWith(name))!;
+const chosen = () => boxes().filter((one) => one.getAttribute('aria-pressed') === 'true').map((one) => one.getAttribute('aria-label'));
+const reading = () => text(document.querySelector('.finance-reading p'));
+const buttons = () => [...document.querySelectorAll('.finance-reading button')].map(text);
+const press = (part: HTMLElement | undefined) => act(async () => part!.click());
+const key = (name: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
+const point = (part: HTMLElement, type: string, pointerType = 'mouse') =>
+  act(async () => void part.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType })));
+const draw = (lines: readonly Transaction[], time = stretch) =>
+  act(async () => root.render(<WhereItWent rows={lines} stretch={time} today="2026-12-31" shown={ALL} onLead={(only) => led.push(only)} onDay={() => {}} />));
+
+beforeEach(() => {
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  led = [];
+  wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(702);
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = '';
+  wide.mockRestore();
+  vi.unstubAllGlobals();
+});
+
+it('has a box for every category, and begins with the biggest one', async () => {
+  await draw(rows);
+  expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
+    'Housing $900.00, 56% of the $1,600 that went out, in 1 payment',
+    'Groceries $600.00, 38% of the $1,600 that went out, in 3 payments',
+    'Restaurants $90.00, 6% of the $1,600 that went out, in 1 payment',
+    'Transport $9.00, 1% of the $1,600 that went out, in 1 payment',
+    'No category $1.00, <1% of the $1,600 that went out, in 1 payment'
+  ]);
+  expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
+  // One company is all of it, so there is nothing to split.
+  expect(buttons()).toEqual(['Show these lines']);
+  // Only one of them is on the way of the Tab key.
+  expect(boxes().map((one) => one.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+});
+
+it('splits a category by company, leads to the lines of one company, and goes back', async () => {
+  await draw(rows);
+  await press(box('Groceries'));
+  expect(buttons()).toEqual(['Show these lines', 'Split by company']);
+  await press([...document.querySelectorAll<HTMLElement>('.finance-reading button')][1]);
+  expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
+    'Greenleaf Market $400.00, 67% of Groceries, in 2 payments', 'Harbor Foods $200.00, 33% of Groceries, in 1 payment'
+  ]);
+  // The pressed button is gone, and the keyboard goes on with the first company.
+  expect(document.activeElement).toBe(boxes()[0]);
+  expect(buttons()).toEqual(['Show these lines', 'Back to categories']);
+  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  const only = led[0]!;
+  expect(pick(rows, stretch, { ...ALL, only }).map(({ id }) => id)).toEqual(['2', '3']);
+  await press([...document.querySelectorAll<HTMLElement>('.finance-reading button')][1]);
+  expect(chosen()).toEqual(['Groceries $600.00, 38% of the $1,600 that went out, in 3 payments']);
+});
+
+it('goes into the chosen box with a second press, and leaves a company alone', async () => {
+  await draw(rows);
+  await press(box('Groceries'));
+  await press(box('Groceries'));
+  expect(boxes()).toHaveLength(2);
+  await press(box('Greenleaf'));
+  expect(boxes()).toHaveLength(2);
+});
+
+it('answers the keys: arrows choose, Enter shows the lines, Escape goes back', async () => {
+  await draw(rows);
+  await act(async () => boxes()[0]!.focus());
+  await key('ArrowRight');
+  expect(reading()).toContain('Groceries');
+  expect(document.activeElement).toBe(box('Groceries'));
+  await key('Enter');
+  expect(led).toEqual([{ by: 'bar', name: 'Groceries', categories: ['Groceries'] }]);
+  await press(box('Groceries'));
+  expect(boxes()).toHaveLength(2);
+  await key('Escape');
+  expect(boxes()).toHaveLength(5);
+  expect(document.activeElement).toBe(box('Groceries'));
+  // Nothing to go back from. The key is for somebody else, a window for example.
+  const outside = vi.fn();
+  document.addEventListener('keydown', outside);
+  await key('Escape');
+  document.removeEventListener('keydown', outside);
+  expect(outside).toHaveBeenCalledOnce();
+});
+
+it('shows with the mouse what a box is, and keeps what was chosen', async () => {
+  await draw(rows);
+  await point(box('Restaurants'), 'pointerover');
+  expect(reading()).toContain('Restaurants $90.00');
+  expect(chosen()[0]).toContain('Housing');
+  await point(box('Restaurants'), 'pointerout');
+  expect(reading()).toContain('Housing $900.00');
+  // A finger has no "over". It presses.
+  await point(box('Restaurants'), 'pointerover', 'touch');
+  expect(reading()).toContain('Housing $900.00');
+});
+
+it('follows the lines at once, and keeps the choice while it is still there', async () => {
+  await draw(rows);
+  await press(box('Restaurants'));
+  await draw([...rows, paid('8', 'Old Mill Taqueria', 'Restaurants', 10)]);
+  expect(reading()).toContain('Restaurants $100.00');
+  await draw(rows.filter(({ category }) => category !== 'Restaurants'));
+  expect(reading()).toContain('Housing $900.00');
+});
+
+it('says so in one line when nothing went out', async () => {
+  await draw(rows, stretchOf('2026-11', '3m'));
+  expect(text(document.body)).toBe('Nothing went out from Sep to Nov 2026.');
+  expect(boxes()).toHaveLength(0);
+});
+
+it('names below the drawing what had no room in it, on a phone', async () => {
+  wide.mockReturnValue(330);
+  await draw(rows);
+  expect(document.querySelector('.finance-beside')).toBeNull();
+  expect(text(document.querySelector('.finance-unnamed'))).toBe('Too small to name above: Transport $9, No category $1');
+});
+
+it('says all of it where there is room, and with fewer words where there is not', async () => {
+  wide.mockReturnValue(1000);
+  await draw(rows);
+  expect(reading()).toBe('Housing $900.00 56% of the $1,600 that went out, in 1 payment');
+  wide.mockReturnValue(702);
+  await act(async () => root.render(null));
+  await draw(rows);
+  expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
+  // Somebody who listens has all the room there is.
+  expect(chosen()).toEqual(['Housing $900.00, 56% of the $1,600 that went out, in 1 payment']);
+});
+
+it('keeps a tiny payment beside a huge one inside the drawing, as a thin line', async () => {
+  for (const pixels of [258, 328, 702]) {
+    wide.mockReturnValue(pixels);
+    await draw([paid('1', 'Marina Yachts', 'Shopping', 1_234_567), paid('2', 'Shell', 'Transport', 45)]);
+    const [width, height] = ['width', 'height'].map((side) => parseFloat(document.querySelector<HTMLElement>('.finance-boxes')!.style.getPropertyValue(side))) as [number, number];
+    const { left, top, width: wideness, height: tallness } = box('Transport').style;
+    expect(Math.min(parseFloat(wideness), parseFloat(tallness))).toBe(2);
+    expect(parseFloat(left) + parseFloat(wideness)).toBeLessThanOrEqual(width + 5);
+    expect(parseFloat(top) + parseFloat(tallness)).toBeLessThanOrEqual(height + 5);
+    await act(async () => root.render(null));
+  }
+});

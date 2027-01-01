@@ -1,0 +1,311 @@
+/* The card with the charts, and what all five of them share: their inks, the reading line, the level lines and the
+   list beside a drawing. What only one chart has stands in a file of its own. */
+@layer components {
+  /* Two inks have a meaning: green came in, grey went out. Parts of a whole are tints of the ink of the words.
+     They are mixed with the card and not see-through, so they stay the same on top of each other. */
+  .finance-card {
+    --ink-in: var(--area);
+    --ink-out: color-mix(in srgb, var(--pal-text) 54%, var(--pal-card));
+    --ink-line: var(--pal-text);
+    --ink-chosen: var(--pal-text);
+    --ink-band: var(--faint);
+    --ink-level: color-mix(in srgb, var(--pal-text) 9%, var(--pal-card));
+    --ink-base: color-mix(in srgb, var(--pal-text) 22%, var(--pal-card));
+    /* Days without spending, and then four strengths. */
+    --ink-0: color-mix(in srgb, var(--pal-text) 6%, var(--pal-card));
+    --ink-1: color-mix(in srgb, var(--pal-text) 15%, var(--pal-card));
+    --ink-2: color-mix(in srgb, var(--pal-text) 29%, var(--pal-card));
+    --ink-3: color-mix(in srgb, var(--pal-text) 46%, var(--pal-card));
+    --ink-4: color-mix(in srgb, var(--pal-text) 68%, var(--pal-card));
+    /* The wide ribbons of the money flow are pale, because they are big. */
+    --ink-flow-in: color-mix(in srgb, var(--area) 15%, var(--pal-card));
+    --ink-flow-out: color-mix(in srgb, var(--pal-text) 8%, var(--pal-card));
+
+    margin-top: 30px;
+    padding: 12px 16px 18px;
+    border: 1px solid var(--hair);
+    border-radius: var(--radius-lg);
+    background: var(--pal-card);
+  }
+  .finance-card:focus {
+    outline: none;
+  }
+  .finance-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    min-height: 38px;
+  }
+  .finance-card-head > h2 {
+    margin: 0;
+    font: inherit;
+  }
+  .finance-card-beside {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-inline-start: auto;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+
+  /* ---------- The name of the chart, which is also the way to the others ---------- */
+  .finance-choose {
+    position: relative;
+    display: inline-flex;
+  }
+  .finance-choose > button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-start: -8px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--pal-text);
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: 1.75rem;
+    font-weight: 600;
+  }
+  .finance-choose > button > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .finance-choose > button:is(:hover, [aria-expanded='true']) {
+    background: var(--pal-hover);
+  }
+  .finance-choose > button:active {
+    background: var(--pal-press);
+  }
+  .finance-choose[data-small] > button {
+    margin-inline: 0 -8px;
+    color: var(--pal-text-muted);
+    font-family: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 400;
+  }
+  .finance-choose-list {
+    position: absolute;
+    z-index: var(--layer-opened);
+    top: calc(100% + 4px);
+    left: -8px;
+    width: max-content;
+    min-width: 190px;
+    padding: 5px;
+    border: 1px solid var(--hair);
+    border-radius: var(--radius-md);
+    background: var(--above);
+    box-shadow: var(--pal-float);
+    font-size: var(--text-row);
+    line-height: 1.375rem;
+    animation: fade-in 0.14s ease-out;
+  }
+  .finance-choose[data-small] > .finance-choose-list {
+    right: -8px;
+    left: auto;
+    min-width: 150px;
+  }
+  .finance-choose-list > div {
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .finance-choose-list > div:is(:hover, :focus) {
+    outline: none;
+    background: var(--pal-hover);
+  }
+  .finance-choose-list > div[aria-selected='true'] {
+    background: var(--tint);
+  }
+  .finance-choose-list > div:focus-visible {
+    box-shadow: var(--ring);
+  }
+
+  /* ---------- The line that says what somebody points at ---------- */
+  .finance-reading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 24px;
+    min-height: 32px;
+    margin: 2px 0 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The drawing has 60 % of the width when a list stands beside it. */
+  .finance-reading[data-list] {
+    grid-template-columns: 60% minmax(0, 1fr);
+  }
+  .finance-reading > p {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    min-width: 0;
+    margin: 0;
+  }
+  .finance-reading > p[aria-hidden] {
+    visibility: hidden;
+  }
+  .finance-reading > p > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .finance-reading strong {
+    color: var(--pal-text);
+    font-weight: 600;
+  }
+  .finance-reading > p > .finance-named {
+    flex: 0 1 auto;
+    display: flex;
+    gap: 0.3em;
+    min-width: 0;
+  }
+  .finance-named > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .finance-reading > div {
+    display: flex;
+    gap: 0 20px;
+  }
+  /* The space inside a button hangs out, so its words stand in line with the rest. */
+  .finance-reading > div > .btn {
+    margin-inline: -12px;
+  }
+
+  /* ---------- Level lines with round amounts ---------- */
+  /* It fills the plot it stands in. The drawing begins where the amounts end. */
+  .finance-scale {
+    position: absolute;
+    inset: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .finance-scale > span {
+    position: absolute;
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    height: 0;
+  }
+  .finance-scale > span::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    left: 2.375rem;
+    height: 1px;
+    background: var(--ink-level);
+  }
+  .finance-scale > span[data-base]::after {
+    background: var(--ink-base);
+  }
+
+  /* ---------- The numbers beside a drawing ---------- */
+  .finance-beside {
+    min-width: 0;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .finance-beside > p {
+    margin: 0;
+    padding: 5px 8px;
+    color: var(--pal-text-muted);
+  }
+  .finance-beside > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .finance-beside > ul > li + li {
+    border-top: 1px solid var(--hair);
+  }
+  .finance-beside button {
+    appearance: none;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .finance-beside button:is(:hover, [data-on]) {
+    background: var(--faint);
+  }
+  .finance-beside button > span:first-child {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The share. */
+  .finance-beside button > span:nth-child(3) {
+    width: 3.2em;
+    color: var(--pal-text-muted);
+  }
+
+  @media (min-width: 701px) {
+    /* Here all of it has one line, so a long name gives way and the words never go down to a second one. */
+    .finance-reading > p:has(> .finance-named) {
+      flex-wrap: nowrap;
+    }
+    .finance-named ~ span {
+      flex-shrink: 0;
+    }
+  }
+  @media (max-width: 700px) {
+    .finance-card {
+      padding-inline: 14px;
+    }
+    /* Two lines for the words and one for the buttons, always. So a drawing never moves under a finger. */
+    .finance-reading,
+    .finance-reading[data-list] {
+      grid-template: 1fr auto / minmax(0, 1fr);
+      gap: 0;
+    }
+    .finance-reading > p {
+      align-self: start;
+      align-content: start;
+      min-height: 2.5rem;
+    }
+    .finance-reading > div {
+      align-items: center;
+      min-height: 40px;
+    }
+  }
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  @layer components {
+    .finance-choose > button,
+    .finance-choose-list > div {
+      min-height: 40px;
+      align-content: center;
+    }
+    .finance-beside button {
+      min-height: 40px;
+      align-items: center;
+    }
+  }
+}

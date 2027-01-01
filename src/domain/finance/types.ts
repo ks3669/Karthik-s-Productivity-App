@@ -183,7 +183,7 @@ export interface HighPayment {
   usual: Cents;
 }
 
-/** Chart 1, this month: what came in, what went out (as a positive number) and what is left of the two. */
+/** One month: what came in, what went out (as a positive number) and what is left of the two. */
 export interface ThisMonth {
   month: string;
   in: Cents;
@@ -191,7 +191,7 @@ export interface ThisMonth {
   left: Cents;
 }
 
-/** Chart 2, where it went: one bar. `share` is its part of all spending of the month, from 0 to 1. */
+/** One category of spending. `share` is its part of all spending of the month, from 0 to 1. */
 export interface Slice {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
@@ -200,7 +200,7 @@ export interface Slice {
   share: number;
 }
 
-/** Chart 4, what comes back: one recurring charge of a month. `amount` is a positive number. */
+/** One recurring charge of a month. `amount` is a positive number. */
 export interface FixedCost {
   key: string;
   name: string;
@@ -210,25 +210,6 @@ export interface FixedCost {
   /** True when it was really taken already, false when it is only expected. */
   taken: boolean;
   varies: boolean;
-}
-
-/** Chart 5, day by day: all spending of the month up to and with this day, and the same for the month before. */
-export interface DayTotal {
-  /** 1 to 31 */
-  day: number;
-  /** Missing for the days of this month that have not come yet. */
-  total?: Cents;
-  /** Missing when the month before has no lines. */
-  before?: Cents;
-}
-
-/** Money of one month. `out` and the amounts by category are counted as positive numbers. */
-export interface MonthSum {
-  /** '2026-12' */
-  month: string;
-  in: Cents;
-  out: Cents;
-  byCategory: Partial<Record<Category, Cents>>;
 }
 
 /** How much time the page shows: the chosen month alone, or the 3, 6 or 12 months that end with it. */
@@ -252,7 +233,10 @@ export interface InOut {
   left: Cents;
 }
 
-/** The three numbers on top of the page. `before` is missing when the time before has no line. */
+/**
+ * The three numbers on top of the page. `before` is missing when the two times cannot be compared: when the time before has
+ * no line, when an account only begins later, and when the stretch is still going on.
+ */
 export interface StretchSum extends InOut {
   before?: InOut;
 }
@@ -265,7 +249,7 @@ export interface Part {
   amount: Cents;
   /** Its part of all that went out in the stretch, from 0 to 1. */
   share: number;
-  /** How many payments. */
+  /** How many payments. Money that came back is no payment, but it is taken off the amount. */
   count: number;
   inside: PartInside[];
 }
@@ -281,7 +265,7 @@ export interface PartInside {
   count: number;
 }
 
-/** Chart 'In and out': one week (Monday to Sunday) or one month of the stretch. */
+/** Chart 'In and out': one week (Monday to Sunday, but never a day outside of the stretch) or one month of the stretch. */
 export interface Step extends InOut {
   from: Day;
   to: Day;
@@ -297,7 +281,7 @@ export interface RunningDay {
   day: Day;
   /** Missing for the days that have not come yet. */
   total?: Cents;
-  /** As far into the time before as this day is into the stretch. Missing when that time has no line. */
+  /** As far into the time before as this day is into the stretch. Missing when that time cannot be compared. */
   before?: Cents;
   /** What this day alone changed. */
   added: Cents;
@@ -312,9 +296,9 @@ export interface FlowEnd {
    * 'from before' fills the gap when more went out than came in.
    */
   kind: 'source' | 'use' | 'left' | 'from before';
-  /** For a use: its category, as in `Part`. */
+  /** For a use: its category, as in `Part`. For a source only when a whole category is one: more came back in it than was spent. */
   category?: Category;
-  /** For a source: the merchant key that `keyOf` gives. */
+  /** For a source: what tells it from the others. Mostly the merchant key that `keyOf` gives. */
   key?: string;
 }
 
@@ -328,6 +312,7 @@ export interface Flow {
 /** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, among the most of this stretch. */
 export interface DaySquare {
   day: Day;
+  /** Below zero when more came back on this day than went out. The level is 0 then. */
   out: Cents;
   count: number;
   level: 0 | 1 | 2 | 3 | 4;

@@ -1,26 +1,29 @@
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { FindBox } from '../../core/ui/FindBox';
-import type { Account, Category, Transaction } from '../../domain/finance/types';
+import type { Account, Category, Stretch, Transaction } from '../../domain/finance/types';
 import type { Save } from './change';
 import { LineRow } from './LineRow';
 import { ALL, isAll, isGuessedKind, isGuessedName, knownCategory, NO_CATEGORY, pick, shownWords, type Only, type Shown } from './shown';
 import { useGoesOn } from './useGoesOn';
-import { accountWords, count, dayAndYear, monthOf, sumWords, weekdayWords } from './words';
+import { accountWords, count, dayAndYear, monthOf, sumWords, weekdayWords, yearOf } from './words';
 
 interface LinesProps {
   rows: readonly Transaction[];
   accounts: readonly Account[];
-  month: string;
+  /** The time the page shows. */
+  stretch: Stretch;
   shown: Shown;
   onShown: (shown: Shown) => void;
   onLead: (only: Only) => void;
   save: Save;
   onShow: (view: AppView) => void;
   heading: RefObject<HTMLHeadingElement | null>;
+  /** What a model guesses can still come. The place for its sentence is kept free. */
+  isHeld: boolean;
 }
 
-/** So many lines are drawn at first, and then the rest of their day. The charts below stay within reach. */
+/** So many lines are drawn at first, and then the rest of their day. */
 const AT_FIRST = 25;
 /** Nobody has so many payments on one day, but a file can. */
 const MOST_OF_A_DAY = 100;
@@ -43,25 +46,25 @@ function firstDays(days: Array<[string, Transaction[]]>): Array<[string, Transac
   return end < 0 ? days : days.slice(0, end + 1).map(([day, lines]) => [day, lines.slice(0, MOST_OF_A_DAY)]);
 }
 
-/** The lines of the month, or of what a chart led to, grouped by day. */
-export function Lines({ rows, accounts, month, shown, onShown, onLead, save, onShow, heading }: LinesProps) {
-  // "Show all" counts for what is shown right now. Another month or filter begins short again.
+/** The lines of the time that is shown, or of what a chart led to, grouped by day. Nothing stands below them. */
+export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, onShow, heading, isHeld }: LinesProps) {
+  // "Show all" counts for what is shown right now. Another time or filter begins short again.
   const [allFor, setAllFor] = useState('');
   const whole = useRef<HTMLElement>(null);
   const goesOn = useGoesOn();
-  const what = `${month} ${JSON.stringify(shown)}`;
-  const picked = useMemo(() => pick(rows, month, shown), [rows, month, shown]);
+  const what = `${stretch.from} ${stretch.to} ${JSON.stringify(shown)}`;
+  const picked = useMemo(() => pick(rows, stretch, shown), [rows, stretch, shown]);
   const categories = useMemo(() => {
-    const here = new Set(rows.filter(({ date }) => monthOf(date) === month).map((row) => knownCategory(row) ?? NO_CATEGORY));
+    const here = new Set(rows.filter(({ date }) => stretch.months.includes(monthOf(date))).map((row) => knownCategory(row) ?? NO_CATEGORY));
     if (shown.category) here.add(shown.category);
     return [...here].sort((a, b) => (a === NO_CATEGORY ? 1 : b === NO_CATEGORY ? -1 : a.localeCompare(b)));
-  }, [rows, month, shown.category]);
+  }, [rows, stretch, shown.category]);
 
   const days = byDay(picked);
   const drawn = allFor === what ? days : firstDays(days);
   const left = picked.length - drawn.reduce((sum, [, lines]) => sum + lines.length, 0);
   const everything = isAll(shown);
-  const spansMonths = shown.only?.by === 'merchant' || shown.only?.by === 'rows';
+  const spansYears = yearOf(stretch.from) !== yearOf(stretch.to) || shown.only?.by === 'merchant' || shown.only?.by === 'rows';
 
   return (
     <section ref={whole} className="finance-part" aria-labelledby="finance-lines">
@@ -113,12 +116,12 @@ export function Lines({ rows, accounts, month, shown, onShown, onLead, save, onS
       </div>
       {picked.length === 0 && <p className="finance-quiet">No line fits.</p>}
       {/* Once for the whole list. Most lines have stars, so the rows themselves stay quiet. */}
-      {picked.some((row) => isGuessedName(row) || isGuessedKind(row)) && (
+      {(isHeld || picked.some((row) => isGuessedName(row) || isGuessedKind(row))) && (
         <p className="finance-quiet finance-guessed">The stars mark what our model guessed. Open a line to change it.</p>
       )}
       {drawn.map(([day, lines]) => (
         <div key={day} className="finance-day">
-          <h3>{spansMonths ? dayAndYear(day) : weekdayWords(day)}</h3>
+          <h3>{spansYears ? dayAndYear(day) : weekdayWords(day)}</h3>
           <div className="rows" role="list">
             {lines.map((row) => (
               <LineRow

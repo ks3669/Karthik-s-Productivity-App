@@ -1,0 +1,73 @@
+/* Where it went: boxes as big as their amounts, in tints of the ink of the words. */
+@layer components {
+  .finance-where[data-wide] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .finance-boxes {
+    position: relative;
+  }
+  .finance-boxes > button {
+    appearance: none;
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 9px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-align: start;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .finance-boxes > button[data-room='none'] {
+    padding: 0;
+  }
+  .finance-boxes > button[data-room='name'] {
+    padding: 3px 6px;
+    font-size: var(--text-2xs);
+    line-height: 1rem;
+  }
+  .finance-boxes > button > span + span {
+    /* The muted ink of the page is too faint on the darkest box. */
+    color: color-mix(in srgb, var(--pal-text) 82%, var(--pal-card));
+    font-size: var(--text-xs);
+    line-height: 1rem;
+  }
+  @media (hover: hover) {
+    .finance-boxes > button:hover {
+      box-shadow: 0 0 0 1px var(--ink-out);
+    }
+  }
+  .finance-boxes > button[aria-pressed='true'] {
+    z-index: 1;
+    box-shadow: 0 0 0 1.5px var(--ink-chosen);
+  }
+  .finance-unnamed {
+    min-height: var(--held-note, 0);
+    margin: 0;
+    padding-top: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+  }
+  .finance-unnamed:empty {
+    padding-top: 0;
+  }
+  .finance-unnamed b {
+    color: var(--pal-text);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+}

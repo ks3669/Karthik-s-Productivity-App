@@ -4,7 +4,7 @@ import type { Account, Cents, Day } from '../../domain/finance/types';
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const round = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const short = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact' });
+const short = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 /** '$1,234.56', and below zero '-$12.34'. */
 export const dollars = (cents: Cents): string => money.format(cents / 100);
@@ -12,8 +12,17 @@ export const dollars = (cents: Cents): string => money.format(cents / 100);
 /** One line of a statement: what went out is plain, what came in has a plus. */
 export const signed = (cents: Cents): string => (cents > 0 ? '+' : '') + dollars(Math.abs(cents));
 
-/** For the scale beside a chart: '$500', '$2,000', and '$20K' from ten thousand on. */
-export const roughly = (cents: Cents, most: Cents): string => (most >= 1_000_000 ? short : round).format(cents / 100);
+/** '$1,235', where the cents would only be in the way. */
+export const wholeDollars = (cents: Cents): string => round.format(cents / 100);
+
+/** For the level lines behind a chart: '$500', '$2k', '$2.5k', '$1.5m'. */
+export const levelWords = (cents: Cents): string => short.format(cents / 100).toLowerCase();
+
+/** '47%', and '<1%' or '>99%' where a round number would hide that something else is there. */
+export function shareWords(share: number): string {
+  if (share > 0 && share < 0.005) return '<1%';
+  return share < 1 && share >= 0.995 ? '>99%' : `${Math.round(share * 100)}%`;
+}
 
 /** What some lines add up to: '$340.20', or both sides when money went out and came in. */
 export function sumWords(amounts: readonly Cents[]): string {
@@ -56,6 +65,14 @@ export const monthWords = (month: string): string => MONTH.format(dateOf(month))
 export const monthName = (month: string): string => MONTH_NAME.format(dateOf(month));
 /** 'Dec' */
 export const monthShort = (month: string): string => MONTH_SHORT.format(dateOf(month));
+/** The time that the page shows: 'December 2026', 'Oct to Dec 2026', 'Nov 2026 to Jan 2027'. */
+export function timeWords(months: readonly string[]): string {
+  const [first, last] = [months[0] ?? '', months.at(-1) ?? ''];
+  if (first === last) return monthWords(first);
+  return `${monthShort(first)}${yearOf(first) === yearOf(last) ? '' : ` ${yearOf(first)}`} to ${monthShort(last)} ${yearOf(last)}`;
+}
+/** The same inside a sentence: 'in December 2026', 'from Oct to Dec 2026'. */
+export const inTime = (months: readonly string[]): string => `${months.length > 1 ? 'from' : 'in'} ${timeWords(months)}`;
 /** The month before: '2026-01' gives '2025-12'. */
 export function monthBefore(month: string): string {
   const date = dateOf(month);

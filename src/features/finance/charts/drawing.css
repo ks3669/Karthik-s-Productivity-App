@@ -1,0 +1,44 @@
+/* What "In and out" and "Over time" share: the room for the amounts in front of the drawing, the words below it, and the
+   first words of the reading line. */
+@layer components {
+  .finance-drawing {
+    container-type: inline-size;
+    color: var(--pal-text-muted);
+    font-size: var(--text-2xs);
+    line-height: 1rem;
+  }
+  .finance-drawing-plot {
+    position: relative;
+    height: 150px;
+    padding-inline-start: 2.375rem;
+  }
+  .finance-drawing-plot > div:last-child {
+    position: relative;
+    height: 100%;
+  }
+  .finance-drawing-names {
+    position: relative;
+    height: 1rem;
+    margin: 6px 0 0 2.375rem;
+    white-space: nowrap;
+  }
+  .finance-drawing-names > span {
+    position: absolute;
+  }
+  .finance-drawing-names > span[data-middle='true'] {
+    transform: translateX(-50%);
+  }
+  /* Twelve months do not fit on a phone, so every second one has no name there. */
+  @container (max-width: 24rem) {
+    .finance-drawing-names[data-many='true'] > span:nth-child(even) {
+      display: none;
+    }
+  }
+
+  /* On a phone the first words of the reading line have a row of their own, so the amounts always begin in the same place. */
+  @media (max-width: 700px) {
+    .finance-own-row {
+      flex-basis: 100%;
+    }
+  }
+}
