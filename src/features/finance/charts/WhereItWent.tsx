@@ -37,14 +37,6 @@ type One = Part | PartInside;
 const shareOf = (one: One, whole?: string) => `${shareWords(one.share)} of ${whole ?? 'what went out'}`;
 const aboutWords = (one: One, whole?: string) => `${shareOf(one, whole)}, ${count(one.count, 'payment')}`;
 
-/** The companies of a category as they are drawn: the smallest of them share a box where a finger needs it. */
-function insideFor(inside: readonly PartInside[], many: number | null): PartInside[] {
-  if (many === null) return [...inside];
-  const rest = inside.slice(many);
-  const sum = (what: 'amount' | 'share' | 'count') => rest.reduce((all, one) => all + one[what], 0);
-  return [...inside.slice(0, many), { label: REST, amount: sum('amount'), share: sum('share'), count: sum('count') }];
-}
-
 /**
  * What is drawn: all categories, or one of them as `split` with its companies. `shared` are those that have no box of
  * their own on a phone, because a finger could not hit it. They are in the last box then.
@@ -55,8 +47,10 @@ function useDrawn({ rows, stretch }: Pick<ChartProps, 'rows' | 'stretch'>, split
     const manyOf = (some: readonly One[]) => (width < WIDE ? manyForFingers(some, ...withLine(sizeOf(width))) : null);
     const many = manyOf(whole);
     const parts = many === null ? whole : partsOf(rows, stretch, many);
-    const found = parts.find(({ label }) => label === splitBy);
-    const split = found && { ...found, inside: insideFor(found.inside, manyOf(found.inside)) };
+    const splitIn = (some: readonly Part[]) => some.find(({ label }) => label === splitBy);
+    const found = splitIn(parts);
+    const few = found ? manyOf(found.inside) : null;
+    const split = few === null ? found : splitIn(partsOf(rows, stretch, many ?? undefined, few));
     const all: One[] = (split?.inside ?? parts).filter(({ amount }) => amount > 0);
     const before: One[] = found?.inside ?? whole;
     return {

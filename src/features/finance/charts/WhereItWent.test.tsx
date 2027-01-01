@@ -182,6 +182,18 @@ it('does the same with the companies inside a category', async () => {
   expect(pick(many.map(([id, company, dollars]) => paid(id, company, 'Groceries', dollars)), stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['c', 'd', 'e']);
 });
 
+it('counts a shop that gave everything back in the last box, because its lines are behind that box too', async () => {
+  wide.mockReturnValue(330);
+  const back = { ...paid('g', 'Fir', 'Groceries', 50, '09'), amount: 5000 };
+  const lines = [paid('a', 'Alder', 'Groceries', 500), paid('b', 'Birch', 'Groceries', 300), paid('c', 'Cedar', 'Groceries', 4), paid('d', 'Dogwood', 'Groceries', 3), paid('f', 'Fir', 'Groceries', 50), back];
+  await draw(lines);
+  await press(box('Groceries'));
+  await press(box('Everything else'));
+  expect(chosen()).toEqual(['Everything else $7.00, 1% of Groceries, 3 payments']);
+  await press(button('Show these lines'));
+  expect(pick(lines, stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['c', 'd', 'f', 'g']);
+});
+
 it('says the same words at every width, and to somebody who listens', async () => {
   for (const pixels of [258, 312, 702, 1000]) {
     wide.mockReturnValue(pixels);
