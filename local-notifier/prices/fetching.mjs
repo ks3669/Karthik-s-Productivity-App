@@ -1,9 +1,201 @@
+import dns from 'node:dns';
+import https from 'node:https';
+import net from 'node:net';
+import { pipeline } from 'node:stream';
+import tls from 'node:tls';
+import zlib from 'node:zlib';
+
+/** How long and how large anything may be. The time until the answer begins is for all hops together. */
+export const PAGE = { beginMs: 4000, bodyMs: 4000, bytes: 1_500_000, hops: 3, address: 2000 };
+
+const KINDS = ['text/html', 'application/xhtml+xml', 'text/plain', 'application/json'];
+const SENT_ON = [301, 302, 303, 307, 308];
+
+/** All that a site learns about us. Nothing here says who asked, or for which app. */
+const HEADERS = {
+  'User-Agent': 'price-page-check/1.0',
+  Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,application/json;q=0.8',
+  'Accept-Language': 'en-US,en',
+  'Accept-Encoding': 'gzip, deflate, br'
+};
+
+const UNPACK = new Map([
+  ['gzip', zlib.createGunzip],
+  ['x-gzip', zlib.createGunzip],
+  ['deflate', zlib.createInflate],
+  ['br', zlib.createBrotliDecompress]
+]);
+
+/** IPv4 addresses that are not a machine of the open internet. */
+const CLOSED = new net.BlockList();
+for (const [from, bits] of [
+  ['0.0.0.0', 8], // "this network"
+  ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], // private
+  ['100.64.0.0', 10], // shared by the customers of one provider
+  ['127.0.0.0', 8], // this machine itself
+  ['169.254.0.0', 16], // link-local, and the cloud's own 169.254.169.254
+  ['192.0.0.0', 24], ['192.88.99.0', 24], ['198.18.0.0', 15], // protocols, old tunnels, speed tests
+  ['192.0.2.0', 24], ['198.51.100.0', 24], ['203.0.113.0', 24], // documentation
+  ['224.0.0.0', 4], ['240.0.0.0', 4] // multicast, reserved, broadcast
+]) CLOSED.addSubnet(from, bits, 'ipv4');
+
 /**
- * Asks pages of the open internet for the look at price pages, and never an address inside a network.
- *
- * @returns {import('./look.mjs').Get}  Asks one address. It never throws: no answer is `status` 0.
+ * For IPv6 it is the other way round: only the one range for the open internet is let in. So everything outside it is
+ * refused without a name here: ::1, private, link-local, multicast, and IPv4 written inside IPv6 (::ffff:, NAT64).
  */
-export function makeGet() {
-  // A stand-in until the real one is written: nothing is asked.
-  return async (url) => ({ status: 0, url, type: '', text: '' });
+const OPEN6 = new net.BlockList();
+OPEN6.addSubnet('2000::', 3, 'ipv6');
+const CLOSED6 = new net.BlockList();
+for (const [from, bits] of [
+  ['2001::', 23], // protocols, and Teredo, which carries an IPv4 address inside
+  ['2002::', 16], // 6to4, which carries one too
+  ['2001:db8::', 32], ['3fff::', 20] // documentation
+]) CLOSED6.addSubnet(from, bits, 'ipv6');
+
+/** True only for the address of a machine on the open internet. */
+export function isPublic(address) {
+  switch (net.isIP(address)) {
+    case 4: return !CLOSED.check(address, 'ipv4');
+    case 6: return OPEN6.check(address, 'ipv6') && !CLOSED6.check(address, 'ipv6');
+    default: return false;
+  }
+}
+
+/**
+ * An address that may be asked, or null. Only https on its usual port, without a name and password, and only a host
+ * that is a name with a dot. `URL` turns every spelling of a machine's address (2130706433, 0x7f.1) into numbers with
+ * dots first, and a name never ends in a number.
+ */
+export function openUrl(address, from) {
+  let url;
+  try {
+    url = new URL(address, from);
+  } catch {
+    return null;
+  }
+  const isFine = url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+    url.href.length <= PAGE.address && url.hostname.length <= 253 &&
+    /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/.test(url.hostname);
+  if (!isFine) return null;
+  url.hash = '';
+  return url;
+}
+
+/**
+ * The look-up that the connection itself uses. The address is checked here and nowhere earlier, because a name can
+ * answer with a public address once and with a private one a moment later. What is checked is what is connected to.
+ * One private address among several is enough to refuse the name.
+ */
+const lookUpPublic = (lookUp) => (host, options, done) => {
+  lookUp(host, { ...options, all: true }, (error, found) => {
+    if (error) return done(error);
+    if (!found?.length || !found.every(({ address }) => isPublic(address))) return done(new Error('Not a public address'));
+    return options.all ? done(null, found) : done(null, found[0].address, found[0].family);
+  });
+};
+
+/** Asks one address once and gives the beginning of its answer. */
+function askOnce(url, { lookUp, connect, signal }) {
+  return new Promise((done, failed) => {
+    // With its own connection no shared agent is used, so no proxy from the environment either. And the site must
+    // prove who it is, whatever the environment says about that.
+    const createConnection = () => {
+      const socket = connect({
+        host: url.hostname, port: 443, servername: url.hostname, rejectUnauthorized: true,
+        ALPNProtocols: ['http/1.1'], lookup: lookUpPublic(lookUp)
+      });
+      // A connection can still fail after we are done with it. Without a listener that would stop the whole program.
+      socket.on('error', () => {});
+      return socket;
+    };
+    // Without an agent Node takes port 80 for the usual one and would write ':80' behind the host's name.
+    const request = https.request(url, { method: 'GET', headers: HEADERS, signal, createConnection, port: 443, defaultPort: 443 });
+    request.on('response', done);
+    request.on('error', failed);
+    request.on('close', () => failed(new Error('No answer')));
+    request.end();
+  });
+}
+
+/** Asks an address and goes along when it sends us on. Every hop is checked in full again. */
+async function follow(first, tools) {
+  let url = openUrl(first);
+  for (let hop = 0; url && hop <= PAGE.hops; hop += 1) {
+    if (!tools.mayAsk(url.hostname)) return null;
+    const answer = await askOnce(url, tools);
+    if (!SENT_ON.includes(answer.statusCode)) return { answer, url };
+    answer.destroy();
+    url = answer.headers.location ? openUrl(answer.headers.location, url) : null;
+  }
+  return null;
+}
+
+/** The bytes of an answer, unpacked. It stops at the limit, because a small packed answer can unpack to gigabytes. */
+async function bytesOf(answer) {
+  const packing = String(answer.headers['content-encoding'] || 'identity').trim().toLowerCase();
+  const unpack = UNPACK.get(packing);
+  if (!unpack && packing !== 'identity') throw new Error('Unknown packing');
+
+  const upToTheLimit = async function* (source) {
+    let size = 0;
+    for await (const chunk of source) {
+      size += chunk.length;
+      if (size > PAGE.bytes) throw new Error('Too large');
+      yield chunk;
+    }
+  };
+  // Counted twice: packed, because a packed answer can also go on for ever without giving anything, and unpacked.
+  const whole = unpack ? pipeline(answer, upToTheLimit, unpack(), () => {}) : answer;
+  const chunks = [];
+  for await (const chunk of upToTheLimit(whole)) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+/** The letters of a page. An unknown alphabet is read as UTF-8, like a page that names none. */
+function textOf(bytes, contentType) {
+  const named = /;\s*charset\s*=\s*"?([\w-]{1,40})/i.exec(contentType)?.[1] ?? 'utf-8';
+  try {
+    return new TextDecoder(named).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+/**
+ * Asks pages of the open internet for the look at price pages, and never an address inside a network. There is no
+ * setting for that check. What a test may put in is only the lowest level: who looks a name up, and who opens the
+ * connection. No cookie is kept or sent.
+ *
+ * Besides the address, `get` takes what the server needs: a `signal` that ends it early, and `mayAsk(host)`, which is
+ * asked before every hop and can say no.
+ *
+ * @param {{ lookUp?: typeof dns.lookup, connect?: (options: object) => net.Socket }} [transport]
+ * @returns {import('./look.mjs').Get}  Asks one address. It never throws: no answer is `status` 0. A page that says
+ *   404 or 403 keeps its `status` and has no text.
+ */
+export function makeGet({ lookUp = dns.lookup, connect = tls.connect } = {}) {
+  return async (address, { signal, mayAsk = () => true } = {}) => {
+    const stop = new AbortController();
+    let timer = setTimeout(() => stop.abort(), PAGE.beginMs);
+    const ended = signal ? AbortSignal.any([stop.signal, signal]) : stop.signal;
+    try {
+      const last = await follow(address, { lookUp, connect, mayAsk, signal: ended });
+      if (!last) throw new Error('Refused');
+      const { answer, url } = last;
+      const contentType = String(answer.headers['content-type'] || '');
+      const type = contentType.split(';')[0].trim().toLowerCase();
+      const status = answer.statusCode;
+      if (status < 200 || status > 299) return { status, url: url.href, type, text: '' };
+      if (!KINDS.includes(type)) throw new Error('Not a page');
+      clearTimeout(timer);
+      timer = setTimeout(() => stop.abort(), PAGE.bodyMs);
+      return { status, url: url.href, type, text: textOf(await bytesOf(answer), contentType) };
+    } catch {
+      return { status: 0, url: String(address), type: '', text: '' };
+    } finally {
+      clearTimeout(timer);
+      // Whatever is still open is closed: the rest of a page that was too large, or one that nobody wants.
+      stop.abort();
+    }
+  };
 }
