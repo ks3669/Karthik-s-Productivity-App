@@ -49,24 +49,29 @@ interface Columns {
 
 /**
  * How words break where a line has room for `most` pixels: into how many lines, and how wide the widest is once the browser has
- * made them evenly long. A word itself never breaks. All are counted as strong letters, which a name has once it is pressed.
+ * made them evenly long. A word itself never breaks.
  */
-function broken(words: string, most: number): { lines: number; wide: number } {
+function broken(words: string, most: number, weight: 400 | 600 = 600): { lines: number; wide: number } {
+  const wideOf = (part: string) => textWidth(part, 'xs', weight);
   const lines: string[] = [];
   for (const word of words.split(' ')) {
     const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
-    if (lines.length && textWidth(longer, 'xs', 600) <= most) lines[lines.length - 1] = longer;
+    if (lines.length && wideOf(longer) <= most) lines[lines.length - 1] = longer;
     else lines.push(word);
   }
-  const wide = Math.max(...lines.map((line) => textWidth(line, 'xs', 600)));
+  const wide = Math.max(...lines.map(wideOf));
   // A single word that is wider than the line stays so, however it is tried.
-  const even = lines.length > 1 && wide <= most ? broken(words, wide - 1) : undefined;
+  const even = lines.length > 1 && wide <= most ? broken(words, wide - 1, weight) : undefined;
   return even?.lines === lines.length && even.wide < wide ? even : { lines: lines.length, wide };
 }
-/** The same where the browser may need a line more: room for all lines that there can be, and for the widest of them. */
+/**
+ * The same for whatever the browser makes of it: as many lines as there can be, and as wide as one can be. The strong letters of
+ * a pressed name can need a line more than the usual ones, and where the usual ones need a line less, that line is wider.
+ */
 function brokenForSure(words: string, most: number): { lines: number; wide: number } {
-  const [usual, tight] = [broken(words, most), broken(words, most / SURE)];
-  return { lines: Math.max(usual.lines, tight.lines), wide: Math.max(usual.wide, tight.wide) * SURE };
+  const wide = Math.max(broken(words, most).wide, broken(words, most * SURE, 400).wide) * SURE;
+  const longest = Math.max(...words.split(' ').map((word) => textWidth(word, 'xs', 600))) * SURE;
+  return { lines: broken(words, most / SURE).lines, wide: Math.max(longest, Math.min(wide, most)) };
 }
 
 /**
@@ -109,7 +114,14 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
     const wide = words.wide * (textWidth('n', '2xs') / textWidth('n', 'xs'));
     return { ...words, isSmall: true, wide: Math.min(wide, room), lines: words.lines + (wide > room ? 1 : 0) };
   };
-  const wordsAt = (end: FlowEnd, high: number) => (isFrom(end) ? fit(from(end, high), most.from) : fit(to(end), most.to));
+  // The drawing asks again with every press, and each answer measures many words.
+  const known = new Map<string, Words>();
+  const wordsAt = (end: FlowEnd, high: number): Words => {
+    const key = `${keyOfEnd(end)} ${high >= TALL}`;
+    const words = known.get(key) ?? (isFrom(end) ? fit(from(end, high), most.from) : fit(to(end), most.to));
+    known.set(key, words);
+    return words;
+  };
   return {
     middle,
     linesOf: (end) => (isCompany(end) ? 1 : wordsAt(end, 0).lines),

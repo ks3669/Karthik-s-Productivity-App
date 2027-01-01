@@ -120,7 +120,7 @@ async function wrongAtAnyWidth({ page }, where) {
   const before = page.viewportSize();
   const flow = card(page).locator('.finance-flow');
   const wide = [];
-  for (const width of [320, 400]) {
+  for (const width of [320, 440]) {
     await page.setViewportSize({ ...before, width });
     wide.push(Math.floor(await flow.evaluate(one => one.getBoundingClientRect().width)));
   }
