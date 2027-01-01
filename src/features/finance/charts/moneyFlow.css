@@ -3,8 +3,7 @@
   .finance-flow {
     /* Where the bar in the middle stands, `--flow-middle`, comes from the drawing. */
     --flow-bar: 5px;
-    /* How much of its colour a band has: pale, because the bands are big. The one that is pointed at has more, whichever it is. */
-    --flow-fill: 32%;
+    /* A band has as much of its colour as a box: `--fill`. The one that is pointed at has more, whichever it is. */
     --flow-lit: 46%;
   }
   /* At night more colour means brighter, and then the amounts could not be read. `tints.test.tsx` works it out. */
@@ -43,10 +42,10 @@
     fill: var(--ink-flow-out);
   }
   .finance-flow-bands > path[data-in='true'] {
-    --flow-fill: 24%;
+    --fill: 24%;
   }
   .finance-flow-bands > path[data-hue] {
-    fill: color-mix(in srgb, var(--hue) calc(var(--flow-fill) * var(--part)), var(--pal-card));
+    fill: color-mix(in srgb, var(--hue) calc(var(--fill) * var(--part)), var(--pal-card));
   }
   .finance-flow-bands > path[data-hue][data-on='true'] {
     fill: color-mix(in srgb, var(--hue) var(--flow-lit), var(--pal-card));
