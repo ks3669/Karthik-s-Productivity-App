@@ -284,7 +284,7 @@ function readRow(reading: Reading, row: PaperRow, next: PaperRow | undefined, se
     return;
   }
   // the second row of a payment can begin with a day as well, but it stands below the words
-  const dated = goesOn(open, row) ? undefined : datedRow(row, columns, secondX);
+  const dated = goesOn(open, row) || cutBefore(reading, row, row.words) ? undefined : datedRow(row, columns, secondX);
   if (!dated) {
     readUndated(reading, row, next);
     return;

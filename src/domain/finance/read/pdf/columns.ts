@@ -47,11 +47,19 @@ export function above(rows: readonly PaperRow[], at: number, cell: Cell): string
   return [...words, cell.text].join(' ');
 }
 
+/** The cells of a row that can be names. A table can stand beside a box with amounts: then they end with the last name for money. */
+function namesIn(row: PaperRow): Cell[] {
+  const cells = cellsOf(row);
+  if (!lastAmounts(row.words).length) return cells;
+  const last = cells.map(({ text }) => /^(?:amount|balance)$/i.test(text)).lastIndexOf(true);
+  return roleOf(cells[0]?.text ?? '') === 'day' ? cells.slice(0, last + 1) : [];
+}
+
 /** The columns of a table when this row holds their names: a day or words, and money. */
 export function columnsIn(rows: readonly PaperRow[], at: number): Column[] | undefined {
   const row = rows[at];
-  if (!row || row.words.length > 30 || dayAt(row.words.map(({ text }) => text), 0) || lastAmounts(row.words).length) return undefined;
-  const cells = cellsOf(row);
+  if (!row || row.words.length > 30 || dayAt(row.words.map(({ text }) => text), 0)) return undefined;
+  const cells = namesIn(row);
   if (cells.length < 2 || !cells.some(({ text }) => MONEY_ROLES.has(roleOf(text)))) return undefined;
   const several = cells.filter(({ text }) => roleOf(text) === 'amount').length > 1;
   const columns = cells.map((cell): Column => {

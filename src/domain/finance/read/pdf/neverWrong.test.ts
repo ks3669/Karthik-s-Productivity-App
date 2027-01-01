@@ -75,10 +75,12 @@ interface Style {
   signs: 'minus' | 'behind' | 'columns' | 'titles';
   hasBalance: boolean;
   hasNames: boolean;
+  /** The amount stands in the last row of a payment, and the end of a page can cut a payment in two. */
+  isLast?: boolean;
 }
 
 /** Writes some payments as paper. `lost` is a line that the paper does not have, although its balances count it. */
-function write(payments: readonly Payment[], { isCard, signs, hasBalance, hasNames }: Style, start: number, lost = -1): Page[] {
+function write(payments: readonly Payment[], { isCard, signs, hasBalance, hasNames, isLast }: Style, start: number, lost = -1): Page[] {
   const way = isCard ? -1 : 1;
   const names = (sheet: Sheet) => {
     if (!hasNames) return;
@@ -116,9 +118,17 @@ function write(payments: readonly Payment[], { isCard, signs, hasBalance, hasNam
       if (payments.indexOf(payment) === lost) continue;
       if (sheet.y > 690) sheet.turn();
       sheet.put(40, short(day)).put(90, words[0] ?? '');
-      amount(cents);
-      if (hasBalance) sheet.put(570, `${left < 0 ? '-' : ''}${dollars(left)}`, true);
-      for (const more of words.slice(1)) sheet.down().put(90, more);
+      const money = () => {
+        amount(cents);
+        if (hasBalance) sheet.put(570, `${left < 0 ? '-' : ''}${dollars(left)}`, true);
+      };
+      if (!isLast) money();
+      for (const more of words.slice(1)) {
+        sheet.down();
+        if (isLast && sheet.y > 690) sheet.turn();
+        sheet.put(90, more);
+      }
+      if (isLast) money();
       sheet.down(1.3);
     }
     sheet.down(1.5);
@@ -134,10 +144,12 @@ const written = (payments: readonly Payment[]) => payments.map(({ day, words, ce
 
 const STYLES: Style[] = [false, true].flatMap((isCard) => (['minus', 'behind', 'columns', 'titles'] as const).flatMap((signs) =>
   (signs === 'titles' ? [false] : [false, true]).flatMap((hasBalance) => [false, true].map((hasNames) => ({ isCard, signs, hasBalance, hasNames })))));
+const HARDER: Style[] = [false, true].flatMap((isCard) => (['minus', 'columns', 'titles'] as const).map((signs) =>
+  ({ isCard, signs, hasBalance: signs !== 'titles', hasNames: true, isLast: true })));
 const ROUNDS = 60;
 
 describe('papers of unknown banks', () => {
-  for (const style of STYLES) {
+  for (const style of [...STYLES, ...HARDER]) {
     it(`never calls wrong lines checked: ${JSON.stringify(style)}`, () => {
       let [right, unchecked] = [0, 0];
       for (let round = 0; round < ROUNDS; round += 1) {
