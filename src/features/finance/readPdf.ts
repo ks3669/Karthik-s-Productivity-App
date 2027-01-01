@@ -18,18 +18,28 @@ function problemOf(error: unknown): string {
 export const isPdf = (bytes: Uint8Array): boolean => new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF-');
 
 /**
- * The words of a PDF with their places, page by page. It is read in the page and never leaves the device. The program for
- * it is large and comes only with the first PDF. It is the build for older browsers: the other one stops on phones that
- * are two years old.
+ * The program that opens PDFs. It is large, so it comes only with the first PDF. This is its build for older browsers: the
+ * other one counts on functions that many phones do not have yet.
  */
-export async function readPdf(bytes: Uint8Array): Promise<Page[] | FileProblem> {
-  let task: import('pdfjs-dist').PDFDocumentLoadingTask | undefined;
+async function loadReader() {
   try {
     const [pdfjs, worker] = await Promise.all([
       import('pdfjs-dist/legacy/build/pdf.mjs'),
       import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
     ]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    return pdfjs;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The words of a PDF with their places, page by page. It is read in the page and never leaves the device. */
+export async function readPdf(bytes: Uint8Array): Promise<Page[] | FileProblem> {
+  let task: import('pdfjs-dist').PDFDocumentLoadingTask | undefined;
+  const pdfjs = await loadReader();
+  if (!pdfjs) return { problem: 'The part of the app that opens PDFs could not be loaded. Check if this device is online and try again.' };
+  try {
     // the letters are only read, so no font of the file gets into the page, and nothing about the file into the console
     task = pdfjs.getDocument({ data: bytes, disableFontFace: true, verbosity: pdfjs.VerbosityLevel.ERRORS });
     const paper = await task.promise;

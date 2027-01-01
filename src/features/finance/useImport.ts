@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getActiveUserScopeId } from '../../core/storage/scope';
 import { uid } from '../../core/utils/uid';
-import { addStatement, readBackup, readStatement, span, type Added } from '../../domain/finance/read';
+import { addStatement, readBackup, readPages, readStatement, span, type Added, type Check } from '../../domain/finance/read';
 import type { Account, FinanceData, StatementFile } from '../../domain/finance/types';
 import { isBackup, readFile } from './readFile';
 
 /** A file that was read and waits for a yes. */
 export interface Found {
   fileName: string;
-  file: StatementFile;
+  /** A PDF comes with what its own balances say about its lines. */
+  file: StatementFile & { check?: Check };
   /** The account that is made for it when the person chooses a new one. */
   fresh: Account;
 }
@@ -79,7 +80,7 @@ export function useImport() {
       const saved = readBackup(text);
       return 'problem' in saved ? setProblem(saved.problem) : setBackup(saved);
     }
-    const file = typeof text === 'string' ? readStatement(text, chosen.name) : text;
+    const file = typeof text === 'string' ? readStatement(text, chosen.name) : 'problem' in text ? text : readPages(text);
     if ('problem' in file) return setProblem(file.problem);
     if (!file.lines.length) return setProblem('There are no lines in this file.');
     const { kind = 'other', lastDigits } = file.account;

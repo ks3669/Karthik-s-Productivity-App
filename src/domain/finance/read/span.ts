@@ -10,3 +10,5 @@ export function span(lines: ReadonlyArray<{ date: Day }>): { from: Day; to: Day 
   }
   return { from, to };
 }
+
+export const daysBetween = (a: Day, b: Day) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;

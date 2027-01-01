@@ -34,15 +34,39 @@ interface Dated {
 
 const textsOf = (words: readonly Piece[]) => words.map(({ text }) => text);
 
-/** The day a row begins with. Of two days the one counts on which the bank booked it, and that is the second one unless the table says so. */
-function datedRow({ words }: PaperRow, columns: readonly Column[]): Dated | undefined {
-  const texts = textsOf(words);
+/** The day at the front of a row. A number of the bank can stand before it. */
+function firstDay(texts: readonly string[]): (ReturnType<typeof dayAt> & { number?: string }) | undefined {
   const at = dayAt(texts, 0) ? 0 : /^[\d*#-]{2,}$/.test(texts[0] ?? '') ? 1 : -1;
   const first = at < 0 ? undefined : dayAt(texts, at);
+  return first && { ...first, ...(at ? { number: texts[0] } : {}) };
+}
+
+/**
+ * Where the second day of each row stands, when the paper has two: the day somebody paid and the day the bank booked it.
+ * Only when most rows have one at the same place. 'MAY 5 TAQUERIA' is a name.
+ */
+function secondDayOf(rows: readonly PaperRow[]): number | undefined {
+  const places = new Map<number, number>();
+  let many = 0;
+  for (const { words } of rows) {
+    const texts = textsOf(words);
+    const first = firstDay(texts);
+    if (!first) continue;
+    many += 1;
+    const x = dayAt(texts, first.to) ? words[first.to]?.x : undefined;
+    if (x !== undefined) places.set(Math.round(x), (places.get(Math.round(x)) ?? 0) + 1);
+  }
+  return [...places].find(([, count]) => count >= 0.6 * many)?.[0];
+}
+
+/** What a row begins with. Of two days the one counts on which the bank booked it, and that is the second one unless the table says so. */
+function datedRow({ words }: PaperRow, columns: readonly Column[], secondX?: number): Dated | undefined {
+  const texts = textsOf(words);
+  const first = firstDay(texts);
   if (!first) return undefined;
-  const number = at ? { number: texts[0] } : {};
-  const second = dayAt(texts, first.to);
-  // 'Purchase 10/02' has its day among the words, but right behind the first one it is a second column
+  const number = first.number === undefined ? {} : { number: first.number };
+  const isSecond = secondX !== undefined && Math.abs((words[first.to]?.x ?? Infinity) - secondX) < 4;
+  const second = isSecond ? dayAt(texts, first.to) : undefined;
   if (!second) return { day: first.day, from: first.to, ...number };
   const isBookedFirst = columns.find(({ role }) => role === 'day' || role === 'booked')?.role === 'booked';
   return { day: isBookedFirst ? first.day : second.day, from: second.to, ...number };
@@ -164,7 +188,8 @@ function take(reading: Reading, row: PaperRow, words: readonly Piece[], about: P
   const { words: said, checkNumber = about.number } = describe(texts, columns);
   const description = [...ahead, ...said].join(' ');
   Object.assign(reading, { ahead: [], aheadX: undefined, open: undefined });
-  if (BALANCE.test(description) || TOTAL.test(description) || !/\p{L}/u.test(description)) return false;
+  // with a day it is a payment, whatever its words: a shop can be called Total Wine
+  if (BALANCE.test(description) || (about.isUndated && TOTAL.test(description)) || !/\p{L}/u.test(description)) return false;
   const entry: Entry = {
     page: row.page, rows: [reading.at], day: about.day, description, ...moneyOf(amounts, columns),
     ...(way ? { way } : {}), ...(checkNumber ? { checkNumber } : {}), ...(about.isUndated ? { isUndated: true } : {})
@@ -267,6 +292,7 @@ function tablesOf(rows: readonly PaperRow[]): Map<number, Column[]> {
 export function entriesOf(rows: readonly PaperRow[], byNames: boolean): Entry[] {
   const tables = byNames ? tablesOf(rows) : new Map<number, Column[]>();
   const first = Math.min(rows.length, ...tables.keys());
+  const secondX = secondDayOf(rows);
   const reading: Reading = {
     columns: guessedColumns(rows.slice(0, first).filter((row) => datedRow(row, []))), at: 0, found: [], isOn: true, isChecks: false, ahead: []
   };
@@ -285,7 +311,7 @@ export function entriesOf(rows: readonly PaperRow[], byNames: boolean): Entry[] 
       return;
     }
     // the second row of a payment can begin with a day as well, but it stands below the words
-    const dated = goesOn(reading.open, row) ? undefined : datedRow(row, reading.columns);
+    const dated = goesOn(reading.open, row) ? undefined : datedRow(row, reading.columns, secondX);
     if (!dated) readUndated(reading, row, rows[at + 1]);
     else if (reading.isOn) take(reading, row, inTable(row.words.slice(dated.from), reading.columns, row.height), dated);
   });

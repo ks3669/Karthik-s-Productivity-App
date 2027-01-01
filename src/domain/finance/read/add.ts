@@ -1,6 +1,7 @@
-import type { Day, FinanceData, ImportRecord, StatementFile, StatementLine, Transaction } from '../types';
-import { kindFirst, namesIn } from './shop';
-import { span } from './span';
+import type { FinanceData, ImportRecord, StatementFile, StatementLine, Transaction } from '../types';
+import { inOtherWords, isPrinted } from './otherWords';
+import { kindFirst, namesOther } from './shop';
+import { daysBetween, span } from './span';
 
 /** What taking in a file did: the new data, and how many lines were new or already there. */
 export interface Added {
@@ -48,18 +49,6 @@ const startKey = (line: StatementLine) => keyOf(line, wordsOf(kindFirst(line) ??
 
 /** A bank may book a line some days later than it first said. Further apart, the same number is another line. */
 const MOVED_DAYS = 10;
-
-const daysBetween = (a: Day, b: Day) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
-
-/**
- * Whether two lines name somebody else. A bank can write a name longer, shorter or with something in front, so the first
- * word of one only has to be anywhere in the other. A line that names nobody can be any other.
- */
-function namesOther(one: StatementLine, other: StatementLine): boolean {
-  const [these, those] = [one, other].map(({ description, memo = '' }) => namesIn(`${description} ${memo}`).map((word) => word.slice(0, 4))) as [string[], string[]];
-  const [first, second] = [these[0], those[0]];
-  return first !== undefined && second !== undefined && !those.includes(first) && !these.includes(second);
-}
 
 /** Lines of the account that a file may bring again. Each one is found only once, so two equal coffees stay two. */
 function waitingLines(
@@ -144,7 +133,9 @@ function freeName(text: string, from: number, taken: ReadonlySet<string>): { nam
  */
 export function addStatement(data: FinanceData, file: StatementFile, accountId: string, fileName: string, now: number): Added {
   const importId = freeName(`${accountId}|${fileName}|${now}`, 0, new Set(data.imports.map(({ id }) => id))).name;
-  const { fresh, known } = newLines(file.lines, data.rows.filter((row) => row.accountId === accountId));
+  const old = data.rows.filter((row) => row.accountId === accountId);
+  const found = newLines(file.lines, old);
+  const { fresh, known } = inOtherWords(file.lines, found, old, data.imports, 'check' in file || isPrinted(fileName));
   const taken = new Set(data.rows.map(({ id }) => id));
   const counts = new Map<string, number>();
   const rows = fresh.map((line): Transaction => {

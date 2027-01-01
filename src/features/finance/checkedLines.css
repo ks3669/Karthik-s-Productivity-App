@@ -1,0 +1,32 @@
+/* The lines of a PDF in the import window: the day and the amount side by side, the words of the bank below. */
+@layer components {
+  .finance-unchecked {
+    margin-top: 10px;
+  }
+  .finance-read {
+    max-height: min(19rem, 42vh);
+    margin-top: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--pal-text);
+  }
+  .finance-read > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .finance-read li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 12px;
+    padding: 6px 2px;
+  }
+  .finance-read li + li {
+    border-top: 1px solid var(--pal-border);
+  }
+  .finance-read-words {
+    grid-column: 1 / -1;
+    color: var(--pal-text-muted);
+    overflow-wrap: anywhere;
+  }
+}
