@@ -18,6 +18,23 @@ it('lets the search server keep no text and call nothing but our own database', 
   expect(server).not.toMatch(/console\.|writeFile|https?:\/\//);
 });
 
+it('lets the price check ask only public web pages, know no person, and write nothing down', () => {
+  const folder = 'local-notifier/prices';
+  // `try.mjs` is started by hand on a computer and is no part of the server.
+  const files = readdirSync(folder).filter(file => file.endsWith('.mjs') && !file.includes('.test.') && file !== 'try.mjs');
+  const code = Object.fromEntries(['api/price-check.js', ...files.map(file => join(folder, file))]
+    .map(file => [file, readFileSync(file, 'utf8')]));
+  const all = Object.values(code).join('\n');
+  // One place opens connections, and that one has the check for addresses inside a network.
+  expect(all.match(/https?\.(?:request|get)\(.*/g)).toEqual(['https.request(url, { method: \'GET\', headers: HEADERS, signal, createConnection, port: 443, defaultPort: 443 });']);
+  const network = /from '(?:node:)?(?:https?|http2|net|tls|dns|dgram|dns\/promises)'/;
+  const reaching = Object.keys(code).filter(file => network.test(code[file]));
+  // `limits.mjs` only asks `net` whether the sender's address is one.
+  expect(reaching.sort()).toEqual([join(folder, 'fetching.mjs'), join(folder, 'limits.mjs')]);
+  expect(all).not.toMatch(/\bfetch\(|WebSocket|console\.|process\.|writeFile|appendFile|createWriteStream|supabase/i);
+  expect(all).not.toMatch(/headers[^\n]*(?:cookie|authorization)/i);
+});
+
 it('keeps previous provider clients and external diagram links out of runtime code', () => {
   const providers = /GEMINI_API_KEY|OPENAI_API_KEY|OLLAMA_URL|generativelanguage\.googleapis|api\.openai\.com|mermaid\.live|app\.diagrams\.net/;
   for (const dir of ['src', 'api', 'local-notifier']) {
