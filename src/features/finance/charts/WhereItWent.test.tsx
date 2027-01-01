@@ -132,13 +132,38 @@ it('answers the keys: arrows choose, Enter shows the lines, Escape goes back', a
 
 it('shows with the mouse what a box is, and keeps what was chosen', async () => {
   await draw(rows);
-  await point(box('Restaurants'), 'pointerover');
+  await point(box('Restaurants'), 'pointermove');
   expect(reading()).toContain('Restaurants $90.00');
   expect(chosen()[0]).toContain('Housing');
   await point(box('Restaurants'), 'pointerout');
   expect(reading()).toContain('Housing $900.00');
-  // A finger has no "over". It presses.
-  await point(box('Restaurants'), 'pointerover', 'touch');
+  // A finger does not look first. It presses.
+  await point(box('Restaurants'), 'pointermove', 'touch');
+  expect(reading()).toContain('Housing $900.00');
+});
+
+it('reads what was done last: the keys while the mouse only rests, and the mouse once it moves again', async () => {
+  await draw(rows);
+  const inList = () => [...document.querySelectorAll<HTMLElement>('.finance-beside button')].find((one) => text(one).startsWith('Restaurants'))!;
+  for (const resting of [() => box('Restaurants'), inList]) {
+    await press(box('Housing'));
+    await point(resting(), 'pointermove');
+    expect(reading()).toContain('Restaurants $90.00');
+    await key('ArrowRight');
+    expect(chosen()[0]).toContain('Groceries $600.00');
+    expect(reading()).toContain('Groceries $600.00');
+    await point(resting(), 'pointermove');
+    expect(reading()).toContain('Restaurants $90.00');
+    // The Tab key went down somewhere else, and only comes up in here.
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', bubbles: true })));
+    expect(reading()).toContain('Groceries $600.00');
+  }
+});
+
+it('takes no notice of a box or a row that comes up under a resting mouse', async () => {
+  await draw(rows);
+  await point(box('Restaurants'), 'pointerover');
+  await point(document.querySelector<HTMLElement>('.finance-beside li:last-child button')!, 'pointerover');
   expect(reading()).toContain('Housing $900.00');
 });
 

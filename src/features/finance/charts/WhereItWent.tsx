@@ -84,6 +84,11 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
   // Inside a category with a long name a small phone has no room for the payments. Then no company says them.
   const about = all.every((one) => textWidth(aboutWords(one, split?.label), 'ui') < width) ? aboutWords : shareOf;
 
+  /**
+   * Whoever goes on with the keys reads what is chosen, also while the mouse still rests on another box. The Tab key goes
+   * down outside and comes up in here, so a key that comes up counts, too.
+   */
+  const forgetMouse = () => setPointed(null);
   const showLines = () => {
     if (split) onLead(linesInside(chosen, split, parts));
     else if (whole) onLead(linesOfPart(whole, parts));
@@ -93,7 +98,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     ignoreSecond();
     setSplitBy(into);
     setPicked(into ? null : splitBy);
-    setPointed(null);
+    forgetMouse();
     goesOn(() => drawing.current?.querySelector<HTMLElement>('[tabindex="0"]'));
   };
   const press = (label: string) => {
@@ -110,7 +115,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     : split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>;
 
   return (
-    <div ref={place}>
+    <div ref={place} onKeyDownCapture={forgetMouse} onKeyUp={forgetMouse}>
       <Reading words={<><Named name={read.label} amount={read.amount} />{' '}<span>{about(read, split?.label)}</span></>}>
         {!isNarrow && turning}
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
@@ -203,7 +208,7 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide,
             data-words={words[at]}
             data-thin={(!isWide && !isForFinger(boxes[at]!)) || undefined}
             onClick={() => onPress(one.label)}
-            onPointerEnter={({ pointerType }) => pointerType === 'mouse' && onPoint(one.label)}
+            onPointerMove={({ pointerType }) => pointerType === 'mouse' && onPoint(one.label)}
             onPointerLeave={() => onPoint(null)}
           >
             {words[at] !== 'none' && <span>{one.label}</span>}
