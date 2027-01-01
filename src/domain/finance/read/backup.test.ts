@@ -17,7 +17,7 @@ const first = data.rows[0];
 if (!first) throw new Error('The story has lines');
 const full: FinanceData = {
   ...data,
-  rows: [{ ...first, company: 'Maple Court', companyBy: 'you', category: 'Housing', categoryBy: 'model', note: 'half is for Sam', noteId: 'n1', fine: ['duplicate', 'unusual'], memo: 'm', bankId: '1', checkNumber: '7' }, ...data.rows.slice(1)]
+  rows: [{ ...first, company: 'Maple Court', companyBy: 'you', category: 'Housing', categoryBy: 'model', note: 'half is for Sam', noteId: 'n1', fine: ['duplicate', 'unusual', 'price', 'new', 'fee'], memo: 'm', bankId: '1', checkNumber: '7' }, ...data.rows.slice(1)]
 };
 
 /** The backup with one place changed, given as a path like 'rows.0.amount'. */

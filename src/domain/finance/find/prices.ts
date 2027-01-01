@@ -46,8 +46,19 @@ function isForSomeDays(paid: Cents, price: Cents, day: Day): boolean {
   return [30, daysIn(monthOf(day))].some(days => Array.from({ length: days - 1 }, (_, at) => Math.round(price * (at + 1) / days)).includes(paid));
 }
 
+/** So much at most costs the first month of a company that nobody knows, before it is taken for an offer. */
+const CHEAP: Cents = 500;
+
+/**
+ * An app that nobody knows is only called a service, or nothing at all. Its prices still tell: 0.99 or a round dollar at first,
+ * and then 9.99. Somebody who works by the hour takes no such prices.
+ */
+const hasPricesOfAnApp = ({ category = 'Unclear', amount }: Transaction, price: Cents): boolean =>
+  (category === 'Services' || category === 'Unclear') && -amount <= CHEAP && /(?:99|95|49|00)$/.test(String(-amount)) && /(?:99|95|49)$/.test(String(price));
+
 /** One cheap payment at the beginning is an offer only where nothing else makes a first payment small. */
-const isOffer = (first: Transaction, price: Cents): boolean => isSubscription(first) && !isForSomeDays(-first.amount, price, first.date);
+const isOffer = (first: Transaction, price: Cents): boolean =>
+  isSubscription(first) ? !isForSomeDays(-first.amount, price, first.date) : hasPricesOfAnApp(first, price);
 
 /**
  * Where the price of today began: the place of its first line. Nothing when it was always the same, when it went down, and when
@@ -73,8 +84,8 @@ function priceOf(key: string, rhythm: Rhythm, lines: readonly Transaction[], beg
   const first = lines[0]!;
   // One large payment can also be an odd one. So the new price has to come twice, except where an offer ends just then.
   const hasStayed = lines.length - start > 1;
-  const isFull = now >= old * JUMP && times === start && (times > 1 || isOffer(first, now))
-    && (hasStayed || (times <= SHORT_OFFER && isSubscription(first))) && begins(first, rhythm);
+  const isFull = now >= old * JUMP && times === start && begins(first, rhythm)
+    && (times === 1 ? isOffer(first, now) : hasStayed || (times <= SHORT_OFFER && isSubscription(first)));
   // A first month can be only a part of one. So the old price was there twice, or it had gone up itself.
   const isHigher = (times > 1 || (start > 1 && amounts[start - 2]! < old)) && (now < old * JUMP || hasStayed);
   if (!isFull && !isHigher) return undefined;
@@ -90,8 +101,8 @@ const MONTHLY = STEPS.find(({ rhythm }) => rhythm === 'monthly')!;
 
 /**
  * A small first payment and the full price a month later are no series yet, because two different amounts say too little. They
- * say enough for a subscription, when these are the only two payments to the company, on the same day of the month, and the
- * second is at least twice as high.
+ * say enough for an offer, when these are the only two payments to the company, on the same day of the month, and the second
+ * is at least twice as high.
  */
 function pairsOf(rows: readonly Transaction[], series: readonly Series[], today: number): Array<{ key: string; lines: Transaction[] }> {
   const inSeries = new Set(series.flatMap(({ rowIds }) => rowIds));
@@ -100,7 +111,7 @@ function pairsOf(rows: readonly Transaction[], series: readonly Series[], today:
     if (group.length !== 2) return [];
     const lines = group.map(at => rows[at]!).sort((a, b) => (a.date < b.date ? -1 : 1));
     const [first, second] = [lines[0]!, lines[1]!];
-    if (inSeries.has(first.id) || second.amount > first.amount * JUMP_OF_TWO || !isSubscription(second)) return [];
+    if (inSeries.has(first.id) || second.amount > first.amount * JUMP_OF_TWO || !isOffer(first, -second.amount)) return [];
     const chain = longestChain(lines.map(({ date, amount }, row) => ({ day: numberOf(date), amount, row })), MONTHLY);
     if (chain?.events.length !== 2 || chain.missed) return [];
     const { off, next } = evenness(chain);

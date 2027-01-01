@@ -1,4 +1,4 @@
-import type { Cents, Day, Rhythm, Series, Transaction } from '../types';
+import type { Category, Cents, Day, Rhythm, Series, Transaction } from '../types';
 import { beginnings, chargesOf, isSamePrice, moneyBack, stillPaid } from './charges';
 import { numberOf } from './days';
 import { keyOf } from './merchant';
@@ -26,6 +26,12 @@ export interface NewCharge {
 /** So many days after its first payment a charge is still new. What comes every three months has come twice by then. */
 const NEW = 100;
 
+/**
+ * Two payments are only a series where nearly everything comes back. Two gifts of the same amount are mostly two gifts, and three
+ * visits anywhere else can be chance.
+ */
+const isLikely = (category: Category | undefined, count: number): boolean => count === 2 && category !== 'Charity & Gifts';
+
 /** The lines since the charge has its price of today. The first month can be cheaper, because it was only a part of one. */
 function samePrice(lines: readonly Transaction[]): Transaction[] {
   const price = -lines[lines.length - 1]!.amount;
@@ -44,11 +50,10 @@ export function findNewCharges(rows: readonly Transaction[], series: readonly Se
   if (!charges.length) return [];
   const told = new Set(everyPrice(rows, series, today, everywhere).map(({ key }) => key));
   const [begins, back, known] = [beginnings(everywhere), moneyBack(rows), lastDays(rows)];
-  return charges.flatMap(({ series: { key, rhythm, varies, sure, amount }, lines }): NewCharge[] => {
+  return charges.flatMap(({ series: { key, rhythm, varies, sure, amount, category }, lines }): NewCharge[] => {
     const [first, last] = [lines[0]!, lines[lines.length - 1]!];
     const now = Math.min(numberOf(today), numberOf(known.get(last.accountId) ?? today));
-    // Two payments are only a series where nearly everything comes back. Three visits anywhere else can be chance.
-    if (told.has(key) || !(sure || lines.length === 2) || now - numberOf(first.date) > NEW) return [];
+    if (told.has(key) || !(sure || isLikely(category, lines.length)) || now - numberOf(first.date) > NEW) return [];
     if (lines.some(({ fine }) => fine?.includes('new')) || !begins(first, rhythm)) return [];
     const same = varies ? lines : samePrice(lines);
     if (same.length < 2 || stillPaid(same, back.get(keyOf(last))).length < 2) return [];

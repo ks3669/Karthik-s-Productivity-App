@@ -1,4 +1,4 @@
-import type { Category, FinanceData, Guess, OwnRule, SeriesMark, Transaction } from '../types';
+import type { Category, FinanceData, Fine, Guess, OwnRule, SeriesMark, Transaction } from '../types';
 import { keyOf, kindOfKey, merchantKey } from './merchant';
 
 /** What a person can say about a line. An empty company means: it is none of those that were offered. */
@@ -80,7 +80,7 @@ export function applyGuesses(data: FinanceData, guesses: ReadonlyMap<string, Gue
 }
 
 /** The person looked at these lines, and they are fine. Nothing asks about them again. */
-export function markFine(data: FinanceData, rowIds: readonly string[], what: 'duplicate' | 'unusual'): FinanceData {
+export function markFine(data: FinanceData, rowIds: readonly string[], what: Fine): FinanceData {
   const ids = new Set(rowIds);
   const rows = data.rows.map(row => (ids.has(row.id) && !row.fine?.includes(what) ? { ...row, fine: [...(row.fine ?? []), what] } : row));
   return { ...data, rows };

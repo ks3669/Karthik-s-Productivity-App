@@ -1,5 +1,5 @@
 import { CATEGORIES } from '../types';
-import type { Account, FileProblem, FinanceData, ImportRecord, OwnRule, SeriesMark, Transaction } from '../types';
+import type { Account, FileProblem, FinanceData, Fine, ImportRecord, OwnRule, SeriesMark, Transaction } from '../types';
 import { readDay } from './day';
 import { LONGEST_TEXT, LONGEST_WORDS } from './lines';
 
@@ -81,9 +81,10 @@ const anyText: Check<string> = (fields, name, where) => text(fields, name, where
 const kindOf = oneOf(['checking', 'savings', 'card', 'other'] as const);
 const saidBy = oneOf(['you', 'list', 'rule', 'model'] as const);
 const category = oneOf(CATEGORIES);
-const fineOnes = ['duplicate', 'unusual'] as const;
+/** All of them, or a backup that we wrote ourselves would be refused. A new one that is missing here does not compile. */
+const fineOnes = Object.keys({ duplicate: 0, unusual: 0, price: 0, new: 0, fee: 0 } satisfies Record<Fine, 0>) as Fine[];
 
-const fine: Check<Array<(typeof fineOnes)[number]>> = (fields, name, where) => {
+const fine: Check<Fine[]> = (fields, name, where) => {
   const value = field(fields, name);
   if (!Array.isArray(value) || value.length > fineOnes.length) return wrong(`${where}, ${name}`);
   return value.map((it) => fineOnes.find((known) => known === it) ?? wrong(`${where}, ${name}`));

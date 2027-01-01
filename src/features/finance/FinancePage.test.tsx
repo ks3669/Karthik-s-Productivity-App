@@ -704,6 +704,69 @@ describe('things to look at', () => {
     await press(button('Undo'));
     expect(document.querySelector('.finance-check')).not.toBeNull();
   });
+
+  /** Half a year of one account: in December each of the four new flags has a reason. */
+  const counted = (): FinanceData => {
+    const each = (id: string, day: string, description: string, amounts: number[], more: Partial<Transaction>) =>
+      amounts.map((amount, at) => row(`${id}${at + 1}`, `2026-${String(13 - amounts.length + at).padStart(2, '0')}-${day}`, description, amount, more));
+    return {
+      ...small,
+      rows: [
+        row('first', '2026-07-01', 'H-E-B #388 AUSTIN TX', -5066, by('H-E-B', 'Groceries', 'list')),
+        ...each('n', '12', 'NETFLIX.COM', [-1549, -1549, -1549, -1799], by('Netflix', 'Subscriptions', 'list')),
+        ...each('c', '14', 'CLOUD NINE STORAGE', [-99, -999], by('Cloud Nine Storage', 'Subscriptions', 'list')),
+        ...each('g', '05', 'IRONWOOD FITNESS CLUB MEMBERSHIP', [-3499, -3499], by('Ironwood Fitness', 'Personal Care & Fitness', 'list')),
+        ...each('f', '30', 'MONTHLY SERVICE FEE', [-1200, -1200, -1200], { category: 'Fees & Interest', categoryBy: 'list' })
+      ].sort((a, b) => (a.date < b.date ? -1 : 1))
+    };
+  };
+  const looked = () => [...document.querySelectorAll('.finance-check')].map((one) => text(one.querySelector('.row-words')));
+  const PRICE = 'Netflix, now $17.99 It was $15.49 until November. That is $30.00 more a year';
+  const FULL = 'Cloud Nine Storage, now $9.99 It began at $0.99 on Nov 14. The full price came on Dec 14';
+  const NEW = 'Ironwood Fitness, new $34.99 every month since Nov 5. It has come twice so far';
+  const FEES = 'Bank fees, $36.00 in three months A monthly service fee of $12.00, three times';
+
+  it('shows a new price, a full price, a new charge and the fees, three of them at first', async () => {
+    await open(counted());
+    expect(looked()).toEqual([PRICE, FULL, NEW]);
+    await press(button('Show all 4'));
+    expect(looked()).toEqual([PRICE, FULL, NEW, FEES]);
+    expect(document.querySelector('.finance-check .ai')).toBeNull();
+    // each of them leads to all of its lines, whatever month they are from
+    await press([...document.querySelectorAll('.finance-check .finance-line')].at(-1));
+    expect([heading(), lines().length]).toEqual(['Bank fees', 3]);
+  });
+
+  it('keeps each of them away for good once it is fine, and brings it back with Undo', async () => {
+    await open(counted());
+    const marks = () => now().rows.flatMap(({ id, fine }) => (fine ? [`${id} ${fine.join()}`] : []));
+    for (const [name, left, saved] of [
+      [/^This is fine: Netflix/, [FULL, NEW, FEES], ['n4 price']],
+      [/^This is fine: Cloud Nine/, [NEW, FEES], ['n4 price', 'c2 price']],
+      [/^This is fine: Ironwood/, [FEES], ['g1 new', 'g2 new', 'n4 price', 'c2 price']]
+    ] as const) {
+      await press(button(name));
+      expect(looked()).toEqual(left);
+      expect(marks().sort()).toEqual([...saved].sort());
+    }
+    await press(button(/^This is fine: Bank fees/));
+    expect(said()).toBe('Bank fees are fine');
+    expect(document.querySelector('.finance-found')).toBeNull();
+    await press(button('Undo'));
+    expect(looked()).toEqual([FEES]);
+  });
+
+  it('shows them in the month they belong to, and only what the chosen account has', async () => {
+    const data = counted();
+    const isMoved = ({ id }: Transaction) => id.startsWith('n') || id.startsWith('first');
+    await open({ ...data, rows: [...data.rows.map((one) => (isMoved(one) ? { ...one, accountId: 'b' } : one)), row('start', '2026-07-02', 'H-E-B #388 AUSTIN TX', -4000)] });
+    expect(looked()).toHaveLength(3);
+    await press(button('Back to November 2026'));
+    expect(looked()).toEqual([]);
+    await press(button('On to December 2026'));
+    await press(button('Credit card', document.querySelector('.finance-which')!));
+    expect(looked()).toEqual([PRICE]);
+  });
 });
 
 describe('what comes back', () => {

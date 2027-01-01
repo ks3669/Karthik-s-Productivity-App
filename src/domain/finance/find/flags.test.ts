@@ -135,11 +135,21 @@ describe('the full price after a cheap start', () => {
   it('is not said about two payments that are no subscription, or not a month apart', () => {
     const none = (rows: Transaction[]) => expect(prices([...around(), ...rows])).toEqual([]);
     none(cloud([-99, -999], 'Shopping'));
-    none(monthly('CLOUD NINE STORAGE', 14, [-99, -999]));
     none([line('2026-11-14', 'CLOUD NINE STORAGE', -99, 'Subscriptions'), line('2026-12-20', 'CLOUD NINE STORAGE', -999, 'Subscriptions')]);
     none([...cloud([-99, -999]), line('2026-12-20', 'CLOUD NINE STORAGE', -2999, 'Subscriptions')]);
     none(cloud([-799, -999]));
     none(cloud([-999, -99]));
+  });
+
+  it('is also found for an app that nobody knows, by its prices', () => {
+    const app = (amounts: number[], category?: Category) => prices([...around(), ...monthly('LUMEN PHOTO EDITOR', 14, amounts, category)]);
+    for (const category of ['Services', 'Unclear', undefined] as const) expect(app([-99, -999], category)).toMatchObject([{ is: 'full', now: 999, was: 99 }]);
+    expect(app([-100, -2999], 'Services')).toHaveLength(1);
+    expect(app([-100, -2999, -2999], 'Services')).toHaveLength(1);
+    // somebody who came twice, and two things from a shop
+    expect(app([-4000, -12000], 'Services')).toEqual([]);
+    expect(app([-400, -1200], 'Services')).toEqual([]);
+    expect(app([-1299, -2999])).toEqual([]);
   });
 
   it('is not a first month that was only a part of one', () => {
@@ -221,6 +231,7 @@ describe('a new charge that comes back', () => {
     none(monthly('MONTHLY SERVICE FEE', 28, [-1200, -1200], 'Fees & Interest'));
     none(monthly('ACME ROBOTICS PAYROLL', 15, [231450, 231450], 'Income'));
     none(monthly('Payment to Chase card ending in 7730', 18, [-40000, -40000, -40000], 'Transfer'));
+    none(monthly('TWIN FOX STUDIO AUSTIN TX', 9, [-3800, -3800], 'Charity & Gifts'));
     none(monthly('SQ *CORNER BARBER AUSTIN TX', 9, [-3500, -3500, -3500], 'Personal Care & Fitness'));
   });
 
