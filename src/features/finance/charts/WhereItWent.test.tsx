@@ -11,6 +11,14 @@ let root: Root;
 let led: Array<Only | null>;
 /** How much room the card has. */
 let wide: { mockReturnValue: (pixels: number) => unknown; mockRestore: () => void };
+/**
+ * The tests press far faster than anybody could. On a quick machine the guard against a double tap took the first press
+ * of a test for the second half of a press in the test before it, and swallowed it. So every test begins long after the
+ * last one, and inside a test the time runs as it is.
+ */
+const clock = performance.now.bind(performance);
+let later = 0;
+let time: { mockRestore: () => void };
 
 const paid = (id: string, company: string, category: Category | undefined, dollars: number, day = '05'): Transaction =>
   ({ id, accountId: 'a', importId: 'i', date: `2026-12-${day}`, description: company.toUpperCase(), company, amount: -dollars * 100, ...(category ? { category } : {}) });
@@ -46,6 +54,8 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   led = [];
+  later += 5000;
+  time = vi.spyOn(performance, 'now').mockImplementation(() => clock() + later);
   wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(702);
   const host = document.createElement('div');
   document.body.append(host);
@@ -56,6 +66,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
   window.localStorage.clear();
   wide.mockRestore();
+  time.mockRestore();
   vi.unstubAllGlobals();
 });
 
