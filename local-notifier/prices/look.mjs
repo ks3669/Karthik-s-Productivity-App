@@ -1,6 +1,6 @@
 import { MOST, isLooked } from './answer.mjs';
 import { makeAsker } from './asker.mjs';
-import { readHtml } from './html.mjs';
+import { holdsWords, readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
 import { TELLING, guessesFor, inOrder, isStudentGuess, keyOf, linksIn } from './pages.mjs';
@@ -35,8 +35,8 @@ async function nextOf(picks, most, asker, hosts) {
 const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && (await asker.rulesOf(url)).mayRead(url);
 
 /**
- * Reads the front page and the best pages it leads to. `isShut` is true when the site opens only its front page and
- * sends the program away everywhere else.
+ * Reads the front page and the best pages it leads to. `sentAway` says for each page after the first whether the site
+ * sent the program away there.
  */
 async function readPages(home, asker) {
   const site = companyOf(new URL(home.url).hostname);
@@ -67,18 +67,22 @@ async function readPages(home, asker) {
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
     }
   }
-  return { site, pages, isShut: sentAway.length > 2 && sentAway.every(Boolean) };
+  return { site, pages, sentAway };
 }
 
 async function look(ask, asker) {
   const { home, refuses } = await findSite(ask, asker);
   if (refuses) return { state: 'refuses', site: refuses };
   if (!home) return NO_SITE;
-  const { site, pages, isShut } = await readPages(home, asker);
+  const { site, pages, sentAway } = await readPages(home, asker);
   const offers = offersFrom(pages, site, ask.name);
-  if (offers.length) return { state: 'found', site, pages: pages.length, offers };
+  // Only pages with words were read. One with an offer is among them, however short it is.
+  const read = pages.filter(({ url, asked, seen }) => holdsWords(seen) || offers.some(({ link }) => link === url || link === asked)).length;
+  if (offers.length) return { state: 'found', site, pages: read, offers };
+  if (!read) return { state: sentAway.some(Boolean) ? 'refuses' : 'unreadable', site };
   // Nobody can say that a site has no lower price after seeing its front page alone.
-  return isShut ? { state: 'refuses', site } : { state: 'nothing', site, pages: pages.length };
+  const isShut = sentAway.length > 2 && sentAway.every(Boolean);
+  return isShut ? { state: 'refuses', site } : { state: 'nothing', site, pages: read };
 }
 
 /**

@@ -5,7 +5,10 @@ import { lookFor } from './look.mjs';
 import { makeWeb } from './madeUp/web.mjs';
 
 const OPEN = { text: 'User-agent: *\nDisallow:' };
-const page = (title, body) => ({ text: `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>` });
+/** A page with nothing around its words, like the shell of one that scripts draw in a browser. */
+const shell = (title, body) => ({ text: `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>` });
+/** Real pages have a menu, so even a short one holds more than its one sentence. */
+const page = (title, body) => shell(title, `<p>Home, about us, find a shop near you, help and contact, jobs with us, news and stories</p>${body}`);
 
 /** Looks in a made-up internet, and checks what must be true of every look. */
 async function look(ask, places) {
@@ -148,6 +151,43 @@ describe('the rules of a site', () => {
       const home = page('Quillmart', `<p>We make a captcha that robots cannot solve. Are you human?</p>${offer}`);
       expect((await look('Quillmart', at('quillmart', home))).looked).toMatchObject({ state: 'found', pages: 1 });
     });
+  });
+});
+
+describe('pages that hold no words, because scripts draw them in a browser', () => {
+  const PATHS = ['/student', '/students', '/military', '/discounts', '/pricing', '/plans', '/education', '/student-discount'];
+  const empty = shell('Quillmart', '<div id="root"></div><script>var words = "Students save 20% on every order of pens, paper and lamps, all year long, in every shop.";</script><noscript>Please turn on JavaScript to see this page, or write to us, and we send you a list of everything that we sell.</noscript>');
+  const loading = shell('Quillmart', '<p>Loading...</p>');
+  const site = (front, every, more = {}) => at('quillmart', front, { ...Object.fromEntries(PATHS.map((path) => [path, every])), ...more });
+  const short = page('Prices', '<p>A lamp costs $20.</p>');
+  const UNREADABLE = { state: 'unreadable', site: 'quillmart.com' };
+
+  it.each([
+    ['all pages are empty', site(empty, empty)],
+    ['all pages only say that they load', site(loading, loading)],
+    ['the front page is empty and there are no others', site(empty, { status: 404 })],
+    ['the front page is empty and the others give no answer', site(empty, { status: 0 })]
+  ])('are not called read when %s', async (_, places) => {
+    expect((await look('Quillmart', places)).looked).toEqual(UNREADABLE);
+    expect((await look({ site: 'quillmart.com' }, places)).looked).toEqual(UNREADABLE);
+  });
+
+  it('are not counted beside pages with words', async () => {
+    expect((await look('Quillmart', site(page('Quillmart', '<p>Hello</p>'), empty))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
+    expect((await look('Quillmart', site(empty, loading, { '/pricing': short }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
+    expect((await look('Quillmart', site(empty, empty, { '/student': page('Students', '<p>Students save 20% on every order.</p>') }))).looked).toMatchObject({ state: 'found', pages: 1 });
+  });
+
+  it.each([
+    ['one other page is refused', { status: 404 }, { '/pricing': { status: 403 } }],
+    ['one other page is a robot test', empty, { '/pricing': shell('Are you a robot?', '<p>Press and hold the button.</p>') }]
+  ])('mean that the site refuses when %s', async (_, every, more) => {
+    expect((await look('Quillmart', site(empty, every, more))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+  });
+
+  it('do not hide an offer, however little stands beside it', async () => {
+    const { looked } = await look('Quillmart', site(empty, empty, { '/student': shell('Students', '<p>Students save 20% on every order.</p>') }));
+    expect(looked).toMatchObject({ state: 'found', pages: 1, offers: [{ groups: ['students'], said: 'Students save 20% on every order.' }] });
   });
 });
 

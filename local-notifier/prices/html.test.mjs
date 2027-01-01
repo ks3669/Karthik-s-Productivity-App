@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, readHtml } from './html.mjs';
+import { decode, holdsWords, readHtml } from './html.mjs';
 
 const blocksOf = (html) => readHtml(html).blocks;
 
@@ -66,5 +66,15 @@ describe('what a person sees of a page', () => {
     const { blocks, head } = readHtml('<p>Menu</p><h1></h1><h1>Student<div>Discount</div></h1><p>Save 20%</p><h1>Later</h1>');
     expect(blocks.slice(head.from, head.to)).toEqual(['Student', 'Discount']);
     expect(readHtml('<p>Menu</p>').head).toBe(null);
+  });
+
+  it('tells an empty shell from a page that is just short', () => {
+    const holds = (body) => holdsWords(readHtml(`<title>A long title does not count, because it stands above the page and not on it, here as well</title>${body}`));
+    expect(['', '<div id="root"></div>', '<p>Loading...</p>', '<p>Loading</p><p>Sorry to interrupt</p><p>Refresh</p>', '<p>Please turn on JavaScript to see this page.</p>'].map(holds)).toEqual([false, false, false, false, false]);
+    expect(holds('<nav>Home Shops Help Contact</nav><h1>Our prices</h1><p>A lamp costs $20, and a chair costs $45.</p><footer>Open every day from nine to six</footer>')).toBe(true);
+    const line = 'We sell lamps, chairs and tables in our shop, and send them to your home for fre';
+    expect([line.slice(0, 79), line].map((text) => [text.length, holds(`<p>${text}</p>`)])).toEqual([[79, false], [80, true]]);
+    const long = 'Words that nobody can see do not count, however many of them there are. '.repeat(5);
+    expect([`<script>${long}</script>`, `<style>${long}</style>`, `<noscript>${long}</noscript>`, `<template>${long}</template>`, `<!-- ${long} -->`].map(holds)).toEqual([false, false, false, false, false]);
   });
 });

@@ -254,3 +254,14 @@ export function readHtml(source, isCut = false) {
     head: text.head
   };
 }
+
+/**
+ * Pages that scripts draw in a browser come as an empty shell, at most with 'Loading' or 'Please turn on JavaScript'.
+ * Real pages say more than that, also the short ones: a menu and a line at the bottom are longer.
+ */
+const LEAST_TEXT = 80;
+/**
+ * True when a page holds words that a person could read on it.
+ * @param {Seen} seen
+ */
+export const holdsWords = ({ blocks }) => blocks.join(' ').trim().length >= LEAST_TEXT;
