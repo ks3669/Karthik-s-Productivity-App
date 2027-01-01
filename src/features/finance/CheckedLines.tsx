@@ -30,7 +30,7 @@ export function ReadLines({ lines, isOpen: startsOpen }: { lines: readonly State
   const [isOpen, setIsOpen] = useState(startsOpen);
   return (
     <details className="finance-skipped" open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
-      <summary>{count(lines.length, 'line')} to look at</summary>
+      <summary>{lines.length > 1 && 'All '}{count(lines.length, 'line')}</summary>
       {isOpen && (
         // It scrolls by itself, so the keyboard has to get into it.
         <div className="finance-read" role="region" aria-label="Lines of this PDF" tabIndex={0}>

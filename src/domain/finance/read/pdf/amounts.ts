@@ -52,14 +52,28 @@ export function amountsIn(words: readonly Piece[]): Amount[] {
   return found;
 }
 
-/** The amounts at the end of a row, with nothing else between them and none behind. */
+/** A sign of the paper behind an amount, like a star that leads to a note. */
+const MARK = /^[^\p{L}\p{N}]+$/u;
+
+/** The amounts at the end of a row, with nothing else between them and no words behind. */
 export function lastAmounts(words: readonly Piece[]): Amount[] {
   const all = amountsIn(words);
   let end = words.length;
+  while (end > (all.at(-1)?.to ?? end) && MARK.test(words[end - 1]?.text ?? '')) end -= 1;
   let first = all.length;
   while (first > 0 && all[first - 1]?.to === end) {
     first -= 1;
     end = all[first]?.from ?? 0;
   }
   return all.slice(first);
+}
+
+/** The amounts at the beginning of a row, for a paper where they stand in front of the words. */
+export function firstAmounts(words: readonly Piece[]): Amount[] {
+  const found: Amount[] = [];
+  for (const amount of amountsIn(words)) {
+    if (amount.from !== (found.at(-1)?.to ?? 0)) break;
+    found.push(amount);
+  }
+  return found;
 }

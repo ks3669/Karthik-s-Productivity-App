@@ -1,7 +1,7 @@
 import { guessColumns } from '../columns';
 import { lastAmounts, type Amount } from './amounts';
 import { dayAt } from './period';
-import { cellsOf, type Cell, type PaperRow } from './rows';
+import { cellsOf, type Cell, type PaperRow, type Piece } from './rows';
 
 /** What a column of a printed table holds. `extra` are numbers of the bank and kinds of payment, which are no words of the line. */
 export type Role = 'day' | 'booked' | 'words' | 'check' | 'extra' | 'amount' | 'debit' | 'credit' | 'balance' | 'other';
@@ -11,20 +11,22 @@ export interface Column {
   role: Role;
   x: number;
   right: number;
+  /** It stands where its amounts are, and not only its name. */
+  isPlaced?: boolean;
 }
 
 const MONEY_ROLES: ReadonlySet<Role> = new Set(['amount', 'debit', 'credit', 'balance']);
 
 /** What the name of a column says. The first that fits counts. */
 const NAMES: ReadonlyArray<[Role, RegExp]> = [
-  ['extra', /^(?:ref(?:erence)?|account|acct|card|trace|serial|category|code)\b.*$|\btype$/],
+  ['extra', /^(?:ref(?:erence)?|account|acct|card|trace|serial|code)\b.*$|\btype$|\bcategory$/],
   ['check', /\bche(?:ck|que)\b.*(?:number|no|num|#)|^(?:number|check|check or slip)$/],
   ['booked', /\bpost(?:ed|ing)?\b(?! amount)|\bsettle(?:d|ment)?\b/],
   ['day', /\bdate\b|^trans?$/],
   ['balance', /\bbalance\b|\bbal\b/],
   ['amount', /\b(?:debit|withdrawal)s?\b.*\b(?:credit|deposit)s?\b|\b(?:credit|deposit)s?\b.*\b(?:debit|withdrawal)s?\b/],
-  ['debit', /\bdebits?\b|\bwithdrawals?\b|\bsubtractions?\b|\bmoney out\b|\bpaid out\b|^charges?$/],
-  ['credit', /\bcredits?\b|\bdeposits?\b|\badditions?\b|\bmoney in\b|\bpaid in\b|^payments?$/],
+  ['debit', /\bdebits?\b|\bwithdrawals?\b|\bsubtract(?:ions?|ed)\b|\bmoney out\b|\bpaid out\b|^charges?$/],
+  ['credit', /\bcredits?\b|\bdeposits?\b|\badd(?:itions?|ed)\b|\bmoney in\b|\bpaid in\b|^payments?$/],
   ['amount', /\bamount\b|\bamt\b/],
   ['words', /\bdescriptions?\b|\bdetails?\b|\btransactions?\b|\bmerchant\b|\bpayee\b|\bactivity\b|\bexplanation\b/]
 ];
@@ -34,8 +36,8 @@ const roleOf = (text: string): Role => NAMES.find(([, name]) => name.test(plain(
 
 const overlaps = (a: Cell, b: Cell) => a.x < b.right && b.x < a.right;
 
-/** The words right above a name that goes over two or three rows: 'Withdrawals' above 'Amount'. */
-function above(rows: readonly PaperRow[], at: number, cell: Cell): string {
+/** A name together with the words right above it, when it goes over two or three rows: 'Withdrawals' above 'Amount'. */
+export function above(rows: readonly PaperRow[], at: number, cell: Cell): string {
   const words: string[] = [];
   for (let up = at - 1; up >= Math.max(0, at - 2); up -= 1) {
     const [row, below] = [rows[up], rows[up + 1]];
@@ -66,15 +68,34 @@ export function columnsIn(rows: readonly PaperRow[], at: number): Column[] | und
 export const holdsPayments = (columns: readonly Column[]) =>
   columns.some(({ role }) => role === 'amount' || role === 'debit' || role === 'credit');
 
+/** Whether the amounts stand in front of the words. */
+export function isMoneyFirst(columns: readonly Column[]): boolean {
+  const words = columns.find(({ role }) => role === 'words');
+  const money = columns.filter(({ role }) => MONEY_ROLES.has(role));
+  return words !== undefined && money.length > 0 && money.every(({ right }) => right < words.x);
+}
+
+/** Where a table ends. Nothing stands behind its last amounts, so a box beside it can be near. */
+export function endOf(columns: readonly Column[], height: number): number {
+  const last = [...columns].filter(({ role }) => role !== 'other').sort((a, b) => b.right - a.right)[0];
+  return last ? last.right + (last.isPlaced ? 1.2 : 2.5) * height : Infinity;
+}
+
+/** A place where amounts stand below each other, and how many. */
+interface Place extends Cell {
+  many: number;
+}
+
 /** Amounts that end at nearly the same place stand in one column. Gives the columns from left to right. */
-export function byPlace(amounts: readonly Amount[], height: number): Cell[] {
-  const places: Cell[] = [];
+export function byPlace(amounts: readonly Amount[], height: number): Place[] {
+  const places: Place[] = [];
   for (const { x, right } of [...amounts].sort((a, b) => a.right - b.right)) {
     const last = places.at(-1);
     if (last && right - last.right < height) {
       last.x = Math.min(last.x, x);
       last.right = right;
-    } else places.push({ text: '', x, right });
+      last.many += 1;
+    } else places.push({ text: '', x, right, many: 1 });
   }
   return places;
 }
@@ -96,9 +117,17 @@ export function placed(columns: readonly Column[], amounts: readonly Amount[], h
     return far < near || (far === near && best && Math.abs(place.right - column.right) < Math.abs(place.right - best.right)) ? column : best;
   }, undefined);
   const named = places.length === money.length ? money : places.map(nearest);
+  // an amount among the words, like the price of a thing, stands far from the name and from the others
+  const isAstray = (place: Place, name: Column) => {
+    const main = places.filter((_, at) => named[at] === name).sort((a, b) => b.many - a.many)[0] ?? place;
+    return place.many < main.many && Math.min(apart(place, name), apart(place, main)) > 2 * height;
+  };
   return [
     ...columns.filter((column) => !MONEY_ROLES.has(column.role)),
-    ...places.flatMap(({ x, right }, at) => (named[at] ? [{ role: named[at].role, x, right }] : []))
+    ...places.flatMap((place, at) => {
+      const name = named[at];
+      return name && !isAstray(place, name) ? [{ role: name.role, x: place.x, right: place.right, isPlaced: true }] : [];
+    })
   ];
 }
 
@@ -108,14 +137,27 @@ export function roleAt(columns: readonly Column[], { right }: Amount): Role | un
   return inside.sort((a, b) => a.right - b.right)[0]?.role;
 }
 
+interface Line {
+  words: readonly Piece[];
+  amounts: Amount[];
+}
+
+/** The rows with amounts, and the places where those stand. */
+function amountsOf(rows: readonly PaperRow[]): { lines: Line[]; places: Cell[] } {
+  const lines = rows.map(({ words }) => ({ words, amounts: lastAmounts(words) })).filter(({ amounts }) => amounts.length);
+  return { lines, places: byPlace(lines.flatMap(({ amounts }) => amounts), rows[0]?.height ?? 0) };
+}
+
+/** The columns of a paper where each payment has one amount, wherever it stands. Nothing when many rows have two. */
+export function singleColumns(rows: readonly PaperRow[]): Column[] {
+  const { lines, places } = amountsOf(rows);
+  const isSingle = lines.filter(({ amounts }) => amounts.length > 1).length <= lines.length / 5;
+  return isSingle ? places.map(({ x, right }) => ({ role: 'amount', x, right, isPlaced: true })) : [];
+}
+
 /** The columns of a table without names, by what stands in them. `rows` are its lines: a day, some words, amounts. */
 export function guessedColumns(rows: readonly PaperRow[]): Column[] {
-  const lines = rows.flatMap(({ words, height }) => {
-    const amounts = lastAmounts(words);
-    return amounts.length ? [{ words, amounts, height }] : [];
-  });
-  const height = lines[0]?.height ?? 0;
-  const places = byPlace(lines.flatMap(({ amounts }) => amounts), height);
+  const { lines, places } = amountsOf(rows);
   const table = lines.map(({ words, amounts }, row) => ({
     row,
     cells: ['01/01/2026', words.slice(0, amounts[0]?.from).map(({ text }) => text).join(' '), ...places.map((place) => {
@@ -126,6 +168,6 @@ export function guessedColumns(rows: readonly PaperRow[]): Column[] {
   const found = guessColumns(table);
   return (['amount', 'debit', 'credit', 'balance'] as const).flatMap((role) => {
     const place = found[role] === undefined ? undefined : places[found[role] - 2];
-    return place ? [{ role, x: place.x, right: place.right }] : [];
+    return place ? [{ role, x: place.x, right: place.right, isPlaced: true }] : [];
   });
 }

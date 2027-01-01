@@ -8,11 +8,13 @@
     margin-top: 6px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* The end fades, so nobody takes the last row they see for the last line. */
+    mask-image: linear-gradient(var(--pal-text) calc(100% - 26px), transparent);
     color: var(--pal-text);
   }
   .finance-read > ul {
     margin: 0;
-    padding: 0;
+    padding: 0 0 22px;
     list-style: none;
   }
   .finance-read li {

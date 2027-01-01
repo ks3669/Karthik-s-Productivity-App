@@ -60,6 +60,12 @@ const isLastDay = (before: string) => LAST_DAY.test(before) && !OTHER_DAY.test(b
 
 const shifted = (day: Day, days: number): Day => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
+/** Whether these words begin with a time and not with the day of a payment: 'May 8 - June 7, 2026'. */
+export function startsPeriod(words: readonly string[]): boolean {
+  const first = dayAt(words, 0);
+  return first !== undefined && TO.test(words[first.to] ?? '') && dayAt(words, first.to + 1) !== undefined;
+}
+
 /** From one day to another one: 'October 3 through November 2, 2026'. One of the two has to have its year. */
 function between(first: Written, last: Written): Period | undefined {
   const year = last.year ?? first.year;
@@ -93,8 +99,9 @@ function periodsIn(text: string): Period[] {
   return found;
 }
 
-/** Each day gets the last year in which it does not come after the statement. */
+/** A day without its year gets the last one in which it does not come after the statement. */
 const inYear = (day: Written, { to }: Period): Day => {
+  if (day.year !== undefined) return dayOf(day, day.year);
   const year = Number(to.slice(0, 4));
   return dayOf(day, year) <= to ? dayOf(day, year) : dayOf(day, year - 1);
 };
@@ -112,22 +119,21 @@ export function periodOf(rows: readonly PaperRow[], days: readonly Written[]): P
   const all = rows.flatMap(({ text }, at) => [...periodsIn(text), ...periodsIn(`${text} ${rows[at + 1]?.text ?? ''}`)])
     // within more than a year the same day comes twice
     .filter(({ from, to }) => shifted(from, 366) >= to);
-  const fits = (period: Period) => open.filter((day) => {
+  const fits = (period: Period) => days.filter((day) => {
     const it = inYear(day, period);
     return it >= period.from && it <= period.to;
   }).length;
   const counted = all.map((period) => ({ period, many: fits(period) }));
   const most = Math.max(0, ...counted.map(({ many }) => many));
-  if (most <= open.length / 2) return open.length ? undefined : all[0];
+  if (most <= days.length / 2) return undefined;
   const best = counted.filter(({ many }) => many === most).map(({ period }) => period);
   const yearsOf = (period: Period) => open.map((day) => inYear(day, period)).join();
   return new Set(best.map(yearsOf)).size === 1 ? best[0] : undefined;
 }
 
-/** The day of a line with its year, or nothing when the year would be a guess. */
+/** The day of a line with its year, or nothing when the year would be a guess or the day lies outside of the statement. */
 export function fullDay(day: Written, period: Period | undefined): Day | undefined {
-  if (day.year !== undefined) return dayOf(day, day.year);
-  if (!period) return undefined;
+  if (!period) return day.year === undefined ? undefined : dayOf(day, day.year);
   const it = inYear(day, period);
   return exists(Number(it.slice(0, 4)), day.month, day.day) && isNear(it, period) ? it : undefined;
 }

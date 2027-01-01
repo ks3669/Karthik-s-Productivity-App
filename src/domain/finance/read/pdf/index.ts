@@ -1,7 +1,7 @@
 import type { Cents, Day, FileAccount, FileProblem, StatementFile, StatementLine } from '../../types';
 import { formatOf, LONGEST_WORDS, MOST_LINES, oldestFirst, oneLine, severalAccounts, TOO_LONG } from '../lines';
 import { CANNOT_TELL, isTurned } from '../sign';
-import { entriesOf } from './entries';
+import { entriesOf, type How } from './entries';
 import { balancesOf, factsOf, type Facts, type Named } from './facts';
 import { fullDay, periodOf, type Period } from './period';
 import { rowsOf, type Page, type PaperRow } from './rows';
@@ -34,18 +34,21 @@ const NO_YEAR = `This PDF does not clearly say which year its payments are from.
 /** A page with fewer letters than this is a picture with a stamp on it. */
 const FEWEST_LETTERS = 30;
 
+/** A row that is not among the lines. `cents` is there when it has an amount. */
+type LeftOut = StatementFile['skipped'][number] & { cents?: Cents };
+
 /** One way to read the rows, before the signs are known. */
 interface Attempt {
   entries: Paid[];
   days: Day[];
-  skipped: StatementFile['skipped'];
+  skipped: LeftOut[];
 }
 
 const wordsOf = (description: string) => oneLine(description).slice(0, 40);
 
 /** The payments with their days, and what had to be left out. Nothing when the paper does not say the year. */
-function attempt(rows: readonly PaperRow[], byNames: boolean): Attempt | 'no year' {
-  const found = entriesOf(rows, byNames);
+function attempt(rows: readonly PaperRow[], how: How): Attempt | 'no year' {
+  const found = entriesOf(rows, how);
   const paid = found.filter((entry): entry is Paid => entry.amount !== undefined);
   const period = periodOf(rows, paid.map(({ day }) => day));
   if (!period && paid.some(({ day }) => day.year === undefined)) return 'no year';
@@ -54,7 +57,7 @@ function attempt(rows: readonly PaperRow[], byNames: boolean): Attempt | 'no yea
     const day = dayOf(entry, period);
     const { amount, page, description, rows: [row = 0] } = entry;
     const why = !amount ? 'has no amount.' : !day ? 'has a day outside of the time of this statement.' : '';
-    if (why) result.skipped.push({ row: row + 1, why: `Page ${page}: "${wordsOf(description)}" ${why}` });
+    if (why) result.skipped.push({ row: row + 1, why: `Page ${page}: "${wordsOf(description)}" ${why}`, ...(amount ? { cents: amount.cents } : {}) });
     else if (amount?.cents && day) {
       result.entries.push({ ...entry, amount });
       result.days.push(day);
@@ -63,9 +66,11 @@ function attempt(rows: readonly PaperRow[], byNames: boolean): Attempt | 'no yea
   return result;
 }
 
+const isFee = ({ description }: Pick<Paid, 'description'>) => /\b(?:interest|fees?)\b/i.test(description);
+
 /** The interest of a month often stands there without a day. It is taken when the month ends. */
-const dayOf = ({ isUndated, description, day }: Pick<Paid, 'isUndated' | 'description' | 'day'>, period: Period | undefined) =>
-  (isUndated && period && /\b(?:interest|fees?)\b/i.test(description) ? period.to : fullDay(day, period));
+const dayOf = (entry: Pick<Paid, 'isUndated' | 'description' | 'day'>, period: Period | undefined) =>
+  (entry.isUndated && period && isFee(entry) ? period.to : fullDay(entry.day, period));
 
 /** A reading, and how far its lines are from what the paper says. */
 interface Tried {
@@ -174,16 +179,42 @@ function knownFor(one: Attempt, rows: readonly PaperRow[]): Known {
   return { attempt: one, facts, balances: balancesOf(rest, facts.account.kind === 'card') };
 }
 
-/** Once only the payments with a day of their own, and once all. The balances choose. */
+/** The same attempt with only some of its payments. The others are named as left out. */
+function only(one: Attempt, isIn: (entry: Paid) => boolean): Attempt {
+  const kept = one.entries.map(isIn);
+  const without = one.entries.filter((_, at) => !kept[at])
+    .map(({ page, description, amount: { cents }, rows: [row = 0] }) => ({ row: row + 1, why: `Page ${page}: "${wordsOf(description)}" has no day.`, cents }));
+  return { entries: one.entries.filter((_, at) => kept[at]), days: one.days.filter((_, at) => kept[at]), skipped: [...one.skipped, ...without] };
+}
+
+/** Rows without a day can be payments or sums. So it is tried without them, with fees and interest, and with all. The balances choose. */
 function withAndWithout(one: Attempt): Attempt[] {
-  const own = one.entries.map(({ isUndated }) => !isUndated);
-  if (own.every(Boolean)) return [one];
-  const without = one.entries.filter(({ isUndated }) => isUndated)
-    .map(({ page, description, rows: [row = 0] }) => ({ row: row + 1, why: `Page ${page}: "${wordsOf(description)}" has no day.` }));
+  const undated = one.entries.filter(({ isUndated }) => isUndated);
+  const fees = undated.filter(isFee).length;
   return [
-    { entries: one.entries.filter((_, at) => own[at]), days: one.days.filter((_, at) => own[at]), skipped: [...one.skipped, ...without] },
+    ...(undated.length ? [only(one, ({ isUndated }) => !isUndated)] : []),
+    ...(fees && fees < undated.length ? [only(one, (entry) => !entry.isUndated || isFee(entry))] : []),
     one
   ];
+}
+
+/** More sums than these are not counted. Then the rows are named, which is never wrong. */
+const MOST_SUMS = 4_000;
+
+/**
+ * The rows that the balances cannot miss: a fee and its refund are worth nothing together, so the end is right without
+ * them. Any other row that is left out while the balances fit is no payment, and nobody has to hear of it.
+ */
+function unnoticed(skipped: readonly LeftOut[]): LeftOut[] {
+  const paid = skipped.filter(({ cents }) => cents);
+  let sums = new Set([0]);
+  for (const { cents = 0 } of paid) {
+    // what is left out may have lost its sign, so both are tried
+    const more = [...sums].flatMap((sum) => [sum + cents, sum - cents]);
+    if (more.includes(0) || more.length > MOST_SUMS) return paid;
+    sums = new Set([...sums, ...more]);
+  }
+  return [];
 }
 
 function finished({ attempt: one, facts: { account } }: Known, amounts: ReadonlyArray<Cents | undefined>, isCard: boolean, check: Check): PrintedFile {
@@ -191,8 +222,9 @@ function finished({ attempt: one, facts: { account } }: Known, amounts: Readonly
     (amounts[at] === undefined ? [{ row: row + 1, why: `Page ${page}: "${wordsOf(description)}" does not show if it is money in or money out.` }] : []));
   return {
     format: formatOf(account, 'PDF'), account, lines: oldestFirst(linesOf(one, amounts, isCard)),
-    // what is no payment does not matter any more once the balances fit
-    skipped: check.fits ? [] : [...one.skipped, ...unclear].sort((a, b) => a.row - b.row), check
+    skipped: (check.fits ? unnoticed(one.skipped) : [...one.skipped, ...unclear])
+      .map(({ row, why }) => ({ row, why })).sort((a, b) => a.row - b.row),
+    check
   };
 }
 
@@ -227,14 +259,14 @@ function problemOf(rows: readonly PaperRow[]): string | undefined {
 }
 
 /**
- * Reads the words of a PDF as a statement. The columns are found by their names first, and then by the places of the
- * numbers. Of all that comes out, only what the balances of the statement prove is called checked.
+ * Reads the words of a PDF as a statement. The columns are looked for in several ways, by their names first. Of all that
+ * comes out, only what the balances of the statement prove is called checked.
  */
 export function readPages(pages: readonly Page[]): PrintedFile | FileProblem {
   const rows = rowsOf(pages);
   const problem = problemOf(rows);
   if (problem) return { problem };
-  const attempts = [true, false].map((byNames) => attempt(rows, byNames));
+  const attempts = (['names', 'places', 'single'] as const).map((how) => attempt(rows, how));
   const read = attempts.filter((one) => one !== 'no year').filter(({ entries }) => entries.length);
   if (!read.length) return { problem: attempts.includes('no year') ? NO_YEAR : NOTHING };
   if (read.some(({ entries }) => entries.length > MOST_LINES)) return { problem: TOO_LONG };

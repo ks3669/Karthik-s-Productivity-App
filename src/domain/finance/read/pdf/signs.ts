@@ -1,8 +1,9 @@
 import type { AccountKind, Cents, FileProblem } from '../../types';
 import { below } from '../money';
 import { signsOf } from '../sign';
-import type { Entry, Way } from './entries';
+import type { Entry } from './entries';
 import type { Named } from './facts';
+import type { Way } from './titles';
 
 /** A payment whose amount was found. */
 export type Paid = Entry & { amount: NonNullable<Entry['amount']> };

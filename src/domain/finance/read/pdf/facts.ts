@@ -1,7 +1,8 @@
 import type { AccountKind, Cents, FileAccount } from '../../types';
 import { lastDigitsOf } from '../lines';
 import { amountsIn, type Amount } from './amounts';
-import type { PaperRow } from './rows';
+import { above } from './columns';
+import { cellsOf, type PaperRow } from './rows';
 
 /** A balance that the paper names, and the row it stands in. */
 export interface Named {
@@ -43,17 +44,27 @@ function namedBy(rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount)
     if (OTHER.test(row.text.slice(Math.max(0, index - 20), index + words.length + 20))) return [];
     const place = placeOf(row, index, index + words.length);
     const beside = amountsIn(row.words).find(({ from }) => from > place.last);
-    const between = beside && row.words.slice(place.last + 1, beside.from).map(({ text }) => text).join(' ');
+    const between = beside && row.words.slice(place.last + 1, beside.from).map(({ text }) => text).join(' ').replace(/^total\b/i, '');
     // another name in between: this amount belongs to that one
     const amount = beside && !/\b(?:balance|total|credits?|debits?|payments?|deposits?|withdrawals?|purchases?)\b/i.test(between ?? '') ? beside : below(rows, at, place);
     return amount ? [{ cents: sign(amount), row: at }] : [];
   }));
 }
 
+/** The amounts below a name that goes over two rows: 'Beginning' above 'balance'. */
+const stackedBy = (rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount) => Cents): Named[] => rows.flatMap((row, at) =>
+  cellsOf(row).flatMap((cell) => {
+    if (!/\bbalance\b/i.test(cell.text) || cell.text.search(name) >= 0) return [];
+    const words = above(rows, at, cell);
+    const amount = words.search(name) >= 0 && !OTHER.test(words) ? below(rows, at, cell) : undefined;
+    return amount ? [{ cents: sign(amount), row: at }] : [];
+  }));
+
 /** What the paper says it had at the start and has at the end. On a card it is what somebody owes, and CR means that the bank owes it. */
 export function balancesOf(rows: readonly PaperRow[], isCard: boolean): { starts: Named[]; ends: Named[] } {
   const sign = ({ cents, said }: Amount) => (isCard && said ? -cents : cents);
-  return { starts: namedBy(rows, START, sign), ends: namedBy(rows, END, sign) };
+  const all = (name: RegExp) => [...namedBy(rows, name, sign), ...stackedBy(rows, name, sign)].sort((a, b) => a.row - b.row);
+  return { starts: all(START), ends: all(END) };
 }
 
 /** Words that only the paper of a card has, and those of an account. */

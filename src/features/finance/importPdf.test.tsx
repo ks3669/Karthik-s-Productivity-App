@@ -68,7 +68,7 @@ it('says that a PDF is checked, and keeps its lines one press away', async () =>
   expect(text(dialog())).toContain('4 lines from Oct 5 to Oct 21, 2026. PDF.');
   expect(text(dialog())).toContain(`Checked: the balance at the start and these lines give the balance at the end, ${END}.`);
   expect(note()).toBeNull();
-  expect([list()?.open, text(list())]).toEqual([false, '4 lines to look at']);
+  expect([list()?.open, text(list())]).toEqual([false, 'All 4 lines']);
   const button = [...document.querySelectorAll('button')].find((one) => text(one) === 'Import 4 lines');
   await act(async () => button?.click());
   expect(taken.map(([{ file }]) => file.lines.length)).toEqual([4]);

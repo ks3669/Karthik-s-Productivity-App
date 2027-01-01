@@ -1,9 +1,9 @@
-import { amountsIn, lastAmounts, type Amount } from './amounts';
-import { columnsIn, guessedColumns, holdsPayments, placed, roleAt, type Column } from './columns';
-import { dayAt, type Written } from './period';
+import { firstAmounts, lastAmounts, type Amount } from './amounts';
+import { checksIn } from './checks';
+import { columnsIn, endOf, guessedColumns, holdsPayments, isMoneyFirst, placed, roleAt, singleColumns, type Column } from './columns';
+import { dayAt, startsPeriod, type Written } from './period';
 import { gapBefore, isWide, type PaperRow, type Piece } from './rows';
-
-export type Way = 'in' | 'out';
+import { BALANCE, PAPER, titleIn, TOTAL, type Title, type Way } from './titles';
 
 /** What the paper has about one payment. Which way the money went may still be open. */
 export interface Entry {
@@ -81,58 +81,11 @@ function describe(words: readonly Piece[], columns: readonly Column[]): { words:
   let role: Column['role'] = 'words';
   words.forEach((word, at) => {
     // a new column begins only behind a gap, because long words run on below the next name
-    if (at === 0 || isWide(gapBefore(words, at), word.height)) role = texts.find(({ x }) => x <= word.x + 3)?.role ?? 'words';
+    if (at === 0 || isWide(gapBefore(words, at), word.height)) role = (texts.find((one) => word.x < one.right && word.right > one.x) ?? texts.find(({ x }) => x <= word.x + 3))?.role ?? 'words';
     if (role === 'check' && /^#?\d+\*?$/.test(word.text)) checkNumber = word.text.replace(/\D/g, '');
     else if (role !== 'extra') kept.push(word.text);
   });
   return { words: kept, ...(checkNumber ? { checkNumber } : {}) };
-}
-
-const IN = /\bdeposits\b|\badditions\b|\bcredits\b|\bmoney in\b|\bpayments?\b|\brefunds\b|\breturns\b|\binterest (?:earned|paid)\b/;
-const OUT = /\bwithdrawals\b|\bsubtractions\b|\bdebits\b|\bchecks\b|\bpurchases?\b|\bcharges?\b|\bcharged\b|\bfees?\b|\bcash advances?\b|\bbalance transfers\b|\bmoney out\b/;
-/** Paid from an account. On the paper of a card, a payment without such a word comes in. */
-const PAID = /\b(?:electronic|bill|online|other) payments?\b/;
-/** A list of days and balances, or of rates. None of its rows is a payment. */
-const NO_PAYMENTS = /\bdaily\b.*\bbalances?\b|\bbalances? by (?:day|date)\b|\binterest (?:charge |rate )?(?:calculation|summary)\b|\byear[- ]to[- ]date\b|\bupcoming\b|\bscheduled\b|\bpending\b/;
-/** A title that says nothing about the way, so the one of an older title ends here. */
-const ANY_WAY = /\b(?:transactions?|activity|history)\b/;
-/** A title is short. Anything longer is a sentence. */
-const LONGEST_TITLE = 12;
-
-/** What a title says about the rows below it. Nothing when it names both ways, or none. */
-function wayOfTitle(words: string): Way | undefined {
-  const isPaid = PAID.test(words);
-  const out = OUT.test(words) || isPaid;
-  const into = IN.test(isPaid ? words.replace(PAID, ' ') : words);
-  return out === into ? undefined : out ? 'out' : 'in';
-}
-
-/** A row that is a balance and nothing else. 'NEW BALANCE BOSTON' is a shop. */
-const BALANCE = /^(?:(?:beginning|opening|starting|previous|prior|last|ending|closing|new|current)\s+(?:statement\s+|account\s+|daily\s+)?)?balance(?:\s+(?:brought\s+|carried\s+)?forward)?(?:\s+(?:on|as of|at|for|from|this|last)\b.*)?[\s.:]*$/i;
-const TOTAL = /^(?:grand |sub)?totals?\b|\btotals?:?$/i;
-/** What the paper says about itself between its rows. */
-const PAPER = /^\W*(?:continued|page \d+)\b/i;
-
-const CHECK = /^#?\d{2,10}[*^]?$/;
-
-/** Checks can stand side by side: number, day, amount, or day, number, amount. A star says that some are missing in between. */
-function checksIn({ words, page }: PaperRow, at: number): Entry[] {
-  const texts = textsOf(words);
-  const amounts = amountsIn(words);
-  const found: Entry[] = [];
-  for (let word = 0; word < words.length;) {
-    const isNumberFirst = CHECK.test(texts[word] ?? '');
-    const day = dayAt(texts, isNumberFirst ? word + 1 : word);
-    const number = (isNumberFirst ? texts[word] : texts[day?.to ?? -1]) ?? '';
-    let behind = (day?.to ?? 0) + (isNumberFirst ? 0 : 1);
-    if (/^[*^]$/.test(texts[behind] ?? '')) behind += 1;
-    const amount = amounts.find(({ from }) => from === behind);
-    if (!day || !amount || !CHECK.test(number)) return [];
-    const checkNumber = number.replace(/\D/g, '');
-    found.push({ page, rows: [at], day: day.day, description: `Check ${checkNumber}`, checkNumber, amount, way: 'out' });
-    word = amount.to;
-  }
-  return found;
 }
 
 /** A payment that the next rows may say more about. */
@@ -144,17 +97,12 @@ interface Open {
   page: number;
 }
 
-/** What is known while the rows are read from the top to the bottom. */
-interface Reading {
+/** What is known while the rows are read from the top to the bottom. The last title is a part of it. */
+interface Reading extends Title {
   columns: readonly Column[];
   /** The row that is read right now. */
   at: number;
   found: Entry[];
-  way?: Way;
-  /** False within a list that holds no payments. */
-  isOn: boolean;
-  /** The last title was about checks. */
-  isChecks: boolean;
   open?: Open;
   /** Words that stand above the row with their day, because that one is in the middle of them. And where they begin. */
   ahead: string[];
@@ -176,15 +124,27 @@ function moneyOf(amounts: readonly Amount[], columns: readonly Column[]): Pick<E
 
 /** Leaves out what stands beside the table, like a box with the telephone number of the bank. */
 function inTable(words: readonly Piece[], columns: readonly Column[], height: number): Piece[] {
-  const end = Math.max(0, ...columns.map(({ role, right }) => (role === 'other' ? 0 : right))) + 4 * height;
-  return columns.length ? words.filter(({ x }) => x < end) : [...words];
+  if (!isMoneyFirst(columns)) return words.filter(({ x }) => x < endOf(columns, height));
+  // here the words come last, and a long one can go on far behind their name
+  const beside = words.findIndex((word, at) => at > 0 && word.x > (columns.find(({ role }) => role === 'words')?.x ?? 0) && gapBefore(words, at) > 3 * height);
+  return beside < 0 ? [...words] : words.slice(0, beside);
+}
+
+/** The amounts of a row without its day, and its words. */
+function partsOf(words: readonly Piece[], columns: readonly Column[]): { amounts: Amount[]; texts: readonly Piece[] } {
+  if (isMoneyFirst(columns)) {
+    const amounts = firstAmounts(words);
+    return { amounts, texts: words.slice(amounts.at(-1)?.to ?? 0) };
+  }
+  const amounts = lastAmounts(words);
+  // a number that stands in no column is a part of the words
+  return { amounts, texts: words.slice(0, (amounts.find((one) => roleAt(columns, one)) ?? amounts[0])?.from) };
 }
 
 /** Takes up a payment from words and amounts. Nothing when they are a balance, a total or only numbers. */
 function take(reading: Reading, row: PaperRow, words: readonly Piece[], about: Pick<Entry, 'day' | 'isUndated'> & { number?: string }): boolean {
   const { columns, way, ahead, aheadX } = reading;
-  const amounts = lastAmounts(words);
-  const texts = words.slice(0, amounts[0]?.from);
+  const { amounts, texts } = partsOf(words, columns);
   const { words: said, checkNumber = about.number } = describe(texts, columns);
   const description = [...ahead, ...said].join(' ');
   Object.assign(reading, { ahead: [], aheadX: undefined, open: undefined });
@@ -207,28 +167,29 @@ const goesOn = (open: Open | undefined, row: PaperRow): open is Open =>
 function addTo(reading: Reading, open: Open, row: PaperRow, words: readonly Piece[]) {
   const { entry } = open;
   entry.rows.push(reading.at);
-  const amounts = lastAmounts(words);
+  const { amounts, texts } = partsOf(words, reading.columns);
   const money = moneyOf(amounts, reading.columns);
   if (money.amount && entry.amount) {
     if (!take(reading, row, words, { day: entry.day, isUndated: true })) reading.open = open;
     return;
   }
-  const texts = money.amount ? words.slice(0, amounts[0]?.from) : words;
-  entry.description = [entry.description, ...describe(texts, reading.columns).words].join(' ');
+  entry.description = [entry.description, ...describe(money.amount ? texts : words, reading.columns).words].join(' ');
   if (money.amount) Object.assign(entry, money);
   open.y = row.y;
 }
 
-/** What a row says about the ones below it. True when it is a title. */
-function readTitle(reading: Reading, { words: all, text }: PaperRow): boolean {
-  if (all.length > LONGEST_TITLE) return false;
-  const words = text.toLowerCase().replace(/\b(?:debit|credit) cards?\b/g, ' ');
-  const isOff = NO_PAYMENTS.test(words);
-  const way = wayOfTitle(words);
-  if (!isOff && !way && !ANY_WAY.test(words)) return false;
-  Object.assign(reading, { way, isOn: !isOff, isChecks: /\bchecks?\b/.test(words) });
-  return true;
+/**
+ * Whether a row is a title, and what it says about the ones below it. A row with a rate or with two amounts is none, and
+ * neither is a row with an amount within a list that holds no payments: those begin with words like 'Purchases' too.
+ */
+function readTitle(reading: Reading, words: readonly Piece[]): boolean {
+  const amounts = lastAmounts(words).length;
+  const title = hasRate(words) || amounts > 1 || (amounts && !reading.isOn) ? undefined : titleIn(textsOf(words));
+  if (title) Object.assign(reading, { way: undefined }, title);
+  return title !== undefined;
 }
+
+const hasRate = (words: readonly Piece[]) => words.some(({ text }) => text.includes('%'));
 
 /** Whether these words belong to the payment of the next row: nearer to it than to the one above, and not at the edge of the table. */
 function isAhead({ open, columns }: Reading, row: PaperRow, next: PaperRow | undefined): boolean {
@@ -241,9 +202,11 @@ function isAhead({ open, columns }: Reading, row: PaperRow, next: PaperRow | und
 function readUndated(reading: Reading, row: PaperRow, next: PaperRow | undefined) {
   if (row.isRepeated || PAPER.test(row.text)) return;
   const words = inTable(row.words, reading.columns, row.height);
-  const [amount] = lastAmounts(words);
-  const said = textsOf(words.slice(0, amount?.from)).join(' ');
-  if (amount && (BALANCE.test(said) || TOTAL.test(said))) {
+  if (!words.length) return;
+  const { amounts, texts } = partsOf(words, reading.columns);
+  const said = textsOf(texts).join(' ');
+  // a total can stand in a column of its own, behind the table
+  if ((amounts.length || lastAmounts(row.words).length) && (BALANCE.test(said) || TOTAL.test(said))) {
     reading.open = undefined;
     return;
   }
@@ -258,10 +221,10 @@ function readUndated(reading: Reading, row: PaperRow, next: PaperRow | undefined
     return;
   }
   const last = reading.found.at(-1);
-  const isTitle = readTitle(reading, row);
+  const isTitle = readTitle(reading, words);
   reading.open = undefined;
   // a fee or the interest of a month often has no day
-  const isPayment = reading.isOn && last && moneyOf(lastAmounts(words), reading.columns).amount;
+  const isPayment = reading.isOn && last && !hasRate(words) && moneyOf(amounts, reading.columns).amount;
   if (isPayment) take(reading, row, words, { day: last.day, isUndated: true });
   else if (isTitle) reading.ahead = [];
 }
@@ -276,44 +239,61 @@ function tablesOf(rows: readonly PaperRow[]): Map<number, Column[]> {
     const found = columnsIn(rows, at);
     if (found) named.set(at, found);
     columns = found ?? columns;
-    if (found || !columns || !datedRow(row, columns)) return;
+    const dated = found || !columns ? undefined : datedRow(row, columns);
+    if (!dated || !columns) return;
     const list = amounts.get(keyOf(columns)) ?? [];
-    list.push(...lastAmounts(inTable(row.words, columns, row.height)));
+    list.push(...partsOf(inTable(row.words.slice(dated.from), columns, row.height), columns).amounts);
     amounts.set(keyOf(columns), list);
   });
   const height = rows[0]?.height ?? 0;
   return new Map([...named].map(([at, one]) => [at, placed(one, amounts.get(keyOf(one)) ?? [], rows[at]?.height ?? height)]));
 }
 
+/** How the columns of a paper are found: by their names, by the places of the numbers, or as one amount in each row. */
+export type How = 'names' | 'places' | 'single';
+
+/** Reads a row that begins with a day, or one that says more about the payment above it. */
+function readRow(reading: Reading, row: PaperRow, next: PaperRow | undefined, secondX: number | undefined) {
+  const { columns, open, isOn } = reading;
+  const checks = reading.isChecks && isOn ? checksIn(row.words) : [];
+  if (checks.length) {
+    // the bank paid all of them, with a minus in front or without one
+    reading.found.push(...checks.map(({ number, day, amount }): Entry => (
+      { page: row.page, rows: [reading.at], day, description: `Check ${number}`, checkNumber: number, amount, column: 'out' })));
+    reading.open = undefined;
+    return;
+  }
+  // the second row of a payment can begin with a day as well, but it stands below the words
+  const dated = goesOn(open, row) ? undefined : datedRow(row, columns, secondX);
+  if (!dated) {
+    readUndated(reading, row, next);
+    return;
+  }
+  const words = inTable(row.words.slice(dated.from), columns, row.height);
+  const isPaper = !partsOf(words, columns).amounts.length && (row.isRepeated || startsPeriod(textsOf(row.words)));
+  if (isOn && !isPaper) take(reading, row, words, dated);
+}
+
 /**
- * Everything on the paper that looks like a payment. `byNames` takes the columns from their names. Without it only the
- * places of the numbers count, for a paper without names or with names that lead astray.
+ * Everything on the paper that looks like a payment. Names can lead astray, and some papers have none, so the caller
+ * tries every way to find the columns and lets the balances choose.
  */
-export function entriesOf(rows: readonly PaperRow[], byNames: boolean): Entry[] {
-  const tables = byNames ? tablesOf(rows) : new Map<number, Column[]>();
-  const first = Math.min(rows.length, ...tables.keys());
+export function entriesOf(rows: readonly PaperRow[], how: How): Entry[] {
+  const tables = how === 'names' ? tablesOf(rows) : new Map<number, Column[]>();
+  const first = tables.size ? Math.min(...tables.keys()) : 0;
+  const dated = rows.filter((row) => datedRow(row, []));
+  const columns = tables.size ? [] : how === 'single' ? singleColumns(dated) : guessedColumns(dated);
   const secondX = secondDayOf(rows);
-  const reading: Reading = {
-    columns: guessedColumns(rows.slice(0, first).filter((row) => datedRow(row, []))), at: 0, found: [], isOn: true, isChecks: false, ahead: []
-  };
+  const reading: Reading = { columns, at: 0, found: [], isOn: true, isChecks: false, ahead: [] };
   rows.forEach((row, at) => {
     reading.at = at;
-    const columns = tables.get(at);
-    if (columns) {
-      const hasWords = columns.some(({ role }) => role === 'words');
-      Object.assign(reading, { columns, open: undefined, ahead: [], isOn: holdsPayments(columns) && (reading.isOn || hasWords) });
-      return;
-    }
-    const checks = reading.isChecks && reading.isOn ? checksIn(row, at) : [];
-    if (checks.length) {
-      reading.found.push(...checks);
-      reading.open = undefined;
-      return;
-    }
-    // the second row of a payment can begin with a day as well, but it stands below the words
-    const dated = goesOn(reading.open, row) ? undefined : datedRow(row, reading.columns, secondX);
-    if (!dated) readUndated(reading, row, rows[at + 1]);
-    else if (reading.isOn) take(reading, row, inTable(row.words.slice(dated.from), reading.columns, row.height), dated);
+    const names = tables.get(at);
+    if (names) {
+      const hasWords = names.some(({ role }) => role === 'words');
+      Object.assign(reading, { columns: names, open: undefined, ahead: [], isOn: holdsPayments(names) && (reading.isOn || hasWords) });
+    // what stands above the first table is its title, and sums that are no payments
+    } else if (at < first && !(reading.isChecks && checksIn(row.words).length)) readTitle(reading, row.words);
+    else readRow(reading, row, rows[at + 1], secondX);
   });
   return reading.found;
 }
