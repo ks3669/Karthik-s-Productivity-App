@@ -100,7 +100,7 @@ describe('with only credit cards', () => {
   const said = () => (document.querySelector('.finance-sum')?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
   it('says what was spent and what was paid, and never that more went out than came in', async () => {
-    await drawCard({ leftOut: '$59.00 came back from shops and is taken off.' });
+    await drawCard({ beside: '$59.00 came back from shops and is taken off.' });
     expect(said()).toBe('Spent $1,517.00Paid to the card $1,034.91$510.08 more went out than in November. $59.00 came back from shops and is taken off.');
     expect(document.querySelectorAll('.finance-sum button')).toHaveLength(1);
     await act(async () => document.querySelector<HTMLElement>('.finance-sum button')!.click());
@@ -125,7 +125,7 @@ describe('with only credit cards', () => {
 
 it('says what the numbers of a bank account leave out, behind its sentence', async () => {
   await act(async () => root.render(
-    <ThisMonthSum sum={december} stretch={stretchOf('2026-12', 'month')} begin={undefined} today="2027-01-02" onLead={() => {}} leftOut="Not counted: $300.00 to your other account." />
+    <ThisMonthSum sum={december} stretch={stretchOf('2026-12', 'month')} begin={undefined} today="2027-01-02" onLead={() => {}} beside="Not counted: $300.00 to your other account." />
   ));
   expect(document.querySelector('.finance-quiet')?.textContent).toBe('Of every $100 that came in, $75 went out. Not counted: $300.00 to your other account.');
 });

@@ -16,7 +16,7 @@ interface ThisMonthSumProps {
   paid?: Cents;
   cards?: number;
   /** What the numbers leave out, as a whole sentence. */
-  leftOut?: string;
+  beside?: string;
   /** Nothing but credit cards was ever imported, so the page says how to see what was earned. */
   isMissingBank?: boolean;
 }
@@ -53,7 +53,7 @@ function Sum({ name, words, isIn, onPress }: { name: string; words: string; isIn
 }
 
 /** What came in, what went out and what is left. With only credit cards: what was spent, and what was paid to them. */
-export function ThisMonthSum({ sum, stretch, begin, today, onLead, look = 'all', paid = 0, cards = 1, leftOut, isMissingBank }: ThisMonthSumProps) {
+export function ThisMonthSum({ sum, stretch, begin, today, onLead, look = 'all', paid = 0, cards = 1, beside, isMissingBank }: ThisMonthSumProps) {
   const isCard = look === 'card';
   const amounts = isCard ? [sum.out, paid] : [sum.in, sum.out, sum.left];
   // A whole year on a small phone: where the cents have no room, none of the three has them. The lines have them all.
@@ -79,7 +79,7 @@ export function ThisMonthSum({ sum, stretch, begin, today, onLead, look = 'all',
       <div ref={room} className="finance-sum-room" aria-hidden="true">
         <div>{withCents.map((one, at) => <b key={at} data-words={one} />)}</div>
       </div>
-      <p className="finance-quiet">{[sentence(sum, stretch, today, isCard), beginWords(begin, stretch), leftOut].filter(Boolean).join(' ')}</p>
+      <p className="finance-quiet">{[sentence(sum, stretch, today, isCard), beginWords(begin, stretch), beside].filter(Boolean).join(' ')}</p>
       {isMissingBank && <p className="finance-quiet finance-missing">{missingWords(cards)}</p>}
     </section>
   );
