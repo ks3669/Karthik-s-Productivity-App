@@ -91,8 +91,11 @@ export function wrongNames(part) {
         if (hiddenBy(name.firstChild, ofName)) found.push('is cut off');
         if (side.dataset.side === 'to' ? all.left < room.left - 1 || all.right > bar.left + 1 : all.right > room.right + 1 || all.left < bar.right - 1) found.push('runs over a bar');
         if (all.top < room.top - 2 || all.bottom > room.bottom + 2) found.push('is higher than its room');
-        const broken = [...name.textContent.matchAll(/\S+/g)].find(({ 0: word, index }) => wideIn(name, word) < room.width - 15
-          && new Set(lettersOf(name.firstChild, index, index + word.length).map(({ top }) => Math.round(top))).size > 1);
+        const broken = [...name.textContent.matchAll(/\S+/g)].find(({ 0: word, index }) => {
+          const pieces = lettersOf(name.firstChild, index, index + word.length);
+          const wide = pieces.reduce((sum, { width }) => sum + width, 0);
+          return wide < room.width - 15 && new Set(pieces.map(({ top }) => Math.round(top))).size > 1;
+        });
         if (broken) found.push(`has "${broken[0]}" in two lines`);
       }
       // What "…" stands for is not drawn, so nothing can cross it out.

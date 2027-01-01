@@ -222,15 +222,22 @@ describe('Money flow', () => {
     });
 
     it('a word that is wider than the line uses the air, then has smaller letters, and breaks only after that', async () => {
-      // 132 pixels are there with the air beside the word. 15 letters have 127, and 16 have 135, or 124 in smaller letters. 20 never fit.
+      // 132 pixels are there with the air beside the word. 14 letters have 118. 15 have 127, which is not sure to fit, and 20 never do.
       const small = (label: string) => ({ label, amount: 1_000, kind: 'use' as const });
-      const long = ['Extraordinarily', 'Extraordinaryish', 'Extraordinarinesses!'];
+      const long = ['Extraordinary!', 'Extraordinarily', 'Extraordinarinesses!'];
       flow = { ...WHOLE, uses: [{ label: 'Housing', amount: 1_505_052, kind: 'use' }, ...long.map(small)] };
       await draw();
-      expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(long.map((label) => `${label} $10`));
+      expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(long.slice(1).map((label) => `${label} $10`));
       const isSmall = [...host.querySelectorAll<HTMLElement>('[aria-label="Went to"] .finance-flow-end')].map((one) => one.dataset.small);
       expect(isSmall).toEqual(['false', 'false', 'true', 'true']);
       expect(long.map(roomOf)).toEqual([40, 40, 48]);
+    });
+
+    it('a line that only just fits is not sure, so there is room for one more', async () => {
+      // 'Personal Carey' has 118 of 120 pixels. A browser that draws it a little wider than it counts breaks after 'Personal'.
+      flow = { ...WHOLE, uses: [{ label: 'Housing', amount: 1_507_052, kind: 'use' }, { label: 'Personal Carey Fitness', amount: 1_000, kind: 'use' }] };
+      await draw();
+      expect(roomOf('Personal Carey')).toBe(48);
     });
 
     it('a thin band leaves all of its words free, counted in the picture as wide as it really is', async () => {
