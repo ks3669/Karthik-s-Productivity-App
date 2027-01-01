@@ -34,7 +34,7 @@
     inset-block: 0;
     width: 1px;
     margin-inline-start: -0.5px;
-    background: color-mix(in srgb, var(--pal-text) 28%, var(--pal-card));
+    background: var(--ink-base);
     pointer-events: none;
   }
   .finance-line-point {

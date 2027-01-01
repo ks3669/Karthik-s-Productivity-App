@@ -5,8 +5,9 @@ import { linesOfDay } from '../shown';
 import { dollars, inTime, monthName, monthOf, monthShort, timeWords, weekdayWords, yearOf } from '../words';
 import { Choose } from './card/Choose';
 import { InHead } from './card/InHead';
+import { Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
-import { Drawing, endsOf, placeOf, SteadyReading, type AxisName, type Ends } from './Drawing';
+import { Drawing, endsOf, placeOf, type AxisName, type Ends } from './Drawing';
 import { lastPlace, useAlong } from './useAlong';
 import './overTime.css';
 
@@ -79,8 +80,7 @@ export function OverTime({ rows, stretch, today, onLead }: ChartProps) {
       total: pointsOf(days, 'total', ends, beginOf(days)),
       before: pointsOf(days, 'before', ends),
       isEmpty: known.every((amount) => !amount),
-      most: dollars(biggest(known)),
-      mostAdded: biggest(days.map(({ added }) => added))
+      most: dollars(biggest(known))
     };
   }, [days]);
 
@@ -112,31 +112,26 @@ export function OverTime({ rows, stretch, today, onLead }: ChartProps) {
   return (
     <>
       {choice}
-      <SteadyReading
-        isSplit={here.total === undefined || !earlier}
+      <Reading
         words={(
           <>
-            <span>Up to <strong>{weekdayWords(here.day)}</strong></span>
+            <span className={here.total === undefined || !earlier ? 'finance-own-row' : undefined}>Up to <strong>{weekdayWords(here.day)}</strong></span>
             {here.total !== undefined && <span className="finance-line-key" data-follow={follow}>{now} <strong>{dollars(here.total)}</strong></span>}
             {earlier && <span className="finance-line-key" data-follow="before">{earlierName} <strong>{dollars(earlier.amount)}</strong></span>}
           </>
         )}
-        longest={{
-          words: (
-            <>
-              <span>Up to <strong>Wed, Nov 30</strong></span>
-              <span className="finance-line-key">{now} <strong>{drawn.most}</strong></span>
-              {earlier && <span className="finance-line-key">{then} by then <strong>{drawn.most}</strong></span>}
-            </>
-          ),
-          button: `Show this day, ${changeWords(drawn.mostAdded, follow)}`,
-          isSplit: !earlier
-        }}
+        longest={(
+          <>
+            <span className={earlier ? undefined : 'finance-own-row'}>Up to <strong>Wed, Nov 30</strong></span>
+            <span className="finance-line-key">{now} <strong>{drawn.most}</strong></span>
+            {earlier && <span className="finance-line-key">{then} by then <strong>{drawn.most}</strong></span>}
+          </>
+        )}
       >
         {here.added ? (
           <button type="button" className="btn plain is-strong" onClick={() => lead(here)}>Show this day, {changeWords(here.added, follow)}</button>
         ) : <span>{here.total === undefined ? 'Not there yet' : 'No change on this day'}</span>}
-      </SteadyReading>
+      </Reading>
       <Drawing ends={drawn.ends} names={namesOf(days, stretch)}>
         <div {...plot} className="finance-line-plot" aria-label={`${FOLLOWS.find(({ value }) => value === follow)?.name}, day by day`} aria-valuetext={words}>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

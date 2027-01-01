@@ -3,7 +3,7 @@ import { askForDay } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Drawer } from '../../core/ui/Drawer';
 import { isStill } from '../../core/ui/isStill';
-import { findDoubles, findHigh, findSeries, stretchSum } from '../../domain/finance/find';
+import { findDoubles, findHigh, findSeries, linesBegin, stretchSum } from '../../domain/finance/find';
 import type { FinanceData, Stretch } from '../../domain/finance/types';
 import type { Save } from './change';
 import { ChartCard } from './charts/card/ChartCard';
@@ -36,6 +36,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
   const month = stretch.months.at(-1) ?? newest;
   const [isOpen, setIsOpen] = useState(false);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
+  const begin = useMemo(() => linesBegin(rows, stretch), [rows, stretch]);
   const series = useMemo(() => findSeries(rows, today), [rows, today]);
   const found = useMemo(() => ({ doubles: findDoubles(rows), highs: findHigh(rows) }), [rows]);
 
@@ -65,7 +66,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
 
   return (
     <>
-      <ThisMonthSum sum={sum} stretch={stretch} today={today} onLead={leadTo} />
+      <ThisMonthSum sum={sum} stretch={stretch} begin={begin} today={today} onLead={leadTo} />
       <Found
         data={data}
         doubles={doubles}

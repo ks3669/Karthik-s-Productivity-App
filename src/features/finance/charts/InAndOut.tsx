@@ -4,8 +4,9 @@ import type { Cents, Day, Step, Stretch } from '../../../domain/finance/types';
 import { linesOfStep } from '../shown';
 import { dayWords, dollars, inTime, monthName, monthOf, monthShort } from '../words';
 import { InHead } from './card/InHead';
+import { Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
-import { Drawing, endsOf, placeOf, SteadyReading, type AxisName, type Ends } from './Drawing';
+import { Drawing, endsOf, placeOf, type AxisName, type Ends } from './Drawing';
 import { lastPlace, useAlong } from './useAlong';
 import './inAndOut.css';
 
@@ -96,27 +97,22 @@ export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
           ))}
         </div>
       </InHead>
-      <SteadyReading
-        isSplit
+      <Reading
         words={(
           <>
-            <span>{before}<strong>{name}</strong></span>
+            <span className="finance-own-row">{before}<strong>{name}</strong></span>
             {isEmpty(step) ? <span>{nothing(step, today)}</span> : <Sums into={step.in} out={step.out} left={step.left} />}
           </>
         )}
-        longest={{
-          words: (
-            <>
-              <span>{step.isMonth ? <strong>September</strong> : <>Week of <strong>Nov 30</strong></>}</span>
-              <Sums into={most} out={most} left={-most} />
-            </>
-          ),
-          button,
-          isSplit: true
-        }}
+        longest={(
+          <>
+            <span className="finance-own-row">{step.isMonth ? <strong>September</strong> : <>Week of <strong>Nov 30</strong></>}</span>
+            <Sums into={most} out={most} left={-most} />
+          </>
+        )}
       >
         {!isEmpty(step) && <button type="button" className="btn plain is-strong" onClick={() => lead(step)}>{button}</button>}
-      </SteadyReading>
+      </Reading>
       <Drawing ends={ends} names={namesOf(steps, stretch)}>
         <div
           {...plot}

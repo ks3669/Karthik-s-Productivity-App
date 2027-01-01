@@ -19,7 +19,7 @@ import { MonthView } from './MonthView';
 import { KINDS } from './readFile';
 import { useReading, type NotRead, type Reading } from './reading';
 import { RestoreQuestion } from './RestoreQuestion';
-import { ALL, forNewMonth, pick } from './shown';
+import { ALL, forNewStretch, pick } from './shown';
 import { Still } from './Still';
 import { useFinance } from './store';
 import { Unreadable } from './Unreadable';
@@ -88,12 +88,12 @@ export function FinancePage({ onShow }: FinancePageProps) {
   const toMonth = (next: string) => {
     letGo();
     setChosen(next);
-    setShown(forNewMonth);
+    setShown(forNewStretch);
   };
   const toPeriod = (next: Period) => {
     letGo();
     setPeriod(next);
-    setShown(forNewMonth);
+    setShown(forNewStretch);
   };
 
   const importFile = async (taken: Found, account: Account) => {

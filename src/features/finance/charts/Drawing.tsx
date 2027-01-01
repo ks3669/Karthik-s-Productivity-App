@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { Cents } from '../../../domain/finance/types';
-import { Reading } from './card/Reading';
 import { roundTop, Scale } from './Scale';
 import './drawing.css';
 
@@ -44,25 +43,6 @@ export function Drawing({ ends, names, children }: { ends: Ends; names: AxisName
           <span key={at} data-middle={isMiddle} style={{ left: `${at * 100}%` }}>{words}</span>
         ))}
       </div>
-    </div>
-  );
-}
-
-interface SteadyReadingProps {
-  words: ReactNode;
-  /** The longest that the words and the buttons can become in this chart. */
-  longest: { words: ReactNode; button: string; isSplit: boolean };
-  /** On a phone the first words have a line of their own, so the amounts and the buttons are always in the same place. */
-  isSplit: boolean;
-  children?: ReactNode;
-}
-
-/** The reading line. The longest it can become stands unseen in the same place, so the drawing below it never moves. */
-export function SteadyReading({ words, longest, isSplit, children }: SteadyReadingProps) {
-  return (
-    <div className="finance-steady">
-      <div data-split={isSplit}><Reading words={words}>{children}</Reading></div>
-      <div data-split={longest.isSplit} aria-hidden="true"><Reading words={longest.words}><span className="btn plain is-strong">{longest.button}</span></Reading></div>
     </div>
   );
 }

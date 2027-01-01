@@ -1,4 +1,5 @@
-/* What "In and out" and "Over time" share: the room for the amounts in front of the drawing, and the words below it. */
+/* What "In and out" and "Over time" share: the room for the amounts in front of the drawing, the words below it, and the
+   first words of the reading line. */
 @layer components {
   .finance-drawing {
     container-type: inline-size;
@@ -34,18 +35,9 @@
     }
   }
 
-  .finance-steady {
-    display: grid;
-  }
-  .finance-steady > * {
-    grid-area: 1 / 1;
-    min-width: 0;
-  }
-  .finance-steady > [aria-hidden='true'] {
-    visibility: hidden;
-  }
+  /* On a phone the first words of the reading line have a row of their own, so the amounts always begin in the same place. */
   @media (max-width: 700px) {
-    .finance-steady > [data-split='true'] p > span:first-child {
+    .finance-own-row {
       flex-basis: 100%;
     }
   }
