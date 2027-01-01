@@ -42,12 +42,15 @@
     justify-content: space-between;
     gap: 6px 18px;
   }
-  /* What is being read right now, or what is missing. */
+  /* What is being read right now, or what is missing. Its place is always there, so no words push the page down. */
   .finance-goes {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0 14px;
+    min-height: 22px;
+  }
+  .finance-held > .finance-goes {
+    min-height: 40px;
   }
   /* Its words begin where the sentence before it begins, also in a line of its own on a phone. */
   .finance-goes > .btn {
@@ -131,9 +134,8 @@
     display: grid;
     /* All three are equally wide, so none of them moves when another number gets longer. */
     grid-template-columns: repeat(3, minmax(max-content, 1fr));
-    max-width: 33rem;
+    max-width: 29rem;
     gap: 0 14px;
-    margin-top: 16px;
   }
   .finance-sum > div > * {
     appearance: none;
@@ -194,6 +196,38 @@
     border-top: 1px solid var(--pal-border);
     font-size: var(--text-row);
     line-height: var(--text-row--line-height);
+  }
+
+  /* ---------- After an import ---------- */
+  /* What the models say comes while somebody looks at the page (`useHeld`). Every row keeps its one line until then and
+     after it, and what has no room there is cut. An open line has all of it. */
+  .finance-found {
+    align-items: center;
+    min-height: 40px;
+  }
+  /* Three lines of words below the drawing of a phone. Nobody can tell before how many names have no room in it. */
+  .finance-held {
+    --held-note: calc(3.375rem + 8px);
+  }
+  .finance-held .finance-line > .row-words {
+    display: flex;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .finance-held .finance-line .row-title {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .finance-held .finance-line .row-info {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .finance-held .finance-line .row-info > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* ---------- Lines ---------- */
