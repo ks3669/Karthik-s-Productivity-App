@@ -602,7 +602,8 @@ export async function onlyKeys({ page, name, words }) {
     const first = await reading({ page, words });
     await intoDrawing(page, key);
     const [stop, said] = [(await focused()).label, []];
-    for (const arrow of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowLeft']) {
+    // To the other side first, and there both up and down: the first box can be as high as the drawing, and the next one lie at an end.
+    for (const arrow of ['ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft']) {
       await key(arrow);
       said.push(await reading({ page, words }));
     }
