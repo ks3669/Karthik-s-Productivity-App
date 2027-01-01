@@ -112,6 +112,8 @@ const along = (page, next = 'ArrowRight') => card(page).getByRole('slider').eval
   }
   return said;
 }, next);
+/** The place of the second highest amount. The highest is often on the very first day, and a mistake by one place would not show there. */
+const secondOf = amounts => amounts.indexOf([...amounts].sort((a, b) => b - a)[1]);
 /** A press of the finger or the mouse on one of so many places. `isEnd` is true when the first and the last stand at the very ends. */
 async function pressPlace({ page, screen }, at, many, isEnd) {
   const plot = card(page).getByRole('slider');
@@ -152,9 +154,8 @@ const leads = {
       const days = await along(page);
       assert.equal(amountsIn(days.at(-1))[0], sum, `${where}: the line of "${name}" ends at the number on top of the page`);
       if (name !== 'Money out') continue;
-      // The day on which the line goes up most.
       const up = days.map((words, at) => amountsIn(words)[0] - (at ? amountsIn(days[at - 1])[0] : 0));
-      const most = up.indexOf(Math.max(...up));
+      const most = secondOf(up);
       await pressPlace(app, most, days.length, true);
       assert.equal(amountsIn(await reading(app))[0], amountsIn(days[most])[0], `${where}: the line says what the pressed day says`);
       assert.equal((await follow(app, way(page, /^Show this day, /), where)).net, up[most], `${where}: the lines of that day add up to what it changed`);
@@ -185,7 +186,7 @@ const leads = {
       return { least: Math.min(...boxes.map(({ width }) => width)), isOut: boxes.some(({ left, right }) => left < room.left || right > room.right) };
     });
     assert(least >= 9.5 && !isOut, `${where}: every square is in the card, and the smallest is ${least} wide`);
-    const most = amounts.indexOf(Math.max(...amounts));
+    const most = secondOf(amounts);
     await press(squares.nth(most));
     assert.equal(amountsIn(await reading(app))[0], amounts[most], `${where}: the line says what was spent on that day`);
     assert.equal((await follow(app, way(page, 'Show this day'), where)).net, amounts[most], `${where}: its lines add up to it`);
@@ -237,12 +238,16 @@ export async function withLessMotion({ page, name }) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
-/** Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger, also on the smallest phones. */
+/**
+ * Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger. Also on the smallest
+ * phones, and with larger letters, where the words need one line more.
+ */
 export async function staysPut(app) {
   const { page, name } = app;
   const { width, height } = page.viewportSize();
-  for (const size of [{ width, height }, { width: 320, height: 640 }]) {
+  for (const [size, letters] of [[{ width, height }, ''], [{ width: 320, height: 640 }, '130%']]) {
     await page.setViewportSize(size);
+    await page.evaluate(letters => { document.documentElement.style.fontSize = letters; }, letters);
     for (const time of [TIMES[0], TIMES[3]]) {
       await show(app, time);
       for (const chart of CHARTS) {
@@ -255,10 +260,11 @@ export async function staysPut(app) {
           await page.keyboard.press(key);
           all.push(await high());
         }
-        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, ${chart}, ${time[0]}: the card keeps its height`);
+        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}: the card keeps its height`);
       }
     }
   }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await page.setViewportSize({ width, height });
 }
 
