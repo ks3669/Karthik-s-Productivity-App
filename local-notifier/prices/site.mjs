@@ -14,7 +14,7 @@ import { companyIn, companyOf, hostIn, isNamed, isNamedLonger, lettersOf, shortN
 /** These answers say that the site exists and does not want programs. */
 export const SENT_AWAY = [401, 403, 429, 503];
 /** A page that stands in the way of programs, though it answers as if all were well. */
-const IS_GUARD = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)/i;
+const IS_GUARD = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)|\bcaptcha\b/i;
 /** An address that nobody uses and somebody sells. */
 const IS_FOR_SALE = /\b(?:domain|website|\.(?:com|org|net|co|io|app))\b.{0,40}\b(?:for sale|is parked|parked (?:free|domain)|is available for purchase)\b|\bbuy this domain\b|\bparked domain\b|\bdomain name for sale\b/i;
 const SELLERS = new Set(['hugedomains.com', 'sedo.com', 'dan.com', 'afternic.com', 'godaddy.com', 'namecheap.com', 'domainmarket.com', 'buydomains.com', 'uniregistry.com', 'atom.com', 'squadhelp.com', 'brandbucket.com']);
@@ -39,8 +39,10 @@ async function open(url, asker) {
   if (!isPage(page)) return {};
   const seen = readHtml(page.text, page.cut);
   if (IS_FOR_SALE.test(`${seen.title} ${seen.blocks.slice(0, 5).join(' ').slice(0, 400)}`)) return {};
+  // The guard can stand on the address of the firm that makes it. It is the site that was asked that does not want us.
+  if (IS_GUARD.test(seen.title)) return { refuses: siteAt(url) };
   // It can send on to another host, and that one has rules of its own.
-  if (IS_GUARD.test(seen.title) || !(await asker.rulesOf(page.url)).mayRead(page.url)) return { refuses: at };
+  if (!(await asker.rulesOf(page.url)).mayRead(page.url)) return { refuses: at };
   return { home: { asked: url, url: page.url, seen } };
 }
 

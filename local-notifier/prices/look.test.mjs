@@ -110,6 +110,8 @@ describe('the rules of a site', () => {
   });
 
   it('knows a page that only asks whether somebody is human', async () => {
+    const guarded = { 'https://quillmart.example/robots.txt': OPEN, 'https://quillmart.example/': { to: 'https://check.guards.example/?a=1' }, 'https://check.guards.example/robots.txt': OPEN, 'https://check.guards.example/?a=1': page('Guards Captcha Page', '') };
+    expect((await look({ site: 'quillmart.example' }, guarded)).looked).toEqual({ state: 'refuses', site: 'quillmart.example' });
     expect((await look('Quillmart', at('quillmart', page('Just a moment...', 'Checking your browser')))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
 });
@@ -229,6 +231,14 @@ describe('what a look gives back', () => {
     const offersOf = async (cut) => (await lookFor({ name: 'Fernwood Books' }, { get: async (url) => ({ ...await get(url), cut }) })).offers.map(({ groups }) => groups.join());
     expect(await offersOf(false)).toContain('students');
     expect(await offersOf(true)).toEqual(['military']);
+  });
+
+  it('guesses pages where the site lives, and not at the short address that only sends on', async () => {
+    const places = { 'https://quillmart.example/robots.txt': OPEN, 'https://quillmart.example/': { to: 'https://www.quillmart.example/' }, 'https://www.quillmart.example/robots.txt': OPEN,
+      'https://www.quillmart.example/': page('Quillmart', ''), 'https://www.quillmart.example/student': page('Students', '<p>Students save 20% on all pens.</p>') };
+    const { looked, asked } = await look({ site: 'quillmart.example' }, places);
+    expect(looked.offers[0].link).toBe('https://www.quillmart.example/student');
+    expect(asked).not.toContain('https://quillmart.example/student');
   });
 
   it('counts a page once, though two addresses lead to it', async () => {
