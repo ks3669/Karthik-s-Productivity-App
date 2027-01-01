@@ -97,7 +97,10 @@ export function endOf(columns: readonly Column[], height: number): number {
   return last ? last.right + (last.isPlaced ? 1.2 : 2.5) * height : Infinity;
 }
 
-/** Amounts that end at nearly the same place stand in one column. Gives the columns from left to right. */
+/** No sheet has room for as many columns of amounts. */
+const MOST_PLACES = 100;
+
+/** Amounts that end at nearly the same place stand in one column. Gives the columns from left to right, or none when they stand all over the paper. */
 export function byPlace(amounts: readonly Amount[], height: number): Cell[] {
   const places: Cell[] = [];
   for (const { x, right } of [...amounts].sort((a, b) => a.right - b.right)) {
@@ -107,7 +110,7 @@ export function byPlace(amounts: readonly Amount[], height: number): Cell[] {
       last.right = right;
     } else places.push({ text: '', x, right });
   }
-  return places;
+  return places.length > MOST_PLACES ? [] : places;
 }
 
 /** How far apart two things stand beside each other. 0 when one is above the other. */
