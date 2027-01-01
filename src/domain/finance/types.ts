@@ -252,7 +252,10 @@ export interface InOut {
   left: Cents;
 }
 
-/** The three numbers on top of the page. `before` is missing when the time before has no line. */
+/**
+ * The three numbers on top of the page. `before` is missing when the two times cannot be compared: when the time before has
+ * no line, when an account only begins later, and when the stretch is still going on.
+ */
 export interface StretchSum extends InOut {
   before?: InOut;
 }
@@ -265,7 +268,7 @@ export interface Part {
   amount: Cents;
   /** Its part of all that went out in the stretch, from 0 to 1. */
   share: number;
-  /** How many payments. */
+  /** How many payments. Money that came back is no payment, but it is taken off the amount. */
   count: number;
   inside: PartInside[];
 }
@@ -281,7 +284,7 @@ export interface PartInside {
   count: number;
 }
 
-/** Chart 'In and out': one week (Monday to Sunday) or one month of the stretch. */
+/** Chart 'In and out': one week (Monday to Sunday, but never a day outside of the stretch) or one month of the stretch. */
 export interface Step extends InOut {
   from: Day;
   to: Day;
@@ -297,7 +300,7 @@ export interface RunningDay {
   day: Day;
   /** Missing for the days that have not come yet. */
   total?: Cents;
-  /** As far into the time before as this day is into the stretch. Missing when that time has no line. */
+  /** As far into the time before as this day is into the stretch. Missing when that time cannot be compared. */
   before?: Cents;
   /** What this day alone changed. */
   added: Cents;
@@ -312,9 +315,9 @@ export interface FlowEnd {
    * 'from before' fills the gap when more went out than came in.
    */
   kind: 'source' | 'use' | 'left' | 'from before';
-  /** For a use: its category, as in `Part`. */
+  /** For a use: its category, as in `Part`. For a source only when a whole category is one: more came back in it than was spent. */
   category?: Category;
-  /** For a source: the merchant key that `keyOf` gives. */
+  /** For a source: what tells it from the others. Mostly the merchant key that `keyOf` gives. */
   key?: string;
 }
 
@@ -328,6 +331,7 @@ export interface Flow {
 /** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, among the most of this stretch. */
 export interface DaySquare {
   day: Day;
+  /** Below zero when more came back on this day than went out. The level is 0 then. */
   out: Cents;
   count: number;
   level: 0 | 1 | 2 | 3 | 4;

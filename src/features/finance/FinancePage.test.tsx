@@ -418,6 +418,14 @@ describe('the time that the page shows', () => {
     expect(text(document.querySelector('.finance-head [role=status]'))).toBe('6 lines, $1,527.99');
   });
 
+  it('leaves the cents out of all three numbers where they have no room', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    await open(small);
+    wide.mockRestore();
+    expect(numbers()).toEqual(['$2,148', '$1,528', '$620']);
+    expect(text(document.querySelector('.finance-sum > p'))).toBe('Of every $100 that came in, $71 went out.');
+  });
+
   it('has the sum first, then the card, what comes back, and all lines last', async () => {
     await open(small);
     expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'drawer', 'finance-lines']);

@@ -159,3 +159,16 @@ it('says all of it where there is room, and with fewer words where there is not'
   // Somebody who listens has all the room there is.
   expect(chosen()).toEqual(['Housing $900.00, 56% of the $1,600 that went out, in 1 payment']);
 });
+
+it('keeps a tiny payment beside a huge one inside the drawing, as a thin line', async () => {
+  for (const pixels of [258, 328, 702]) {
+    wide.mockReturnValue(pixels);
+    await draw([paid('1', 'Marina Yachts', 'Shopping', 1_234_567), paid('2', 'Shell', 'Transport', 45)]);
+    const [width, height] = ['width', 'height'].map((side) => parseFloat(document.querySelector<HTMLElement>('.finance-boxes')!.style.getPropertyValue(side))) as [number, number];
+    const { left, top, width: wideness, height: tallness } = box('Transport').style;
+    expect(Math.min(parseFloat(wideness), parseFloat(tallness))).toBe(2);
+    expect(parseFloat(left) + parseFloat(wideness)).toBeLessThanOrEqual(width + 5);
+    expect(parseFloat(top) + parseFloat(tallness)).toBeLessThanOrEqual(height + 5);
+    await act(async () => root.render(null));
+  }
+});

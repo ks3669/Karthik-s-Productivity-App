@@ -42,6 +42,9 @@
     justify-content: space-between;
     gap: 6px 18px;
   }
+  .finance-top > .seg > button {
+    padding-inline: min(14px, 3.3vw);
+  }
   /* What is being read right now, or what is missing. Its place is always there, so no words push the page down. */
   .finance-goes {
     display: flex;

@@ -97,6 +97,7 @@ export function sidesOf(rows: readonly Transaction[], { from, to }: { from: Day;
 
 /** Only money to people is left in Transfer, as said above. */
 const LABELS: Partial<Record<Category, string>> = { Unclear: 'No category', Transfer: 'To people' };
+export const labelOf = (category: Category): string => LABELS[category] ?? category;
 /** The name of all that is too small for a name of its own. */
 export const REST = 'Everything else';
 
@@ -104,7 +105,7 @@ export const REST = 'Everything else';
 export function slicesOf({ byCategory, out }: Pick<Purse, 'byCategory' | 'out'>, most: number): Slice[] {
   const all = (Object.entries(byCategory) as Array<[Category, Cents]>).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const slices = all.slice(0, most).map(([category, amount]): Slice => ({
-    label: LABELS[category] ?? category, ...(category === 'Unclear' ? {} : { category }), amount, share: amount / out
+    label: labelOf(category), ...(category === 'Unclear' ? {} : { category }), amount, share: amount / out
   }));
   const rest = all.slice(most).reduce((sum, [, cents]) => sum + cents, 0);
   return rest ? [...slices, { label: REST, amount: rest, share: rest / out }] : slices;

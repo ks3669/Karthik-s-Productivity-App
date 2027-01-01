@@ -100,7 +100,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
 
   return (
     <div ref={place}>
-      <Reading words={readingWords(read, all, out, split?.label, width)}>
+      <Reading words={readingWords(read, all, out, split?.label, width)} hasList>
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
         {canSplit && <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>}
         {split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>}
@@ -149,6 +149,9 @@ interface BoxesProps {
   onEscape?: () => void;
 }
 
+/** Without its line of paper. Beside a very large payment a small one is thinner than that line, and would have no size at all. */
+const thick = (length: number) => Math.max(2, length - GAP);
+
 /** The drawing itself. The keyboard comes to the chosen box, and the arrows go to the one beside it. */
 function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, hasList, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
   // Every box gives its last pixels to the line of paper beside it. So the drawing ends where its last box ends.
@@ -174,7 +177,7 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, hasList
           <button
             key={one.label}
             type="button"
-            style={{ left: box.x, top: box.y, width: box.w - GAP, height: box.h - GAP, '--strength': `${INK[at] ?? 6}%` } as CSSProperties}
+            style={{ left: box.x, top: box.y, width: thick(box.w), height: thick(box.h), '--strength': `${INK[at] ?? 6}%` } as CSSProperties}
             tabIndex={one === chosen ? 0 : -1}
             aria-pressed={one === chosen}
             aria-label={wordsOf(one)}
