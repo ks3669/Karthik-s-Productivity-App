@@ -25,7 +25,7 @@ export function readCompany(row: string): Company {
 }
 
 /** Money sent to a person, or from one. There 'WENDY S' is somebody with the initial S, and not the restaurant. */
-const PERSON_PAID = /\b(?:ZELLE|ZEL|VENMO|CASH ?APP|SQC|TRANSFER (?:TO|FROM))\b/;
+export const PERSON_PAID = /\b(?:ZELLE|ZEL|VENMO|CASH ?APP|SQC|TRANSFER (?:TO|FROM))\b/;
 
 /**
  * The ways a line can be read when a name is looked for in it. `key` drops dots, which is right for 'U.S. BANK', but in
