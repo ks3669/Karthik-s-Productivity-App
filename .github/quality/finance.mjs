@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
-import { chartFollows, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { chartFollows, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -235,9 +235,6 @@ const isRead = ({ page }) => page.waitForFunction(() => {
 /** One line in words, to compare what came in with what goes out. */
 const key = ({ date, description, amount }) => `${date} ${description.replace(/\s+/g, ' ').trim()} ${amount}`;
 
-/** In, out and left of the month that is open, in cents. */
-const sums = page => page.locator('.finance-sum .finance-number').evaluateAll(all => all.map(one => one.textContent)).then(all => all.map(cents));
-
 /** Saves all lines as a file and gives back what is in it. */
 async function exported({ page, press, toast, name }, many = statement.length) {
   await press(page.getByRole('button', { name: 'More', exact: true }));
@@ -283,15 +280,14 @@ async function oneStatement(browser, origin, screen, signedIn) {
   // The sums on the page are counted again from the file of the bank.
   const december = statement.filter(({ date, isOwn }) => date.startsWith('2026-12') && !isOwn).map(({ amount }) => amount);
   const total = isMine => Math.abs(december.filter(isMine).reduce((sum, amount) => sum + amount, 0));
-  const [into, out] = [total(amount => amount > 0), total(amount => amount < 0)];
-  assert.deepEqual(await sums(page), [into, out, into - out], `${name}: in, out and left of December`);
+  await sumsAre(app, { in: total(amount => amount > 0), out: total(amount => amount < 0) }, 'December');
 
   if (!signedIn) {
     await everyChart(app, statement, canUse);
     if (screen === DESKTOP) await onlyKeys(app);
     else {
       await withLessMotion(app);
-      await staysPut(app);
+      await staysPut(app, statement);
     }
     await dayInCalendar(app);
     await isRead(app);
@@ -318,7 +314,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await isRead(app);
   assert.deepEqual(await exported(app), before, `${name}: after a new start nothing is missing`);
   assert.equal(await button('Add reminder: Netflix').count(), 0, `${name}: what has its reminder is not offered again`);
-  await press(page.getByRole('button', { name: /^(Repeating charges|What comes back) in/ }));
+  await press(page.getByRole('button', { name: /^Repeating charges in/ }));
   await press(page.getByRole('button', { name: 'Reminder set: Netflix' }));
   await onTop(page).getByText('Netflix payment').first().waitFor();
   await press(onTop(page).locator('.leaf-back'));
