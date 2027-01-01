@@ -22,6 +22,8 @@ const needsRoom = () => window.matchMedia?.(NEEDS_ROOM).matches ?? false;
 
 const keyOfEnd = ({ kind, label }: FlowEnd) => `${kind} ${label}`;
 const isIn = ({ kind }: FlowEnd) => kind === 'source' || kind === 'left';
+/** Spending has the colour of its category. What came in, and what is left of it, has the one of Income. What was there before has none. */
+const colourOf = (end: FlowEnd) => (end.kind === 'from before' ? {} : inkOf(isIn(end) ? 'Income' : end.category));
 /** Only the name of a company or a person can be of any length, so only that one may end in "…". All others are our own words. */
 const isCompany = ({ kind, label, category }: FlowEnd) => kind === 'source' && !category && label !== REST;
 /** Beside a name there is no room for cents, but what is less than a dollar has nothing else. */
@@ -130,19 +132,26 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
 }
 
 /** What one end says beside its name and amount. */
-function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
+function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum, isCard: boolean): string {
   const isOut = kind === 'use' || kind === 'from before';
-  return isOut ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came in`;
+  return isOut ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came ${isCard ? 'back' : 'in'}`;
 }
+
+/** On a card nothing is earned and nothing is left. All was paid with the card, and now and then shops give back more than was spent. */
+const onCard = (flow: Flow, card: string): Flow => ({
+  ...flow,
+  sources: flow.sources.map((end) => (end.kind === 'from before' ? { ...end, label: card } : end)),
+  uses: flow.uses.map((end) => (end.kind === 'left' ? { ...end, label: 'More came back' } : end))
+});
 
 /** Money flow: where the money came from, all of it in the middle, where it went, and what is left. */
 export function MoneyFlow({ rows, stretch, shown, onLead, card }: ChartProps) {
   const flow = useMemo(() => {
     const all = flowOf(rows, stretch);
-    // On a card all of it was paid with the card.
-    return card ? { ...all, sources: all.sources.map((end) => (end.kind === 'from before' ? { ...end, label: card } : end)) } : all;
+    return card ? onCard(all, card) : all;
   }, [rows, stretch, card]);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
+  const isCard = card !== undefined;
   const isRoomy = useSyncExternalStore(listen, needsRoom);
   const [drawing, width] = useWidth();
   const { middle, linesOf, wordsOf } = useMemo(() => columnsOf(flow.uses, width, isRoomy), [flow, width, isRoomy]);
@@ -156,9 +165,9 @@ export function MoneyFlow({ rows, stretch, shown, onLead, card }: ChartProps) {
   return (
     <div className="finance-flow" style={{ '--flow-middle': `${middle * 100}%` } as CSSProperties}>
       {/* Three large amounts can need three lines on a phone. That room is kept while only one end is read out. */}
-      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} isCard={Boolean(card)} />} longest={<AllWords sum={sum} isCard={Boolean(card)} />} />
+      <Reading words={pointed ? <EndWords end={pointed} {...{ sum, isCard }} /> : <AllWords {...{ sum, isCard }} />} longest={<AllWords {...{ sum, isCard }} />} />
       <div className="finance-flow-heads" aria-hidden="true">
-        <span>{card ? 'Paid with' : 'Came from'}</span>
+        <span>{isCard && sum.left < 0 ? 'Paid with' : 'Came from'}</span>
         <span>Went to</span>
       </div>
       <div ref={drawing} className="finance-flow-drawing" style={{ height: `${places.height / 16}rem` }}>
@@ -168,26 +177,26 @@ export function MoneyFlow({ rows, stretch, shown, onLead, card }: ChartProps) {
           className="finance-flow-all"
           style={{ top: `${(places.middle.from / places.height) * 100}%`, bottom: `${(1 - places.middle.to / places.height) * 100}%` }}
         />
-        <Ends {...{ places, flow, sum, at, wordsOf, onLead }} only={shown.only} onPoint={setAt} />
+        <Ends {...{ places, flow, sum, isCard, at, wordsOf, onLead }} only={shown.only} onPoint={setAt} />
       </div>
     </div>
   );
 }
 
 /** The line above the drawing while an end is pointed at. */
-const EndWords = ({ end, sum }: { end: FlowEnd; sum: StretchSum }) => (
+const EndWords = ({ end, sum, isCard }: { end: FlowEnd; sum: StretchSum; isCard: boolean }) => (
   <>
     <Named name={end.label} amount={end.amount} />{' '}
-    <span>{aboutWords(end, sum)}</span>
+    <span>{aboutWords(end, sum, isCard)}</span>
   </>
 );
 
 /** And otherwise all three sums. */
 const AllWords = ({ sum, isCard }: { sum: StretchSum; isCard: boolean }) => (
   <>
-    {!isCard && <span><strong>{dollars(sum.in)}</strong> came in</span>}{' '}
+    {!isCard && <><span><strong>{dollars(sum.in)}</strong> came in</span>{' '}</>}
     <span><strong>{dollars(sum.out)}</strong> went out</span>{' '}
-    {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> is left</span>}
+    {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> {isCard ? 'more came back' : 'is left'}</span>}
     {sum.left < 0 && !isCard && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
   </>
 );
@@ -216,7 +225,7 @@ function Bands({ places, height, width, side, at, wordsOf }: BandsProps) {
           key={keyOfEnd(end)}
           clipPath={seen[index] && `url(#${id}${index})`}
           data-in={isIn(end)}
-          {...(end.kind === 'use' ? inkOf(end.category) : {})}
+          {...colourOf(end)}
           data-on={keyOfEnd(end) === at}
           d={side === 'from' ? band([from, to], [midFrom, midTo]) : band([midFrom, midTo], [from, to])}
         />
@@ -229,6 +238,8 @@ interface EndsProps {
   places: { height: number; sources: EndPlace[]; uses: EndPlace[] };
   flow: Flow;
   sum: StretchSum;
+  /** Only credit cards are looked at. */
+  isCard: boolean;
   /** The chosen part of the list of lines. */
   only: Only | null;
   at: string;
@@ -238,7 +249,7 @@ interface EndsProps {
 }
 
 /** The names with their amounts. Each leads to its lines, and the arrow keys go from one to the next. */
-function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsProps) {
+function Ends({ places, flow, sum, isCard, only, at, wordsOf, onPoint, onLead }: EndsProps) {
   const whole = useRef<HTMLDivElement>(null);
   const [last, setLast] = useState('');
   const sides = [places.sources, places.uses].map((side) => side.filter(({ end }) => linesOfEnd(end, flow)));
@@ -284,7 +295,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
     );
     const inside = (
       <>
-        <i data-in={isIn(end)} {...(end.kind === 'use' ? inkOf(end.category) : {})} style={bar} />
+        <i data-in={isIn(end)} {...colourOf(end)} style={bar} />
         {isText ? <span className="finance-flow-text">{words}</span> : words}
       </>
     );
@@ -307,7 +318,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
           {...shared}
           type="button"
           data-end={key}
-          aria-label={`${end.label}, ${dollars(end.amount)}, ${aboutWords(end, sum)}`}
+          aria-label={`${end.label}, ${dollars(end.amount)}, ${aboutWords(end, sum, isCard)}`}
           aria-pressed={isOn}
           tabIndex={end === stop ? 0 : -1}
           onFocus={() => {
