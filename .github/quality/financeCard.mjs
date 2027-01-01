@@ -1,26 +1,27 @@
 import assert from 'node:assert/strict';
 import { until } from './account.mjs';
+import { inEveryLook } from './financeLooks.mjs';
+import { cents } from './financeStatements.mjs';
 import { onTop, settled, stepsAreMade } from './leaves.mjs';
 
 // The card with the five charts. What a chart says is counted again from the file of the bank, and what it leads to has
 // to add up to what it said. `finance.mjs` calls this on its way, so every request is read here as well.
 
-const CHARTS = ['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day'];
+export const CHARTS = ['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day'];
 /** What the switch says, what the page calls that time, and its first month. The statement ends in December. */
 export const TIMES = [['Month', 'December 2026', '2026-12'], ['3 months', 'Oct to Dec 2026', '2026-10'], ['6 months', 'Jul to Dec 2026', '2026-07'], ['Year', 'Jan to Dec 2026', '2026-01']];
 
-const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
 const amountsIn = words => (words.match(/-?\$[\d,]+(?:\.\d\d)?/g) ?? []).map(cents);
 
-const card = page => page.locator('.finance-card');
+export const card = page => page.locator('.finance-card');
 /** The line above the drawing. In two charts the longest it can become stands unseen behind it, so that nothing moves. */
 const line = page => card(page).locator('.finance-reading:not([aria-hidden] *)');
-const reading = ({ page, words }) => words(line(page));
+export const reading = ({ page, words }) => words(line(page));
 /** All parts of the drawing that can be pressed, without the list beside it, which says the same again. */
-const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *)');
+const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *, .finance-card-head *)');
 
 /** Amounts that end in "…" or behind the edge of their box. A long name may be cut off, an amount never. */
-const cutAmounts = page => card(page).evaluate(part => {
+export const cutAmounts = page => card(page).evaluate(part => {
   const found = [];
   const text = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
   for (let node = text.nextNode(); node; node = text.nextNode()) {
@@ -108,14 +109,14 @@ export function wrongNames(part) {
     });
   });
 }
-const flowFaults = page => card(page).evaluate(wrongNames);
+export const flowFaults = page => card(page).evaluate(wrongNames);
 
 /**
  * The names of the money flow at every width from the smallest phone to a large one, in steps of four pixels, with letters up to
  * 130 %. A name that is cut only at a few widths hides from a walk that looks at one or two of them, and each browser draws the
  * same words a little wider or narrower. Gives everything that is wrong, each name once, with how often that was so.
  */
-async function wrongAtAnyWidth({ page }, where) {
+export async function wrongAtAnyWidth({ page }, where) {
   const began = Date.now();
   const before = page.viewportSize();
   const flow = card(page).locator('.finance-flow');
@@ -154,7 +155,7 @@ async function wrongAtAnyWidth({ page }, where) {
 }
 
 /** Says everything that was found at once, so that one round on a machine that nobody can look into shows all of it. */
-const nothingWrong = (wrong, words) => assert.equal(wrong.length, 0, `${words}. This is not so:\n  ${wrong.join('\n  ')}`);
+export const nothingWrong = (wrong, words) => assert.equal(wrong.length, 0, `${words}. This is not so:\n  ${wrong.join('\n  ')}`);
 
 /** A little more went out than came in. The money flow says so in whole words, also where the gap and the phone are small. */
 export async function gapInWords(app) {
@@ -180,7 +181,7 @@ function countedFrom(statement, month) {
   return { in: total(lines.filter(isIn)), out: -total(lines.filter(line => !isIn(line))) };
 }
 
-async function choose({ page, press, name }, chart) {
+export async function choose({ page, press, name }, chart) {
   const button = card(page).getByRole('button', { name: /^Chart: / });
   if (await button.getAttribute('aria-label') === `Chart: ${chart}`) return;
   await press(button);
@@ -198,7 +199,7 @@ export async function show({ page, press, name, words }, [time, title]) {
   assert.equal(await words(page.locator('.finance-count').last()), String(await linesOf(page)), `${name}: all lines of ${title} are below`);
 }
 /** How many lines the list has, also those that wait behind "Show all". */
-async function linesOf(page) {
+export async function linesOf(page) {
   const more = page.locator('.finance-rest');
   return (await more.count()) ? Number((await more.innerText()).match(/[\d,]+/)[0].replaceAll(',', '')) : page.locator('.finance-day .finance-line').count();
 }
@@ -262,7 +263,7 @@ export async function everyChart(app, statement, canUse) {
 }
 
 /** Presses what leads on. The heading of the list then has the keyboard, and its words say what the lines add up to. */
-async function follow({ page, press, name, words }, button, where) {
+export async function follow({ page, press, name, words }, button, where) {
   await press(button);
   await until(() => page.evaluate(() => document.activeElement?.id === 'finance-lines'), `${where}: the way goes down to the lines`);
   const said = await words(page.locator('.finance-count').last());
@@ -276,7 +277,7 @@ async function follow({ page, press, name, words }, button, where) {
   const [one = 0, other = 0] = amountsIn(said);
   return { all: amountsIn(said), net: Math.abs(one - other) };
 }
-const way = (page, words) => line(page).getByRole('button', { name: words });
+export const way = (page, words) => line(page).getByRole('button', { name: words });
 
 /**
  * A chart with one place after the other. Goes through all of them with an arrow key and gives what each says. A year has
@@ -350,6 +351,68 @@ async function switches({ page, press }, where) {
   }
 }
 
+/** "Where it went" can be drawn as boxes or as a ring. */
+async function drawnAs({ page, press, name }, shape) {
+  const button = card(page).getByRole('group', { name: 'How it is drawn' }).getByRole('button', { name: shape, exact: true });
+  await press(button);
+  assert.equal(await button.getAttribute('aria-pressed'), 'true', `${name}: it is drawn as ${shape}`);
+  await settled(page);
+}
+
+/**
+ * The ring. Its biggest slice begins at the top and the others follow, each as long as its amount. So the amounts say where
+ * every slice has to be, and a press there has to say that name and lead to lines that add up to it. `isWhole` presses them all.
+ */
+async function ring(app, where, out, isWhole) {
+  const { page, press, words, screen } = app;
+  await drawnAs(app, 'Pie');
+  const drawing = card(page).locator('.finance-pie');
+  assert.equal(amountsIn(await words(drawing))[0], out, `${where}: the sum in the middle is what went out`);
+  const rows = (await card(page).locator('.finance-beside button').evaluateAll(all => all.map(one => [one.firstElementChild.textContent.trim(), one.children[1].textContent]))).map(([label, amount]) => ({ label, amount: cents(amount) }));
+  assert.equal(rows.reduce((sum, { amount }) => sum + amount, 0), out, `${where}: all rows beside the ring together are what went out`);
+  const svg = drawing.locator('svg');
+  const { width } = await svg.boundingBox();
+  // A second press on the chosen slice would go into it.
+  const isChosen = async label => (await reading(app)).startsWith(`${label} `);
+  let before = 0;
+  const middles = rows.map(({ label, amount }) => {
+    const turn = ((before + amount / 2) / out) * 2 * Math.PI;
+    before += amount;
+    return { label, amount, x: width / 2 + width * 0.4 * Math.sin(turn), y: width / 2 - width * 0.4 * Math.cos(turn), wide: (amount / out) * width * 0.8 * Math.PI };
+  });
+  for (const { label, amount, x, y } of middles.filter(({ wide }, at) => wide > 12 && (isWhole || at === 1))) {
+    await settled(page);
+    if (await isChosen(label)) continue;
+    await (screen.hasTouch ? svg.tap({ position: { x, y } }) : svg.click({ position: { x, y } }));
+    const said = await reading(app);
+    assert(said.startsWith(`${label} `) && amountsIn(said)[0] === amount, `${where}: the slice of ${label} says so, and not "${said}"`);
+  }
+  // A slice that is thinner than a finger can be pressed in the list beside it.
+  for (const at of [rows.length - 1, 1]) {
+    const { label, amount } = rows[at];
+    if (!await isChosen(label)) await press(card(page).locator('.finance-beside button').nth(at));
+    assert.equal(amountsIn(await reading(app))[0], amount, `${where}: the row of ${label} says what its slice has`);
+  }
+  assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, rows[1].amount, `${where}: the lines of the second slice add up to it`);
+}
+
+/** The kinds have their colours in all looks, in the boxes, in the ring and in the money flow, and every word can be read. */
+export async function coloursAre(app) {
+  const { page, name, screen } = app;
+  const wrong = [];
+  const add = one => wrong.push(one);
+  await show(app, TIMES[0]);
+  await choose(app, 'Where it went');
+  await drawnAs(app, 'Boxes');
+  await inEveryLook(app, 'The boxes', screen.hasTouch ? ['boxes'] : ['boxes', 'dots'], add);
+  await drawnAs(app, 'Pie');
+  await inEveryLook(app, 'The ring', ['slices', 'dots'], add);
+  await drawnAs(app, 'Boxes');
+  await choose(app, 'Money flow');
+  await inEveryLook(app, 'The money flow', ['bands', 'bars'], add);
+  nothingWrong(wrong, `${name}: every kind has its colour, and every word on it can be read`);
+}
+
 /** One press in each chart that leads to its lines. */
 const leads = {
   async 'Where it went'(app, where, { out }) {
@@ -360,6 +423,8 @@ const leads = {
     await press(parts(page).nth(1));
     assert.equal(amountsIn(await reading(app))[0], amounts[1], `${where}: the line says what the box says`);
     assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, amounts[1], `${where}: the lines of the second box add up to it`);
+    await ring(app, where, out, where.endsWith('Month'));
+    await drawnAs(app, 'Boxes');
   },
   async 'In and out'(app, where, counted) {
     const { page } = app;
@@ -439,7 +504,12 @@ export async function chartFollows(app, chart, correct, exportedLines) {
   const after = await kinds(page);
   assert.notDeepEqual(after, before, `${name}: the chart changes with the category, at once`);
   const sums = {};
-  for (const { date, category, amount } of await exportedLines()) if (date.startsWith('2026-12')) sums[category || 'No category'] = (sums[category || 'No category'] ?? 0) - amount;
+  for (const { date, description, category, amount } of await exportedLines()) {
+    if (!date.startsWith('2026-12')) continue;
+    // The statement of that card is not here. So its payment has a name of its own in the charts, and is no category of a line.
+    const kind = description.startsWith('Payment to Chase card') ? 'Credit card' : category || 'No category';
+    sums[kind] = (sums[kind] ?? 0) - amount;
+  }
   for (const [label, amount] of Object.entries(after)) if (!['Everything else', 'Left'].includes(label)) assert.equal(cents(amount), sums[label], `${name}: "${label}" is what its lines add up to`);
 }
 
@@ -526,6 +596,26 @@ export async function onlyKeys({ page, name, words }) {
   const focused = () => page.evaluate(() => ({ label: document.activeElement?.ariaLabel, text: document.activeElement?.textContent?.trim(), isOption: document.activeElement?.role === 'option' }));
   const button = card(page).getByRole('button', { name: /^Chart: / });
 
+  /** From the line above a drawing into it, along its parts, and with Enter on to the lines of the last one. */
+  const through = async chart => {
+    await settled(page);
+    const first = await reading({ page, words });
+    await intoDrawing(page, key);
+    const [stop, said] = [(await focused()).label, []];
+    // To the other side first, and there both up and down: the first box can be as high as the drawing, and the next one lie at an end.
+    for (const arrow of ['ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft']) {
+      await key(arrow);
+      said.push(await reading({ page, words }));
+    }
+    assert(new Set([first, ...said]).size > 2, `${name}: the arrow keys go through ${chart}, which began at ${stop} and said ${said.join(' | ')}`);
+    // A day on which nothing went out leads nowhere, so the keyboard goes on to one that does.
+    for (let i = 0; i < 9 && ['Over time', 'Day by day'].includes(chart) && !await way(page, /^Show this day/).count(); i += 1) await key('ArrowLeft');
+    await key('Enter');
+    await until(() => page.evaluate(() => document.activeElement?.id === 'finance-lines'), `${name}: Enter leads from ${chart} to its lines`);
+    await page.getByRole('button', { name: 'Show all lines', exact: true }).focus();
+    await key('Enter');
+  };
+
   // A mouse that only rests on a chart is read out before the keyboard. Here there is none, so it goes out of the way.
   await page.mouse.move(0, 0);
   await page.getByRole('group', { name: 'How much time' }).getByRole('button', { name: 'Month', exact: true }).focus();
@@ -539,21 +629,16 @@ export async function onlyKeys({ page, name, words }) {
     assert.equal((await focused()).isOption, true, `${name}: an arrow key opens the list of charts`);
     await key('Home', ...Array(CHARTS.indexOf(chart)).fill('ArrowDown'), 'Enter');
     assert.equal((await focused()).label, `Chart: ${chart}`, `${name}: Enter takes ${chart}, and the keyboard is back on its name`);
-    await settled(page);
-    const first = await reading({ page, words });
-    await intoDrawing(page, key);
-    const [stop, said] = [(await focused()).label, []];
-    for (const arrow of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowLeft']) {
-      await key(arrow);
-      said.push(await reading({ page, words }));
+    await through(chart);
+    if (chart === 'Where it went') {
+      const [boxes, pie] = ['Boxes', 'Pie'].map(shape => card(page).getByRole('button', { name: shape, exact: true }));
+      await pie.focus();
+      await key('Enter');
+      assert.equal(await pie.getAttribute('aria-pressed'), 'true', `${name}: Enter draws it as a ring`);
+      await through('the ring');
+      await boxes.focus();
+      await key('Enter');
     }
-    assert(new Set([first, ...said]).size > 2, `${name}: the arrow keys go through ${chart}, which began at ${stop} and said ${said.join(' | ')}`);
-    // A day on which nothing went out leads nowhere, so the keyboard goes on to one that does.
-    for (let i = 0; i < 9 && ['Over time', 'Day by day'].includes(chart) && !await way(page, /^Show this day/).count(); i += 1) await key('ArrowLeft');
-    await key('Enter');
-    await until(() => page.evaluate(() => document.activeElement?.id === 'finance-lines'), `${name}: Enter leads from ${chart} to its lines`);
-    await page.getByRole('button', { name: 'Show all lines', exact: true }).focus();
-    await key('Enter');
     await button.focus();
   }
   await key('ArrowDown', 'ArrowUp', 'Escape');
