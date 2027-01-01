@@ -221,7 +221,7 @@ function rhythmsOf(rows: readonly Transaction[], key: string, group: readonly nu
 }
 
 /** The last day the file of each account knows about. After that, a missing payment says nothing. */
-function lastDays(rows: readonly Transaction[]): Map<string, Day> {
+export function lastDays(rows: readonly Transaction[]): Map<string, Day> {
   const last = new Map<string, Day>();
   for (const row of rows) if (row.date > (last.get(row.accountId) ?? '')) last.set(row.accountId, row.date);
   return last;
@@ -231,6 +231,9 @@ function lastDays(rows: readonly Transaction[]): Map<string, Day> {
 const EVEN = 2;
 /** After so many days without a new file, nobody knows whether a series still goes on. */
 const OLD_FILE = 92;
+/** True when the payment after the last one is so late that no more will come. `known` is the last day its file knows about. */
+export const isOver = (next: number, rhythm: Rhythm, today: number, known: number): boolean =>
+  Math.min(today, known) > next + PATIENCE[rhythm] || today > Math.max(known + OLD_FILE, next + PATIENCE[rhythm]);
 
 function toSeries(rows: readonly Transaction[], key: string, found: Found, today: number, known: number): KnownSeries {
   const { chain, even, steady } = found;
@@ -239,8 +242,8 @@ function toSeries(rows: readonly Transaction[], key: string, found: Found, today
   const row = rows[last.row]!;
   const count = chain.events.length;
   const category = mainCategory(rows, events.map(event => event.row));
-  const [rhythm, seen] = [chain.step.rhythm, Math.min(today, known)];
-  const over = seen > even.next + PATIENCE[rhythm] || today > Math.max(known + OLD_FILE, even.next + PATIENCE[rhythm]);
+  const { rhythm } = chain.step;
+  const over = isOver(even.next, rhythm, today, known);
   return {
     key, name: row.company || plainName(row.description), ...(row.company ? { company: row.company } : {}), rhythm,
     amount: steady ? last.amount : middle(events.slice(-12).map(event => event.amount)), varies: !steady,
