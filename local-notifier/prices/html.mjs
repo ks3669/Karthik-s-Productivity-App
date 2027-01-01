@@ -8,8 +8,11 @@
  *   button; a line break inside of it is '\n'. `head` says which blocks are the first main heading.
  */
 
-/** More than this of one page is not read. */
-const LONGEST = 3_000_000;
+/**
+ * Anybody can own a website and have it looked at, so a page may be made to keep the server busy. These are the most
+ * that is read of one page. Each is about twice what the fullest of 384 real pages had, so no honest page is cut by them.
+ */
+const MOST_READ = { letters: 1_600_000, tags: 45_000, links: 2_000, blocks: 4_000, block: 10_000, title: 300, name: 120, names: 20, href: 2_000 };
 
 /** What nobody reads on the page. Everything up to its end is left out. */
 const UNSEEN = new Set(['script', 'style', 'noscript', 'svg', 'template', 'textarea', 'iframe', 'select', 'object', 'video', 'audio', 'canvas', 'math']);
@@ -115,10 +118,11 @@ class Text {
   }
 
   add(text) {
+    if (this.piece.length > MOST_READ.block) return;
     if (this.raised !== null) this.raised += text;
     else {
       // Two labels side by side look apart on the page, though nothing stands between them in the source.
-      if (this.isJustClosed && /[\p{L}\p{N}%][\p{L}\p{N}%]$/u.test(this.piece) && /^[\p{L}\p{N}$]{2}/u.test(text)) this.piece += ' ';
+      if (this.isJustClosed && /[\p{L}\p{N}%][\p{L}\p{N}%]$/u.test(this.piece.slice(-4)) && /^[\p{L}\p{N}$]{2}/u.test(text)) this.piece += ' ';
       this.piece += text;
       if (this.sinceLink !== null) this.sinceLink += text;
       if (this.link) this.link.words += text;
@@ -130,12 +134,14 @@ class Text {
   endRaised() {
     const text = tidy(this.raised ?? '');
     this.raised = null;
-    if (/^\d\d$/.test(text) && /[$€£]\s?\d+$/.test(this.piece)) this.add(`.${text}`);
+    if (/^\d\d$/.test(text) && /[$€£]\s?\d+$/.test(this.piece.slice(-12))) this.add(`.${text}`);
     else if (!/^[\d*†‡§,\s()[\]]{1,6}$/.test(text)) this.add(text);
   }
 
   endPiece() {
     if (this.raised !== null) this.endRaised();
+    // So long a piece is no text that somebody wrote.
+    if (this.piece.length > MOST_READ.block) this.piece = '';
     const lines = this.piece.split('\n').map(tidy).filter(Boolean).map(onlyOnce);
     if (lines.length) this.blocks.push(lines.join('\n'));
     this.piece = '';
@@ -158,7 +164,7 @@ function openTag(name, tag, text, seen) {
   if (name === 'a') {
     text.beginLink();
     const { href, 'aria-label': label } = attributesIn(tag);
-    text.link = href === undefined ? null : { href: href.trim(), words: '', label: label ?? '' };
+    text.link = href === undefined || href.length > MOST_READ.href || seen.links.length >= MOST_READ.links ? null : { href: href.trim(), words: '', label: label ?? '' };
     if (text.link) seen.links.push(text.link);
   } else if (name === 'sup' && text.raised === null) text.raised = '';
 }
@@ -192,23 +198,25 @@ function afterNoTag(html, open) {
   return html[open + 1] === '!' || html[open + 1] === '?' ? endOfTag(html, open) + 1 : open + 1;
 }
 
-/**
- * @param {string} source
- * @param {boolean} [isCut]  True when the source ends in the middle, because the page was too long. Then its last piece
- *   of text may be half a sentence, and is left out.
- * @returns {Seen}
- */
-export function readHtml(source, isCut = false) {
-  const html = source.slice(0, LONGEST).replace(/\r/g, '');
-  const seen = { title: '', names: [], links: [], blocks: [] };
-  const text = new Text();
+/** Reads a part that is left out of the text, when the page or the company is named in it. Gives where to go on. */
+function readUnseen(html, name, tag, from, seen) {
+  if (tag.endsWith('/') && name !== 'script') return from;
+  const { text, next } = skip(html, name, from);
+  if (name === 'title') seen.title ||= tidy(decode(text.slice(0, MOST_READ.title)));
+  else if (name === 'script' && /ld\+json/i.test(tag)) seen.names.push(...namesInData(text));
+  return next;
+}
+
+/** Walks through the page. Gives false when it stopped before the end, because there was too much of everything. */
+function walk(html, text, seen) {
   let at = 0;
-  while (at < html.length) {
+  for (let tags = 0; at < html.length; tags++) {
+    if (tags >= MOST_READ.tags || text.blocks.length >= MOST_READ.blocks) return false;
     const open = html.indexOf('<', at);
     const plain = html.slice(at, open < 0 ? html.length : open);
     // A line break in the source is only a space. Those of the page itself come from '<br>'.
     if (plain) text.add(decode(plain.replace(/\n/g, ' ')));
-    if (open < 0) break;
+    if (open < 0) return true;
     const name = /^<\/?([a-z][a-z0-9-]*)/i.exec(html.slice(open, open + 40))?.[1].toLowerCase();
     if (!name) {
       at = afterNoTag(html, open);
@@ -219,20 +227,29 @@ export function readHtml(source, isCut = false) {
     const tag = html.slice(open + name.length + 1, end);
     at = end + 1;
     if (html[open + 1] === '/') closeTag(name, text);
-    else if (UNSEEN.has(name) || name === 'title') {
-      if (tag.endsWith('/') && name !== 'script') continue;
-      const { text: inside, next } = skip(html, name, at);
-      at = next;
-      if (name === 'title') seen.title ||= tidy(decode(inside));
-      else if (name === 'script' && /ld\+json/i.test(tag)) seen.names.push(...namesInData(inside));
-    } else openTag(name, tag, text, seen);
+    else if (UNSEEN.has(name) || name === 'title') at = readUnseen(html, name, tag, at, seen);
+    else openTag(name, tag, text, seen);
   }
+  return true;
+}
+
+/**
+ * @param {string} source
+ * @param {boolean} [isCut]  True when the source ends in the middle, because the page was too long. Then its last piece
+ *   of text may be half a sentence, and is left out.
+ * @returns {Seen}
+ */
+export function readHtml(source, isCut = false) {
+  const html = source.slice(0, MOST_READ.letters).replace(/\r/g, '');
+  const seen = { title: '', names: [], links: [] };
+  const text = new Text();
+  const isWhole = walk(html, text, seen);
   text.endPiece();
-  if (isCut) text.blocks.pop();
+  if (isCut || !isWhole) text.blocks.pop();
   return {
     title: seen.title,
-    names: [...new Set(seen.names.filter(Boolean))],
-    links: seen.links.map(({ href, words, label }) => ({ href, words: tidy(words || label).slice(0, 120) })),
+    names: [...new Set(seen.names.filter((one) => one && one.length <= MOST_READ.name))].slice(0, MOST_READ.names),
+    links: seen.links.map(({ href, words, label }) => ({ href, words: tidy((words || label).slice(0, 1000)).slice(0, 120) })),
     blocks: text.blocks,
     head: text.head
   };

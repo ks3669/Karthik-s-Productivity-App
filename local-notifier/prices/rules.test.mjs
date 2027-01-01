@@ -82,4 +82,13 @@ describe('the rules of a site for programs', () => {
     expect(rulesFrom({ status: 200, text })('https://fernwood.example/student')).toBe(false);
     expect(['/student', '/private'].map((path) => rulesFrom({ status: 200, text, cut: true })(`https://fernwood.example${path}`))).toEqual([true, false]);
   });
+
+  it('asks nothing where there are more rules than can be checked, and reads as much of a file as the standard asks for', () => {
+    const many = (count) => readRules(`User-agent: *\n${Array.from({ length: count }, (_, i) => `Disallow: /a${i}/`).join('\n')}`);
+    expect(many(4_000)('https://fernwood.example/student')).toBe(true);
+    expect(many(4_000)('https://fernwood.example/a3999/x')).toBe(false);
+    expect(many(6_000)('https://fernwood.example/student')).toBe(false);
+    const long = `User-agent: *\n${'# a note\n'.repeat(50_000)}Disallow: /student\n${'# a note\n'.repeat(50_000)}Disallow: /plans\n`;
+    expect(['/student', '/plans'].map((path) => rulesFrom({ status: 200, text: long })(`https://fernwood.example${path}`))).toEqual([false, true]);
+  });
 });

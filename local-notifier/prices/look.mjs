@@ -10,12 +10,14 @@ import { SENT_AWAY, findSite, isPage } from './site.mjs';
 const AT_ONCE = 4;
 /** A company has many hosts. Each costs a call for its rules, so only few of them are looked at beside the first. */
 const MOST_HOSTS = 3;
+/** So many links are held against the rules each time. They come in order, so the best ones are among them. */
+const MOST_TESTED = 60;
 const NO_SITE = { state: 'no-site' };
 
 /** The next pages to ask for: the best ones whose host allows it. It learns the rules of a new host when one is worth it. */
 async function nextOf(picks, most, asker, hosts) {
   const next = [];
-  for (const pick of picks) {
+  for (const pick of picks.slice(0, MOST_TESTED)) {
     if (next.length === most || asker.left() <= next.length) break;
     if (isStudentGuess(pick) && next.some(isStudentGuess)) continue;
     const { host } = new URL(pick.url);

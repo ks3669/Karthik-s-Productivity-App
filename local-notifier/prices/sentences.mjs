@@ -147,7 +147,8 @@ export function shapeOf(sentence) {
 // Small building blocks of the ways below. A word is always in small letters, so no gap ever runs over another
 // group, another price or other people.
 const WORD = "[a-z0-9'.&+*®™%-]+";
-const gap = (most) => `(?:,? ?${WORD}){0,${most}}?`;
+// The space between two words is not optional: without it, one long word could be cut into words in countless ways.
+const gap = (most) => `(?:,? ${WORD}){0,${most}}?`;
 const AND = '(?:, ?(?:and |or |& ?|plus )?| and | or | and\\/or | & ?| ?\\/ ?| ?\\+ ?| as well as )';
 /** One group or several in a row: 'students, teachers and military families'. */
 const ONE = 'G(?: ?\\([^)CPFNWOXT]*\\))?';
@@ -214,7 +215,7 @@ const WAYS = [
   // "Premium Student free for 1 month", "Students: 50% off", "Seniors (65+) $12"
   `(?:^|[,.;:|(•] ?|\\b(?:premium|plus|pro|prime|individual) )(?:(?:all|active|verified|retired) )*(?<who>${WHO})(?: ?[:–—-] ?(?<gap>(?:${WORD} ){0,3}?)| (?:(?:just|only|now|are|is|go|in|at|for|from|an?|your|the|first) ){0,3}?)(?<price>[CPF])`,
   // "50% off (verified students)"
-  `(?<price>[CPF])(?<gap>${gap(3)}) ?[(–—:-]+ ?(?:${WORD} ){0,2}?(?<who>${WHO})(?= ?(?:\\)|$|[.!*]))`,
+  `(?<price>[CPF])(?<gap>${gap(3)}) ?[(–—:-]{1,2} ?(?:${WORD} ){0,2}?(?<who>${WHO})(?= ?(?:\\)|$|[.!*]))`,
   // "Show your student ID and get 10% off"
   `\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) ${PROOF}\\b[^?]*?(?<price>[CPFW])`,
   `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO}) ${PROOF}\\b`
@@ -262,15 +263,21 @@ function groupsBy(way, { shape, groups }, original) {
 
 /** A page that shows its own building blocks: '{{plan-name}}' was to become a word. */
 const UNFINISHED = /\{\{|\}\}|\$\{|\[object /;
-/** The fullest real page we saw had thirty sentences with a group and a price. A page with far more is no honest one. */
-const MOST_TELLING = 150;
+/**
+ * The fullest of 384 real pages had 36 sentences with a group and a price, and 1,600 sentences in all. What a page has
+ * beyond these is not looked at, so that no page can keep the server busy.
+ */
+const MOST_TELLING = 80;
+const MOST_SENTENCES = 4_000;
+/** A quick first look: without a group and a price in it, a sentence needs no second one. */
+const MAY_TELL = [/[$€£%\d]|free|complimentary|discount|half|percent|no cost|waive|reduced|special|lower|savings/i, new RegExp(PEOPLE.map(({ words, short }) => (short ? `${words}|${short}` : words)).join('|'), 'i')];
 
 /** The sentences that name a group and a price at all. Only these are worth a closer look. */
 export function tellingOf(sentences) {
   const telling = [];
-  for (const sentence of sentences) {
+  for (const sentence of sentences.slice(0, MOST_SENTENCES)) {
     if (telling.length === MOST_TELLING) break;
-    if (sentence.length > MOST.said) continue;
+    if (sentence.length > MOST.said || !MAY_TELL.every((way) => way.test(sentence))) continue;
     const { shape } = shapeOf(sentence);
     if (shape.includes('G') && /[CPFNW]/.test(shape)) telling.push(sentence);
   }
@@ -279,6 +286,11 @@ export function tellingOf(sentences) {
 
 /** True when something in a sentence speaks against an offer, whoever it is for. */
 export const isAgainst = (said, shape) => UNFINISHED.test(said) || ABOUT_OTHERS.test(shape) || NOT_SO.test(shape.replace(NO_HARM, ' '));
+/** True when fifteen letters in a row stand in it twice. */
+const saysTwice = (said) => {
+  for (let at = 0; at + 30 <= said.length; at++) if (said.indexOf(said.slice(at, at + 15), at + 15) >= 0) return true;
+  return false;
+};
 /** True for a sentence with a beginning and an end. Half a sentence is shown only when there is no whole one. */
 export const isWhole = (said) => /^[\p{Lu}\p{N}$€£“"]/u.test(said) && /[.!”"]$/.test(said);
 
@@ -303,7 +315,7 @@ export function offerIn(sentence) {
   const worth = Math.max(...found.map(({ price }) => WORTH[price]));
   const hasNumber = /[\d]\s?(?:%|percent)|[$€£]\s?\d/.test(said) ? 4 : 0;
   // Some pages say everything twice, once for the eye and once for those who listen to it.
-  const isDoubled = /(.{15,}?).*?\1/.test(said) ? 12 : 0;
+  const isDoubled = saysTwice(said) ? 12 : 0;
   const goesOn = /[:,]$/.test(said) ? 6 : 0;
   return { groups, said, score: worth + hasNumber + (isWhole(said) ? 3 : 0) + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn };
 }
@@ -345,9 +357,12 @@ const IS_PRICE = /^[PF]$/;
  * @param {string[]} blocks
  */
 export function rowsIn(blocks) {
-  return blocks.flatMap((block, at) => {
+  // Only so many rows are looked at, for the same reason.
+  const rows = blocks.flatMap((block, at) => (block.endsWith(':') && block.length < 80 && (blocks[at + 1] ?? '').length < 40 ? [at] : [])).slice(0, MOST_TELLING);
+  return rows.flatMap((at) => {
+    const block = blocks[at];
     const next = blocks[at + 1] ?? '';
-    return block.endsWith(':') && block.length < 80 && next.length < 40 && IS_LABEL.test(shapeOf(block).shape) && IS_PRICE.test(shapeOf(next).shape) ? [`${block} ${next}`] : [];
+    return IS_LABEL.test(shapeOf(block).shape) && IS_PRICE.test(shapeOf(next).shape) ? [`${block} ${next}`] : [];
   });
 }
 

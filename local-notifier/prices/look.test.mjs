@@ -219,11 +219,40 @@ describe('what a look gives back', () => {
     expect(asked.length).toBeLessThanOrEqual(12);
   });
 
-  it('takes the group from the heading of a page, and only what stands right there', async () => {
-    const far = Array.from({ length: 12 }, (_, i) => `<p>Lamp number ${i}</p>`).join('');
-    const body = `<p>Get 15% off when you join our newsletter.</p><h1>Student Discount</h1><p>Start your 7 day trial and save 10%.</p><p>Get 40% off your first year.</p><p>Save 20% on gifts.</p>${far}<p>Get 70% off old lamps.</p>`;
-    const { looked } = await look('Fernwood Books', at('fernwoodbooks', page('Fernwood Books', ''), { '/student': page('Lamps', body) }));
-    expect(looked.offers).toEqual([{ groups: ['students'], said: 'Get 40% off your first year.', link: 'https://www.fernwoodbooks.com/student' }]);
+  describe('on a page about the discount of one group', () => {
+    const books = (student, home = '', more = {}) => look('Fernwood Books', at('fernwoodbooks', page('Fernwood Books', home), { '/student': student, ...more }));
+    const offer = '<p>Get 40% off your first year.</p>';
+
+    it('takes the group from the title or the main heading, and a sentence that stands right there', async () => {
+      const found = [{ groups: ['students'], said: 'Get 40% off your first year.', link: 'https://www.fernwoodbooks.com/student' }];
+      expect((await books(page('Lamps', `<h1>Student Discount</h1><p>Read more, pay less.</p>${offer}`))).looked.offers).toEqual(found);
+      expect((await books(page('Fernwood - Student Discount on Books', `<h1>Read more</h1>${offer}`))).looked.offers).toEqual(found);
+    });
+
+    it('gives two offers when two such pages say the same, each with its own page', async () => {
+      const { looked } = await books(page('Student Discount', `<h1>Read</h1>${offer}`), '', { '/military': page('Military Discount', `<h1>Read</h1>${offer}`) });
+      expect(looked.offers.map(({ groups, link }) => [...groups, new URL(link).pathname])).toEqual([['students', '/student'], ['military', '/military']]);
+    });
+
+    it('goes first by a sentence that names the group itself, however plain', async () => {
+      const { looked } = await books(page('Student Discount', `<h1>Student Discount</h1>${offer}<p>We offer discounts to students.</p>`));
+      expect(looked.offers.map(({ said }) => said)).toEqual(['We offer discounts to students.']);
+    });
+
+    it.each([
+      ['the page names a second percentage', page('Student Discount', `<h1>Read</h1>${offer}<p>Save 20% on gifts.</p>`)],
+      ['the front page has the same sentence', page('Student Discount', `<h1>Read</h1>${offer}`), offer],
+      ['the title names two groups', page('Student and Teacher Discount', `<h1>Read</h1>${offer}`)],
+      ['the heading names another group', page('Student Discount', `<h1>For veterans</h1>${offer}`)],
+      ['the title names no discount', page('Students', `<h1>Students</h1>${offer}`)],
+      ['it stands far below the heading', page('Student Discount', `<h1>Read</h1>${'<p>A lamp</p>'.repeat(12)}${offer}`)],
+      ['it is for everyone', page('Student Discount', '<h1>Read</h1><p>Everyone gets 40% off this week.</p>')],
+      ['it is a trial, a newsletter or a yearly plan', page('Student Discount', '<h1>Read</h1><p>Start your trial and save 40%.</p><p>Join our newsletter for 40% off.</p><p>Save 40% with the yearly plan.</p>')],
+      ['nobody can see it', page('Student Discount', '<h1>Read</h1><script>"Get 40% off your first year."</script><!-- Get 40% off your first year. --><template>Get 40% off your first year.</template>')],
+      ['only the address and a menu name the group', page('Books', `<a href="/student">Student discount</a><h1>Read</h1>${offer}`)]
+    ])('shows nothing when %s', async (_, student, home) => {
+      expect((await books(student, home)).looked.state).toBe('nothing');
+    });
   });
 
   it('leaves out the last piece of a page that was too long to read whole', async () => {
@@ -268,6 +297,20 @@ describe('what a look gives back', () => {
       expect(isLooked(await lookFor(ask, { get }))).toBe(true);
     }
   });
+
+  it('is never kept busy by a page that was made for that', async () => {
+    const fill = (text, letters = 1_500_000) => text.repeat(Math.ceil(letters / text.length)).slice(0, letters);
+    const links = Array.from({ length: 30_000 }, (_, i) => `<a href="/student-${i}">Student ${i}</a>`).join('');
+    const nasty = ['<', '<script', '<a href="', '<a href="/student">', '<h1>', '<span>a</span>', '&#9', ' ', 'a', 'a! ', '<p>Seniors:</p><p>$5</p>', '<p>Students save 20% on all books.</p>', `<p>${fill('a-', 300)} $5 students</p>`].map((text) => [fill(text), '']);
+    nasty.push([links, `User-agent: *\nDisallow: /student\n${fill('Disallow: /*s*t*u*d*e*n*t*x\n')}`], [`<title>${fill('for a - ')}`, fill('Disallow: /*a\n')]);
+    for (const [body, rules] of nasty) {
+      const began = performance.now();
+      const looked = await lookFor({ site: 'ironwood.example' }, { get: async (url) => (url.endsWith('/robots.txt') ? { status: 200, url, type: 'text/plain', text: rules } : { status: 200, url, type: 'text/html', text: body }) });
+      expect(isLooked(looked)).toBe(true);
+      // Each takes less than half a second on a usual machine, and took up to twenty-five before there were limits.
+      expect(performance.now() - began, body.slice(0, 40)).toBeLessThan(4000);
+    }
+  }, 60_000);
 
   it('writes nothing to a log and asks nothing by itself', async () => {
     const spies = [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error'), vi.spyOn(globalThis, 'fetch')];

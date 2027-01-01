@@ -1,49 +1,53 @@
 import { MOST } from './answer.mjs';
 import { partsOf } from './names.mjs';
-import { KIND, isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
+import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
 
 /**
- * Offers on a page that is about one group. There the title or the main heading says who is meant, "Student Discount",
- * and the sentence below it only says what they get: "Get 50% off your first year."
+ * Offers on a page that is about the discount of one group. There the title or the main heading says who is meant,
+ * "Student Discount", and the sentence below it only says what they get: "Get 50% off your first year."
+ * This is narrow on purpose, because such a sentence does not prove by itself whom it is for:
+ * - the title or the heading names one group together with a word like discount, offer or pricing;
+ * - the sentence stands right at the heading and names a percentage off, the only percentage on the page;
+ * - the front page does not have the same sentence, or it would be a banner for everybody.
  */
 
 /** So many pieces of text from the main heading on can belong to it. Further down a page speaks of other things. */
 const NEAR = 10;
 
-/** A heading that is a group and its offer, and nothing else beside them: 'Student Discount', 'Savings for Military & Veterans'. */
-const IS_ABOUT = [
-  new RegExp(`\\bG (?:W|C|${KIND})\\b`),
-  /\b(?:for|to) (?:(?:all|our|verified|eligible|active) )*G/,
-  /^(?:the |our )?G(?:(?: ?[,&/] ?| and | or )G)*$/
-];
+const LOWER = '(?:W|C|offers?|deals?|pricing|prices?|rates?|savings|specials?)';
+/** 'Student Discount', 'Savings for Veterans'. In a shape, W is the word 'discount' and G the group. */
+const IS_ABOUT = new RegExp(`\\bG(?:['’]s?)? ${LOWER}\\b|\\b${LOWER} (?:for|to) (?:(?:all|our|eligible|active|verified) )?G`);
 
 /** What everybody can have, also on a page about a group: a trial, a first order, a yearly plan, a gift. */
-const FOR_ALL = /\b(?:trials?|free for \d+ days?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code)\b/;
-/** A price alone can be anybody's. It is theirs when the sentence tells them to take it. */
-const IS_CALL = /^(?:get|try|join|enjoy|pay|subscribe|start|unlock|claim|save|take|receive|only|just)\b/;
+const FOR_ALL = /\b(?:trials?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code)\b/i;
 
-/** The groups that the title and the main heading of a page name, or none when the page is about more than them. */
-export function groupsAbout({ title, blocks, head }) {
-  const heads = head ? blocks.slice(head.from, head.to).join(' ') : '';
-  for (const text of [heads, ...partsOf(title)]) {
-    const { shape, groups } = shapeOf(text);
-    if (groups.length && !/[XO]/.test(shape) && IS_ABOUT.some((way) => way.test(shape))) return [...new Set(groups)].slice(0, MOST.groups);
-  }
-  return [];
+const percentsIn = (text) => [...text.matchAll(/(\d{1,3}(?:\.\d{1,2})?) ?(?:%|percent\b)/gi)].map(([, number]) => Number(number));
+
+/** The one group whose discount a page is about, or undefined. */
+export function groupAbout({ title, blocks, head }) {
+  const heading = head ? blocks.slice(head.from, head.to).join(' ').slice(0, 300) : '';
+  const shapes = [heading, title, ...partsOf(title)].map(shapeOf);
+  const named = new Set(shapes.flatMap(({ groups }) => groups));
+  return named.size === 1 && shapes.some(({ shape }) => IS_ABOUT.test(shape) && !/[XO]/.test(shape)) ? [...named][0] : undefined;
+}
+
+function isOfferHere(said) {
+  if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || said.endsWith('?')) return false;
+  const { shape } = shapeOf(said);
+  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said);
 }
 
 /**
- * The offers that stand right at the heading of a page about a group, and do not name that group themselves.
+ * The offers that stand right at the heading of a page about the discount of a group, and do not name that group.
  * @param {import('./html.mjs').Seen} seen
+ * @param {Set<string>} onHome  The sentences of the front page.
  * @returns {import('./sentences.mjs').Offer[]}
  */
-export function offersUnderHeading(seen) {
-  const groups = groupsAbout(seen);
-  if (!groups.length || !seen.head) return [];
-  return seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn).filter((said) => {
-    if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || said.endsWith('?')) return false;
-    const { shape } = shapeOf(said);
-    if (/[GXOT]/.test(shape) || isAgainst(said, shape) || FOR_ALL.test(shape) || FOR_ALL.test(said.toLowerCase())) return false;
-    return /C/.test(shape) ? /\d/.test(said) || /\bhalf\b/i.test(said) : /P/.test(shape) && IS_CALL.test(shape);
-  }).map((said) => ({ groups, said, score: 12 + (isWhole(said) ? 3 : 0) - said.length / 60 }));
+export function offersUnderHeading(seen, onHome) {
+  const group = seen.head ? groupAbout(seen) : undefined;
+  if (!group || new Set(seen.blocks.flatMap(percentsIn)).size !== 1) return [];
+  return seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn)
+    .filter((said) => !onHome.has(said) && isOfferHere(said))
+    // Far below every other score: a sentence that names the group itself always goes first.
+    .map((said) => ({ groups: [group], said, score: (isWhole(said) ? 3 : 0) - said.length / 60 - 100 }));
 }

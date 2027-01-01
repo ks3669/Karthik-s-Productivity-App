@@ -8,6 +8,14 @@
 /** Our name as sites see it, without the version behind it. */
 export const CLIENT = 'price-page-check';
 
+/**
+ * Anybody can write such a file, also one that is made to keep the server busy. So only its first part is read, as much
+ * as the standard for these files (RFC 9309) asks for at least. The longest of 122 real files had 17,000 letters and
+ * 531 rules. Where far more rules are for us than that, they cannot be checked in time, and nothing is asked there.
+ */
+const MOST_LETTERS = 500_000;
+const MOST_RULES = 5_000;
+
 /** One way of writing for the same address: '%7e' is '~', and letters outside of English are written as codes. */
 function spell(path) {
   return path
@@ -18,10 +26,14 @@ function spell(path) {
     .replace(/[^\0-\x7f]+/g, (letters) => encodeURIComponent(letters.toWellFormed()));
 }
 
-/** True when an address begins with what the rule says. It walks once through the address, however many stars there are. */
-function fits(rule, path) {
+/** A rule cut at its stars, so that this is done once and not again for every address. */
+function partsOf(rule) {
   const toEnd = rule.endsWith('$');
-  const parts = (toEnd ? rule.slice(0, -1) : rule).split('*');
+  return { toEnd, parts: (toEnd ? rule.slice(0, -1) : rule).replace(/\*{2,}/g, '*').split('*') };
+}
+
+/** True when an address begins with what the rule says. It walks once through the address, however many stars there are. */
+function fits({ toEnd, parts }, path) {
   if (!path.startsWith(parts[0])) return false;
   let at = parts[0].length;
   if (parts.length === 1) return !toEnd || at === path.length;
@@ -62,14 +74,21 @@ export function readRules(text) {
   const groups = groupsIn(text);
   const isFor = (name) => groups.filter(({ names }) => names.includes(name));
   const ours = isFor(CLIENT);
-  const rules = (ours.length ? ours : isFor('*')).flatMap((group) => group.rules);
-  return (url) => {
+  const all = (ours.length ? ours : isFor('*')).flatMap((group) => group.rules);
+  if (all.length > MOST_RULES) return (url) => new URL(url).pathname === '/robots.txt';
+  // The longest first, and of two that are equally long the one that allows: so the first that fits decides.
+  const rules = all.toSorted((one, other) => other.rule.length - one.rule.length || Number(other.allows) - Number(one.allows))
+    .map(({ allows, rule }) => ({ allows, ...partsOf(rule) }));
+  const known = new Map();
+  const mayRead = (url) => {
     const { pathname, search } = new URL(url);
     if (pathname === '/robots.txt') return true;
     const path = spell(pathname + search);
-    const [first] = rules.filter(({ rule }) => fits(rule, path))
-      .sort((one, other) => other.rule.length - one.rule.length || Number(other.allows) - Number(one.allows));
-    return !first || first.allows;
+    return rules.find((rule) => fits(rule, path))?.allows ?? true;
+  };
+  return (url) => {
+    if (!known.has(url)) known.set(url, mayRead(url));
+    return known.get(url);
   };
 }
 
@@ -80,8 +99,11 @@ export function readRules(text) {
  * @returns {(url: string) => boolean}
  */
 export function rulesFrom({ status, text, cut }) {
-  // Of a file that was cut off, the last line may be half a rule.
-  if (status >= 200 && status < 300) return readRules(cut ? text.slice(0, Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r'), 0)) : text);
+  if (status >= 200 && status < 300) {
+    const first = text.slice(0, MOST_LETTERS);
+    // Of a file that was cut off, the last line may be half a rule.
+    return readRules(cut || text.length > MOST_LETTERS ? first.slice(0, Math.max(first.lastIndexOf('\n'), first.lastIndexOf('\r'), 0)) : first);
+  }
   const isUnknown = status === 0 || status === 429 || status >= 500;
   return () => !isUnknown;
 }
