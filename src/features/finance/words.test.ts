@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { accountWords, count, dayWords, dollars, monthBefore, monthWords, roughly, signed, spanWords, sumWords, weekdayWords } from './words';
+import { accountWords, count, dayWords, dollars, inTime, levelWords, monthBefore, monthWords, shareWords, signed, spanWords, sumWords, timeWords, weekdayWords, wholeDollars } from './words';
 
 it('writes money with cents, a plus for what came in and nothing for what went out', () => {
   expect(dollars(123456)).toBe('$1,234.56');
@@ -17,10 +17,18 @@ it('says what some lines add up to, and never hides that there were both kinds',
   expect(sumWords([])).toBe('$0.00');
 });
 
-it('writes a scale in full below ten thousand dollars and short above', () => {
-  expect(roughly(200_000, 400_000)).toBe('$2,000');
-  expect(roughly(2_000_000, 2_000_000)).toBe('$20K');
-  expect(roughly(0, 2_000_000)).toBe('$0');
+it('writes round amounts short, and shares without hiding a small one', () => {
+  expect([50_000, 100_000, 150_000, 2_000_000, 150_000_000, -50_000].map(levelWords)).toEqual(['$500', '$1k', '$1.5k', '$20k', '$1.5m', '-$500']);
+  expect(wholeDollars(195592)).toBe('$1,956');
+  expect([0.2105, 0.004, 0, 1].map(shareWords)).toEqual(['21%', '<1%', '0%', '100%']);
+});
+
+it('names one month and several months', () => {
+  expect(timeWords(['2026-12'])).toBe('December 2026');
+  expect(timeWords(['2026-10', '2026-11', '2026-12'])).toBe('Oct to Dec 2026');
+  expect(timeWords(['2026-11', '2026-12', '2027-01'])).toBe('Nov 2026 to Jan 2027');
+  expect(inTime(['2026-12'])).toBe('in December 2026');
+  expect(inTime(['2026-10', '2026-12'])).toBe('from Oct to Dec 2026');
 });
 
 it('writes days and months as the calendar has them, in every time zone', () => {
