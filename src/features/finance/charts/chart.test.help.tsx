@@ -54,7 +54,7 @@ export function showChart(Chart: ComponentType<ChartProps>) {
       ));
     },
     /** What the line above the drawing says right now. */
-    reading: () => [...host.querySelectorAll('.finance-steady > :not([aria-hidden]) > .finance-reading > * > *')].map(({ textContent }) => clean(textContent)).join(' | '),
+    reading: () => [...host.querySelectorAll('.finance-reading > :not([aria-hidden]) > *')].map(({ textContent }) => clean(textContent)).join(' | '),
     /** The mouse goes to a place without a press. 0 is the left end, 1 the right one. */
     look: (part: number) => send('pointermove', { clientX: part * WIDTH }),
     press: (part: number) => send('pointerdown', { clientX: part * WIDTH, buttons: 1 }),
