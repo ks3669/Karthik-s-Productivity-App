@@ -100,6 +100,9 @@ async function answerFor(ask, sender) {
  * Looks at a company's own price pages for a lower price for a group of people. The question is only the company's
  * name. It is for everybody, also without an account, so it reads no cookie and no sign-in. It saves nothing and
  * writes nothing to a log, also not when something fails.
+ *
+ * Vercel has records of its own that we cannot empty: for a short time its dashboard can show the owner of the site
+ * which websites a function has called. The name of a company can be guessed from that, but not who asked.
  */
 export default async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
