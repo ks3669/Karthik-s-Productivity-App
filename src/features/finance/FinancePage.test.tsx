@@ -431,7 +431,9 @@ describe('the time that the page shows', () => {
   });
 
   it('leaves the cents out of all three numbers where they have no room', async () => {
-    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    const wide = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, this.parentElement?.matches('.finance-sum-room') ? 290 : 280, 20);
+    });
     await open(small);
     wide.mockRestore();
     expect(numbers()).toEqual(['$2,148', '$1,528', '$620']);
