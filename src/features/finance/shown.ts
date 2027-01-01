@@ -98,10 +98,10 @@ const has = <T>(all: readonly T[], one: T, but?: boolean): boolean => all.includ
 /** What is counted by the same rules as the numbers of the charts, so what a chart leads to adds up to what it showed. */
 type Counting = Exclude<Only, { by: 'merchant' | 'rows' | 'source' }>;
 
-/** The sides that the chart itself has counted with. A square counts its day alone, the line of 'Over time' the whole stretch. */
+/** The sides that the chart itself has counted with. A purchase stays in the square of its day also when more came back for it later. */
 function sidesFor(rows: readonly Transaction[], span: Span, only: Counting): typeof countedAs {
   if (only.by === 'step') return sidesInStep(rows, span, only);
-  return sidesOf(rows, only.by === 'day' && !only.follow ? { from: only.day, to: only.day } : span);
+  return only.by === 'day' && !only.follow ? countedAs : sidesOf(rows, span);
 }
 
 function isInTime({ date }: Transaction, only: Counting): boolean {

@@ -317,22 +317,25 @@ export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7)
 /** The part of the days with spending that took less, for the levels 2, 3 and 4. Half of all days are in level 1. */
 const LEVELS = [0.5, 0.8, 0.94];
 
-/** Every day of the stretch up to today, with what went out on it. */
+/**
+ * Every day of the stretch up to today, with what went out on it, less what shops paid back on it. All days together are 'Out'.
+ * Only when more came back in a category than was spent on it, they are not: 'Out' leaves that category away, but what was
+ * bought on a day stays there, or the day of a big purchase would look empty.
+ */
 export function daysOf(rows: readonly Transaction[], stretch: Stretch, today: Day): DaySquare[] {
   const here = within(rows, stretch);
   const byDay = linesByDay(here);
   const from = numberOf(stretch.from);
   const days = Array.from({ length: knownDays(here, stretch, today) }, (_, index) => {
     const day = dayOf(from + index);
-    const lines = byDay.get(day) ?? [];
-    const purse = purseOf(lines);
-    return { day, out: purse.out, count: lines.filter(row => row.amount < 0 && purse.sideOf(row).as === 'out').length };
+    const lines = (byDay.get(day) ?? []).filter(row => countedAs(row).as === 'out');
+    return { day, out: lines.reduce((sum, { amount }) => sum - amount, 0), count: lines.filter(({ amount }) => amount < 0).length };
   });
-  const spent = days.map(({ out }) => out).filter(Boolean).sort((a, b) => a - b);
+  const spent = days.map(({ out }) => out).filter(out => out > 0).sort((a, b) => a - b);
   const lower = new Map<Cents, number>();
   spent.forEach((out, index) => { if (!lower.has(out)) lower.set(out, index); });
   const levelOf = (out: Cents): DaySquare['level'] => {
-    if (!out) return 0;
+    if (out <= 0) return 0;
     if (out === spent[spent.length - 1]) return 4;
     const part = (lower.get(out) ?? 0) / (spent.length - 1);
     return (1 + LEVELS.filter(bar => part >= bar).length) as DaySquare['level'];

@@ -331,6 +331,7 @@ export interface Flow {
 /** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, among the most of this stretch. */
 export interface DaySquare {
   day: Day;
+  /** Below zero when more came back on this day than went out. The level is 0 then. */
   out: Cents;
   count: number;
   level: 0 | 1 | 2 | 3 | 4;

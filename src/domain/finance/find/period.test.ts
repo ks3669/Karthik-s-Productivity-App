@@ -4,7 +4,7 @@ import { thisMonth, whereItWent } from './charts';
 import { dayOf, monthOf, numberOf } from './days';
 import { dice, line, madeUpAccount } from './madeUp.test.help';
 import { daysOf, flowOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum } from './period';
-import { REST } from './sums';
+import { REST, countedAs, sidesOf } from './sums';
 
 const PERIODS: Period[] = ['month', '3m', '6m', 'year'];
 const FOLLOW = ['out', 'in', 'left'] as const;
@@ -116,11 +116,22 @@ describe('everything adds up, in every stretch', () => {
     });
   });
 
-  it('the days to all that went out, when nothing came back', () => {
-    for (const rows of LIVES.slice(-2)) for (const period of PERIODS) {
-      const stretch = stretchOf('2026-12', period);
-      expect(sum(daysOf(rows, stretch, LATER).map(({ out }) => out))).toBe(stretchSum(rows, stretch).out);
-    }
+  it('the days to all that went out, and each day to the same as the line over time', () => {
+    let [same, turned] = [0, 0];
+    each((rows, stretch) => {
+      const days = daysOf(rows, stretch, LATER);
+      const sideOf = sidesOf(rows, stretch);
+      // the one exception: a category in which more came back than was spent is money in, but its purchases stay on their days
+      if (rows.some(row => row.date >= stretch.from && row.date <= stretch.to && sideOf(row).as !== countedAs(row).as)) {
+        turned++;
+        return;
+      }
+      same++;
+      expect(sum(days.map(({ out }) => out))).toBe(stretchSum(rows, stretch).out);
+      expect(days.map(({ out }) => out)).toEqual(runningOf(rows, stretch, 'out', LATER).map(({ added }) => added));
+    });
+    expect(same).toBeGreaterThan(20);
+    expect(turned).toBeGreaterThan(20);
   });
 });
 
@@ -285,9 +296,18 @@ describe('over time and day by day, up to today', () => {
     expect(level([300, 300, 300])).toEqual([4, 4, 4]);
     expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4]);
   });
-  it('has the spending of a day alone, without what came back for another one', () => {
-    const back = [line('2026-12-05', 'H-E-B #1', -4000, 'Groceries'), line('2026-12-05', 'TARGET 1 REFUND', 9000, 'Shopping'), line('2026-12-06', 'TARGET 1 REFUND', 100, 'Shopping')];
-    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 4000, count: 1, level: 4 }, { day: '2026-12-06', out: 0, count: 0, level: 0 }]);
+  it('takes what came back off its day, also below zero', () => {
+    const back = [
+      line('2026-12-01', 'HARBOR OUTFITTERS', -12000, 'Shopping'), line('2026-12-05', 'H-E-B #1', -14909, 'Groceries'),
+      line('2026-12-05', 'HARBOR OUTFITTERS REFUND', 5900, 'Shopping'), line('2026-12-06', 'HARBOR OUTFITTERS REFUND', 100, 'Shopping')
+    ];
+    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 9009, count: 1, level: 1 }, { day: '2026-12-06', out: -100, count: 0, level: 0 }]);
+  });
+  it('keeps a big purchase on its day when even more came back in that category', () => {
+    const laptops = [line('2026-12-05', 'BEST BUY 1', -200000, 'Shopping'), line('2026-12-24', 'BEST BUY 1 REFUND', 250000, 'Shopping')];
+    expect(stretchSum(laptops, december)).toMatchObject({ in: 50000, out: 0 });
+    const days = daysOf(laptops, december, '2026-12-31');
+    expect([days[4], days[23]]).toEqual([{ day: '2026-12-05', out: 200000, count: 1, level: 4 }, { day: '2026-12-24', out: -250000, count: 0, level: 0 }]);
   });
 });
 
