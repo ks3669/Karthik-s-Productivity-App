@@ -5,16 +5,17 @@ import { onTop, settled } from './leaves.mjs';
 // The card with the five charts. What a chart says is counted again from the file of the bank, and what it leads to has
 // to add up to what it said. `finance.mjs` calls this on its way, so every request is read here as well.
 
-const NAMES = ['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day'];
-const CHARTS = NAMES.filter(name => !['In and out', 'Over time'].includes(name)); // TODO-KAVI
+const CHARTS = ['Where it went', 'In and out', 'Over time', 'Money flow', 'Day by day'];
 /** What the switch says, what the page calls that time, and its first month. The statement ends in December. */
 export const TIMES = [['Month', 'December 2026', '2026-12'], ['3 months', 'Oct to Dec 2026', '2026-10'], ['6 months', 'Jul to Dec 2026', '2026-07'], ['Year', 'Jan to Dec 2026', '2026-01']];
 
 const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
-const amountsIn = words => (words.match(/\$[\d,]+(?:\.\d\d)?/g) ?? []).map(cents);
+const amountsIn = words => (words.match(/-?\$[\d,]+(?:\.\d\d)?/g) ?? []).map(cents);
 
 const card = page => page.locator('.finance-card');
-const reading = ({ page, words }) => words(card(page).locator('.finance-reading'));
+/** The line above the drawing. In two charts the longest it can become stands unseen behind it, so that nothing moves. */
+const line = page => card(page).locator('.finance-reading:not([aria-hidden] *)');
+const reading = ({ page, words }) => words(line(page));
 /** All parts of the drawing that can be pressed, without the list beside it, which says the same again. */
 const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *)');
 
@@ -91,7 +92,28 @@ async function follow({ page, press, name, words }, button, where) {
   const [one = 0, other = 0] = amountsIn(said);
   return { all: amountsIn(said), net: Math.abs(one - other) };
 }
-const way = (page, words) => card(page).locator('.finance-reading').getByRole('button', { name: words });
+const way = (page, words) => line(page).getByRole('button', { name: words });
+
+/** A chart with one place after the other, from left to right. Goes through all of them with the arrow key and gives what each says. */
+async function along(page) {
+  const plot = card(page).getByRole('slider');
+  await plot.focus();
+  await page.keyboard.press('Home');
+  const said = [];
+  for (let left = Number(await plot.getAttribute('aria-valuemax')); left; left -= 1) {
+    said.push(await plot.getAttribute('aria-valuetext'));
+    await page.keyboard.press('ArrowRight');
+  }
+  return said;
+}
+/** A press of the finger or the mouse on one of so many places. `isEnd` is true when the first and the last stand at the very ends. */
+async function pressPlace({ page, screen }, at, many, isEnd) {
+  const plot = card(page).getByRole('slider');
+  await plot.scrollIntoViewIfNeeded();
+  const { width, height } = await plot.boundingBox();
+  const position = { x: isEnd ? Math.min(width - 1, Math.max(1, (width * at) / (many - 1))) : (width * (at + 0.5)) / many, y: height / 2 };
+  await (screen.hasTouch ? plot.tap({ position }) : plot.click({ position }));
+}
 
 /** One press in each chart that leads to its lines. */
 const leads = {
@@ -103,6 +125,34 @@ const leads = {
     await press(parts(page).nth(1));
     assert.equal(amountsIn(await reading(app))[0], amounts[1], `${where}: the line says what the box says`);
     assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, amounts[1], `${where}: the lines of the second box add up to it`);
+  },
+  async 'In and out'(app, where, counted) {
+    const { page } = app;
+    const steps = (await along(page)).map(amountsIn);
+    for (const [at, side] of ['in', 'out'].entries())
+      assert.equal(steps.reduce((sum, step) => sum + (step[at] ?? 0), 0), counted[side], `${where}: money ${side} of all columns together`);
+    // The week or month in which most went out.
+    const most = steps.reduce((best, [, out = 0], at) => (out > (steps[best][1] ?? 0) ? at : best), 0);
+    await pressPlace(app, most, steps.length);
+    assert.deepEqual(amountsIn(await reading(app)), steps[most], `${where}: the line says what the pressed columns say`);
+    assert.equal((await follow(app, way(page, /^Show this (week|month)$/), where)).net, Math.abs(steps[most][2]), `${where}: its lines add up to it`);
+  },
+  async 'Over time'(app, where, counted) {
+    const { page, press } = app;
+    for (const [name, sum] of [['Money in', counted.in], ['What is left', counted.in - counted.out], ['Money out', counted.out]]) {
+      await press(card(page).getByRole('button', { name: /^What the line follows: / }));
+      await press(card(page).getByRole('option', { name, exact: true }));
+      await settled(page);
+      const days = await along(page);
+      assert.equal(amountsIn(days.at(-1))[0], sum, `${where}: the line of "${name}" ends at the number on top of the page`);
+      if (name !== 'Money out') continue;
+      // The day on which the line goes up most.
+      const up = days.map((words, at) => amountsIn(words)[0] - (at ? amountsIn(days[at - 1])[0] : 0));
+      const most = up.indexOf(Math.max(...up));
+      await pressPlace(app, most, days.length, true);
+      assert.equal(amountsIn(await reading(app))[0], amountsIn(days[most])[0], `${where}: the line says what the pressed day says`);
+      assert.equal((await follow(app, way(page, /^Show this day, /), where)).net, up[most], `${where}: the lines of that day add up to what it changed`);
+    }
   },
   async 'Money flow'(app, where, counted) {
     const { page } = app;
@@ -118,7 +168,7 @@ const leads = {
   async 'Day by day'(app, where, { out }) {
     const { page, press } = app;
     const labels = await parts(page).evaluateAll(all => all.map(one => one.ariaLabel));
-    const amounts = labels.map(label => amountsIn(label)[0] ?? 0);
+    const amounts = labels.map(label => (/more came back/.test(label) ? -1 : 1) * (amountsIn(label)[0] ?? 0));
     assert.equal(amounts.reduce((sum, amount) => sum + amount, 0), out, `${where}: all days together are what went out`);
     const most = amounts.indexOf(Math.max(...amounts));
     await press(parts(page).nth(most));
@@ -127,20 +177,21 @@ const leads = {
   }
 };
 
-/** What each box of "Where it went" says, by its name. */
-const boxes = page => parts(page).evaluateAll(all => Object.fromEntries(all.map(one => one.ariaLabel.match(/^(.+?) (\$[\d,.]+\d)/).slice(1))));
+/** What a chart says about each kind of spending, by its name. */
+const kinds = page => parts(page).evaluateAll(all => Object.fromEntries(all.filter(one => one.closest('ul')?.ariaLabel !== 'Came from')
+  .map(one => one.ariaLabel.match(/^(.+?),? (\$[\d,.]+\d)/).slice(1))));
 
 /** Somebody says what a line is. The charts are right at once, without a new start, and as it was counted from the file. */
-export async function chartFollows(app, correct, exportedLines) {
+export async function chartFollows(app, chart, correct, exportedLines) {
   const { page, name } = app;
-  await choose(app, 'Where it went');
-  const before = await boxes(page);
+  await choose(app, chart);
+  const before = await kinds(page);
   await correct();
-  const after = await boxes(page);
+  const after = await kinds(page);
   assert.notDeepEqual(after, before, `${name}: the chart changes with the category, at once`);
   const sums = {};
   for (const { date, category, amount } of await exportedLines()) if (date.startsWith('2026-12')) sums[category || 'No category'] = (sums[category || 'No category'] ?? 0) - amount;
-  for (const [label, amount] of Object.entries(after)) if (label !== 'Everything else') assert.equal(cents(amount), sums[label], `${name}: "${label}" is what its lines add up to`);
+  for (const [label, amount] of Object.entries(after)) if (!['Everything else', 'Left'].includes(label)) assert.equal(cents(amount), sums[label], `${name}: "${label}" is what its lines add up to`);
 }
 
 /** On the calendar with that day, and back. The page has the same chart and the same time as before, also after a new start. */
@@ -186,7 +237,7 @@ export async function onlyKeys({ page, name, words }) {
   for (const chart of CHARTS) {
     await key('ArrowDown');
     assert.equal((await focused()).isOption, true, `${name}: an arrow key opens the list of charts`);
-    await key('Home', ...Array(NAMES.indexOf(chart)).fill('ArrowDown'), 'Enter');
+    await key('Home', ...Array(CHARTS.indexOf(chart)).fill('ArrowDown'), 'Enter');
     assert.equal((await focused()).label, `Chart: ${chart}`, `${name}: Enter takes ${chart}, and the keyboard is back on its name`);
     await settled(page);
     const first = await reading({ page, words });
@@ -198,7 +249,7 @@ export async function onlyKeys({ page, name, words }) {
     }
     assert(new Set([first, ...said]).size > 2, `${name}: the arrow keys go through ${chart}, which began at ${stop} and said ${said.join(' | ')}`);
     // A day on which nothing went out leads nowhere, so the keyboard goes on to one that does.
-    for (let i = 0; i < 9 && !await way(page, /^Show this day$/).count() && chart === 'Day by day'; i += 1) await key('ArrowLeft');
+    for (let i = 0; i < 9 && ['Over time', 'Day by day'].includes(chart) && !await way(page, /^Show this day/).count(); i += 1) await key('ArrowLeft');
     await key('Enter');
     await until(() => page.evaluate(() => document.activeElement?.id === 'finance-lines'), `${name}: Enter leads from ${chart} to its lines`);
     await page.getByRole('button', { name: 'Show all lines', exact: true }).focus();

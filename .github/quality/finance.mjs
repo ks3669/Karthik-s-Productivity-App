@@ -297,7 +297,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   assert.deepEqual(lines.map(key).sort(), statement.map(key).sort(), `${name}: the file has every line of the statement`);
   assert(lines.filter(({ company }) => company === 'Netflix').length === 3, `${name}: Netflix is known by its name`);
 
-  await chartFollows(app, () => coffeeIsFun(app), () => exported(app));
+  await chartFollows(app, screen === DESKTOP ? 'Where it went' : 'Money flow', () => coffeeIsFun(app), () => exported(app));
   await settled(page);
   assert.deepEqual(await canUse(app, '.finance'), [], `${name}: the page can be read and pressed`);
 
