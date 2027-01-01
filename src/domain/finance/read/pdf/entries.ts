@@ -129,15 +129,18 @@ function moneyOf(amounts: readonly Amount[], columns: readonly Column[]): Pick<E
 }
 
 /** Leaves out what stands beside the table, like a box with the telephone number of the bank. */
-function inTable(words: readonly Piece[], columns: readonly Column[], height: number): Piece[] {
-  if (!isMoneyFirst(columns)) return words.filter(({ x }) => x < endOf(columns, height));
+function inTable(words: readonly Piece[], columns: readonly Column[], height: number): readonly Piece[] {
+  if (!isMoneyFirst(columns)) {
+    const end = endOf(columns, height);
+    return words.every(({ x }) => x < end) ? words : words.filter(({ x }) => x < end);
+  }
   // here the words come last, and a long one can go on far behind their name
   const beside = words.findIndex((word, at) => at > 0 && word.x > (columns.find(({ role }) => role === 'words')?.x ?? 0) && gapBefore(words, at) > 3 * height);
-  return beside < 0 ? [...words] : words.slice(0, beside);
+  return beside < 0 ? words : words.slice(0, beside);
 }
 
 /** The amounts of a row without its day, and its words. */
-function partsOf(words: readonly Piece[], columns: readonly Column[]): { amounts: Amount[]; texts: readonly Piece[] } {
+function partsOf(words: readonly Piece[], columns: readonly Column[]): { amounts: readonly Amount[]; texts: readonly Piece[] } {
   if (isMoneyFirst(columns)) {
     const amounts = firstAmounts(words);
     return { amounts, texts: words.slice(amounts.at(-1)?.to ?? 0) };
@@ -158,8 +161,9 @@ function take(reading: Reading, row: PaperRow, words: readonly Piece[], about: P
   if (BALANCE.test(description) || (about.isUndated && (TOTAL.test(description) || SUM.test(description)))) return false;
   if (!/\p{L}/u.test(description)) {
     // only numbers: days with their balances, or checks below a title that was not understood
-    const hasDay = !about.isUndated || words.some((_, at) => dayAt(textsOf(words), at));
-    if (hasDay && amounts.length) reading.found.push({ page: row.page, rows: [reading.at], day: about.day, description: textsOf(words).join(' ') });
+    const all = textsOf(words);
+    const hasDay = !about.isUndated || all.some((_, at) => dayAt(all, at));
+    if (hasDay && amounts.length) reading.found.push({ page: row.page, rows: [reading.at], day: about.day, description: all.join(' ') });
     return false;
   }
   const entry: Entry = {
