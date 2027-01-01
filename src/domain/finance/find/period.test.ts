@@ -160,6 +160,17 @@ describe('where it went', () => {
     // the month of the refund alone has it as money in, as before
     expect(stretchSum(rows, stretchOf('2026-12', 'month'))).toMatchObject({ in: 41280, out: 700 });
   });
+  it('puts the lines of a category that adds up to nothing into no other category', () => {
+    const shops = [line('2026-12-20', 'MACYS', -5000, 'Shopping', { company: 'Macys' }), line('2026-12-22', 'NORDSTROM REFUND', 5000, 'Shopping', { company: 'Nordstrom' })];
+    const health = [line('2026-12-03', 'OAK PHARMACY', -3000, 'Health', { company: 'Oak Pharmacy' }), line('2026-12-04', 'BRIGHT DENTAL', -4000, 'Health', { company: 'Bright Dental' })];
+    const rows = [line('2026-12-02', 'H-E-B #1', -20000, 'Groceries'), ...health, ...shops];
+    const last = partsOf(rows, stretch).at(-1)!;
+    expect([last.label, last.count, last.inside.map(({ label, amount }) => [label, amount])]).toEqual(['Health', 2, [['Bright Dental', 4000], ['Oak Pharmacy', 3000]]]);
+    // with 'Everything else' beside it they are there, where the list has them too
+    const few = partsOf(rows, stretch, 1);
+    expect(few.map(({ label, amount, count }) => [label, amount, count])).toEqual([['Groceries', 20000, 1], ['Everything else', 7000, 3]]);
+    expect(partsOf(shops, stretch)).toEqual([]);
+  });
   it('never draws a company below zero: it goes to the others', () => {
     const rows = [shop('2026-10-02', 'TARGET 1', -50000), shop('2026-10-03', 'WALMART 1', -10000), shop('2026-10-04', 'PETCO 1', 2000)];
     expect(partsOf(rows, stretch)[0]?.inside.map(({ label, amount }) => [label, amount])).toEqual([['Target', 50000], [REST, 8000]]);
@@ -172,6 +183,12 @@ describe('where it went', () => {
     expect(inside(8).map(({ label }) => label)).not.toContain(REST);
     expect(inside(9).map(({ label }) => label).filter(label => label === REST)).toHaveLength(1);
     expect([inside(8).length, inside(9).length]).toEqual([8, 8]);
+  });
+  it('puts more companies together when a phone asks for fewer, with all their payments', () => {
+    const rows = [shop('2026-12-02', 'TARGET', -9000), shop('2026-12-02', 'WALMART', -500), shop('2026-12-03', 'COSTCO', -400), shop('2026-12-04', 'PETCO', -300), shop('2026-12-05', 'PETCO', 300)];
+    const few = partsOf(rows, stretch, 7, 1)[0]!;
+    expect(few.inside.map(({ label, amount, count }) => [label, amount, count])).toEqual([['Target', 9000, 1], [REST, 900, 3]]);
+    expect(partsOf(rows, stretch)[0]).toEqual({ ...few, inside: expect.arrayContaining([expect.objectContaining({ label: 'Costco', amount: 400 })]) });
   });
 });
 
@@ -257,7 +274,7 @@ describe('the time before', () => {
     expect(before(groceries('2026-12-30'))).toBeUndefined();
   });
   it('is missing when one of the accounts only begins later', () => {
-    const card = line('2026-12-09', 'TARGET 1', -9000, 'Shopping', { accountId: 'card' });
+    const card = line('2026-12-29', 'TARGET 1', -9000, 'Shopping', { accountId: 'card' });
     expect(before([...groceries('2026-11-03', '2026-12-30'), card])).toBeUndefined();
     expect(before([...groceries('2026-11-03', '2026-12-30'), card, { ...card, id: 'x', date: '2026-10-09' }])).toEqual({ in: 0, out: 1000, left: -1000 });
   });
@@ -267,10 +284,22 @@ describe('the time before', () => {
     const rows = [...groceries('2026-11-03', '2026-12-30'), card, older];
     expect(before(rows)).toBeUndefined();
     expect(runningOf(rows, december, 'out', LATER).some(day => 'before' in day)).toBe(false);
-    expect(before([...rows, { ...card, id: 'now', date: '2026-12-09' }])).toEqual({ in: 0, out: 10000, left: -10000 });
+    expect(before([...rows, { ...card, id: 'now', date: '2026-12-29' }])).toEqual({ in: 0, out: 10000, left: -10000 });
     // an account that only moved money changes nothing, and neither does one that was quiet in both times
     const savings = line('2026-11-15', 'Online Transfer from CHK ...1234', 30000, 'Transfer', { accountId: 'savings' });
     expect(before([...groceries('2026-11-03', '2026-12-30'), savings, older])).toEqual({ in: 0, out: 1000, left: -1000 });
+  });
+  it('is missing when the lines of one account end too early, like a card whose statement closed on the 10th', () => {
+    const on = (accountId: string, ...dates: string[]) => dates.map(date => line(date, 'H-E-B #1', -1000, 'Groceries', { accountId }));
+    const whole = on('one', '2026-11-02', '2026-11-29', '2026-12-04', '2026-12-31');
+    const closed = on('two', '2026-11-03', '2026-11-12', '2026-11-28', '2026-12-10');
+    expect(before([...whole, ...closed])).toBeUndefined();
+    expect(before([...whole, ...closed, ...on('two', '2026-12-28')])).toEqual({ in: 0, out: 5000, left: -5000 });
+    // its next statement says as well that nothing is missing
+    expect(before([...whole, ...closed, ...on('two', '2027-01-09')])).toEqual({ in: 0, out: 5000, left: -5000 });
+    // savings between which only own money moves: nothing of them counts, so nothing can be missing
+    const savings = ['2026-11-15', '2026-12-15'].map(date => line(date, 'Online Transfer from CHK ...1234', 30000, 'Transfer', { accountId: 'savings' }));
+    expect(before([...whole, ...savings])).toEqual({ in: 0, out: 2000, left: -2000 });
   });
   it('has the whole month before on its last day', () => {
     const { rows } = madeUpAccount(2, '2025-03-01', '2026-12-20');
