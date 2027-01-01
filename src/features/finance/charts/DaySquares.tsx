@@ -117,6 +117,8 @@ function Squares({ days, stretch, chosen, onChoose, onPoint, onKeyDown }: Square
             {(isSheet || weekday % 2 === 0) && weekday < (isSheet ? 7 : 5) && name}
           </span>
         ))}
+        {/* The names of the months go away behind this corner when the weeks are moved. */}
+        {!isSheet && <span className="finance-squares-weekday" aria-hidden="true" style={{ gridArea: '1 / 1' }} />}
         {!isSheet && places.filter(({ day }) => day.endsWith('-01')).map(({ day, week }) => (
           <span key={day} className="finance-squares-month" aria-hidden="true" style={{ gridArea: `1 / ${week + 2}` }}>{monthShort(monthOf(day))}</span>
         ))}

@@ -69,6 +69,8 @@
     align-self: stretch;
     display: flex;
     align-items: center;
+    /* In a year the letters are taller than the squares, and the rows would not be equal. */
+    contain: size;
     background: var(--pal-card);
   }
   .finance-squares-sheet > .finance-squares-weekday {
