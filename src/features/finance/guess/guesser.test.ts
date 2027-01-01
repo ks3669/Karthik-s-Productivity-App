@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { keyOf, merchantKey } from '../../../domain/finance/find';
+import { bankLine } from './bankLines';
 import { companyFinder, readCompany } from './companies';
 import { makeGuesser, type GuesserFiles } from './guesser';
 import examples from './guess.examples.json';
 import shipped from './shipped.json';
+import { GUESSER_VERSION } from './version';
 import { readWeights } from './weights';
 
 const reads = vi.hoisted(() => ({ count: 0 }));
@@ -223,5 +226,17 @@ describe('a file that is no model', () => {
   it('is refused', () => {
     expect(() => readWeights(new TextEncoder().encode('<!doctype html><title>Not here</title>').buffer)).toThrow('no file of a model');
     expect(() => readWeights(files.reader.slice(0, 100_000))).toThrow('too short');
+  });
+});
+
+describe('the version', () => {
+  it('goes up when any answer is another one, or people keep the old answers', () => {
+    const more = ['USCIS ELIS 8003755283 DC', 'USCIS I-765 FEE', 'PACER 800-676-6856 TX', 'CITY OF AUSTIN ELECTRIC BILL', 'LATE FEE', 'PAYMENT THANK YOU'];
+    const lines = [...examples.rows.map(({ line: description, in: came }) => ({ description, amount: came ? 5 : -5 })), ...more.map((description) => ({ description, amount: -5 }))];
+    const model = makeGuesser(files, shipped.bar)(lines);
+    const answers = lines.map(({ description, amount }, at) => bankLine(description, amount) ?? model[at]!)
+      .map(({ company = '', category = '' }) => `${company}|${category}`).join('\n');
+    // Other answers? Raise `GUESSER_VERSION`, and then write both here.
+    expect([GUESSER_VERSION, createHash('sha256').update(answers).digest('hex').slice(0, 16)]).toEqual([1, 'be5822a7c72c3532']);
   });
 });
