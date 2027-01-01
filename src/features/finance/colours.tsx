@@ -1,7 +1,5 @@
-import type { Category } from '../../domain/finance/types';
+import type { Kind } from '../../domain/finance/types';
 
-/** What a line can be called in a chart. A payment to a card whose own lines are not here has a name, but is no category. */
-type Kind = Category | 'Credit card';
 type Hue = 'green' | 'orange' | 'teal' | 'pink' | 'purple' | 'yellow' | 'blue' | 'gray';
 
 /**

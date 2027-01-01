@@ -47,7 +47,7 @@ function firstDays(days: Array<[string, Transaction[]]>): Array<[string, Transac
   return end < 0 ? days : days.slice(0, end + 1).map(([day, lines]) => [day, lines.slice(0, MOST_OF_A_DAY)]);
 }
 
-/** The one category that all lines here have, so the heading can have its dot. */
+/** The one kind of spending that all lines here have, so the heading can have its dot. */
 function onlyCategory({ category, only }: Shown): Kind | undefined {
   if (category) return category === NO_CATEGORY ? undefined : category;
   if (only?.by !== 'bar' || only.but || only.categories.length !== 1) return undefined;
