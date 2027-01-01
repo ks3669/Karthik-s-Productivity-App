@@ -172,4 +172,16 @@ describe('Money flow', () => {
     expect(words(host)).toBe('Nothing came in or went out from Oct to Dec 2026.');
     expect(host.querySelector('svg, button')).toBeNull();
   });
+
+  it('on a narrow phone the amounts stand below the names, at all ends or at none', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    const stacked = () => new Set([...host.querySelectorAll('[aria-label="Went to"] .finance-flow-end')].map((one) => one.getAttribute('data-stacked')));
+    await draw();
+    expect(stacked()).toEqual(new Set(['false']));
+    flow = { ...WHOLE, uses: WHOLE.uses.map((one, at) => (at === 1 ? { ...one, label: 'Personal Care & Fitness' } : one)) };
+    await draw();
+    expect(stacked()).toEqual(new Set(['true']));
+    vi.restoreAllMocks();
+  });
 });

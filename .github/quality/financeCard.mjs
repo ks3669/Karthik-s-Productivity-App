@@ -36,6 +36,22 @@ const cutAmounts = page => card(page).evaluate(part => {
   return found;
 });
 
+/**
+ * What is wrong with the names of the money flow: a kind of spending that is cut off, or a band that runs behind its own
+ * words and is thinner than the letters. That looks like a line that crosses them out.
+ */
+const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll('.finance-flow-ends > ul')].flatMap(side => {
+  const bands = part.querySelectorAll(`.finance-flow-bands[data-side="${side.dataset.side}"] > path`);
+  return [...side.children].flatMap((end, at) => {
+    const name = end.querySelector('.finance-flow-name');
+    name.scrollIntoView({ block: 'center' });
+    const [bar, words] = [end.querySelector('i'), name].map(one => one.getBoundingClientRect());
+    const isCrossed = bar.height < 11 && document.elementsFromPoint(words.left + words.width / 2, bar.top + bar.height / 2).includes(bands[at]);
+    const isCut = side.dataset.side === 'to' && name.scrollWidth > name.clientWidth + 1;
+    return [isCut && `"${name.textContent}" is cut off`, isCrossed && `"${name.textContent}" is crossed out by its band`].filter(Boolean);
+  });
+}));
+
 /** What came in and went out in the time that begins with this month. What a shop gives back was not spent, so it is no money in. */
 function countedFrom(statement, month) {
   const lines = statement.filter(({ date, isOwn }) => date >= month && !isOwn);
@@ -192,6 +208,7 @@ const leads = {
   },
   async 'Money flow'(app, where, counted) {
     const { page } = app;
+    assert.deepEqual(await flowFaults(page), [], `${where}: every name can be read`);
     const labels = await parts(page).evaluateAll(all => all.map(one => [one.closest('ul').ariaLabel, one.ariaLabel]));
     for (const [side, whole] of [['Came from', counted.in], ['Went to', counted.out]])
       assert.equal(labels.filter(([at]) => at === side).reduce((sum, [, label]) => sum + amountsIn(label)[0], 0), whole, `${where}: "${side}" adds up`);
@@ -246,7 +263,10 @@ export async function dayInCalendar(app) {
   await choose(app, 'Day by day');
   await press(card(page).locator('[data-day="2026-12-09"]'));
   await press(way(page, 'Open in calendar'));
-  await page.getByText('December 9').or(page.getByText('Dec 9')).first().waitFor();
+  // That day also stands on the card, so the card has to be gone, and the calendar has to have this day open.
+  await card(page).waitFor({ state: 'detached' });
+  // On a phone it is a page of its own that lies on top.
+  await page.locator('.cal-day.is-open[data-day="2026-12-09"]').or(onTop(page).getByText(/\bDec(ember)? 9\b/)).first().waitFor();
   if (await onTop(page).count()) await press(onTop(page).locator('.leaf-back'));
   await go('Finance', card(page));
   assert.equal(await card(page).getByRole('button', { name: 'Chart: Day by day', exact: true }).count(), 1, `${name}: the chart is still the same`);
@@ -282,6 +302,8 @@ export async function staysPut(app) {
       for (const chart of CHARTS) {
         await choose(app, chart);
         await settled(page);
+        const where = `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}`;
+        if (chart === 'Money flow') assert.deepEqual(await flowFaults(page), [], `${where}: every name can be read`);
         const high = () => card(page).evaluate(part => Math.round(part.getBoundingClientRect().height));
         const all = [await high()];
         await card(page).getByRole('slider').or(card(page).locator('button[aria-pressed][tabindex="0"]:not(.finance-beside *)')).first().focus();
@@ -289,7 +311,7 @@ export async function staysPut(app) {
           await page.keyboard.press(key);
           all.push(await high());
         }
-        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}: the card keeps its height`);
+        assert.deepEqual([...new Set(all)], [all[0]], `${where}: the card keeps its height`);
       }
     }
   }

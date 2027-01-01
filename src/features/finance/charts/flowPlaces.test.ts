@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Flow, FlowEnd } from '../../../domain/finance/types';
-import { flowPlaces, type EndPlace } from './flowPlaces';
+import { aroundWords, flowPlaces, type EndPlace } from './flowPlaces';
 
 /** A month with one source and so many kinds of spending. What is over is left. */
 function flowWith(amounts: readonly number[], total: number): Flow {
@@ -36,5 +36,31 @@ describe.each([24, 40])('with %i points for each name', (low) => {
       expect(side[0]!.midFrom).toBeCloseTo(middle.from);
       expect(side.at(-1)!.midTo).toBeCloseTo(middle.to);
     }
+  });
+});
+
+it('a few ends fill the drawing as well as many do', () => {
+  const { height, uses } = flowPlaces(flows['before the model has read anything'], 40);
+  expect(uses[0]!.from).toBeLessThan(10);
+  expect(uses.at(-1)!.to).toBeGreaterThan(height - 10);
+});
+
+describe('a band and its words', () => {
+  const place = (thick: number): EndPlace => ({ end: { label: 'Gas', amount: 5, kind: 'use' }, top: 80, room: 40, from: 100 - thick / 2, to: 100 + thick / 2, midFrom: 0, midTo: thick });
+  const words = { wide: 87, isStacked: false };
+
+  it('a thin one is left out behind its words, and only there', () => {
+    // 200 pixels are 100 parts: 87 for the words, 8 up to them and 5 behind them are half of it.
+    expect(aroundWords(place(4), 'to', words, 200, 450)).toBe('M0 0H100V450H0ZM100 91.0H50V109.0H100Z');
+    expect(aroundWords(place(4), 'from', words, 200, 450)).toBe('M0 0H100V450H0ZM0 91.0H50.0V109.0H0Z');
+  });
+  it('with the amount below the name the hole is two lines high', () => {
+    expect(aroundWords(place(4), 'to', { ...words, isStacked: true }, 200, 450)).toContain('M100 83.0H50V117.0H100Z');
+  });
+  it('words wider than the band leave nothing of it there', () => {
+    expect(aroundWords(place(4), 'to', words, 60, 450)).toContain('M100 91.0H0V109.0H100Z');
+  });
+  it('one that is as high as the letters carries them', () => {
+    expect(aroundWords(place(12), 'to', words, 200, 450)).toBeUndefined();
   });
 });

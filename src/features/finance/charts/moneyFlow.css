@@ -1,8 +1,7 @@
 /* Money flow: soft bands from where the money came from, through one bar that holds all of it, to where it went. */
 @layer components {
   .finance-flow {
-    /* Where the bar in the middle stands. */
-    --flow-middle: 34%;
+    /* Where the bar in the middle stands, `--flow-middle`, comes from the drawing. */
     --flow-bar: 5px;
   }
   /* Every name leads on by itself, so no buttons stand here. */
@@ -126,6 +125,19 @@
   button.finance-flow-end[aria-pressed='true'] > .finance-flow-name {
     font-weight: 600;
   }
+  /* The amount stands below the name where one line has no room for both. */
+  .finance-flow-end[data-stacked='true'] {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  [data-side='to'] > li > .finance-flow-end[data-stacked='true'] {
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .finance-flow-end[data-stacked='true'] > .finance-flow-name {
+    max-width: 100%;
+  }
   @media (hover: hover) {
     button.finance-flow-end:hover > .finance-flow-name {
       text-decoration: underline;
@@ -133,12 +145,7 @@
       text-underline-offset: 3px;
     }
   }
-  /* At the left the amount stands below the name where there is room for two lines. */
-  [data-side='from'] > li > .finance-flow-end[data-tall='true'] {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-  }
+  /* Names of companies are longer. They get two lines where the room is high enough. */
   [data-side='from'] > li > .finance-flow-end[data-tall='true'] > .finance-flow-name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -146,19 +153,5 @@
     line-clamp: 2;
     overflow-wrap: anywhere;
     white-space: normal;
-  }
-
-  @media (max-width: 700px) {
-    .finance-flow {
-      --flow-middle: 40%;
-    }
-    [data-side='from'] > li > .finance-flow-end {
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-    }
-    .finance-flow-name {
-      max-width: 100%;
-    }
   }
 }

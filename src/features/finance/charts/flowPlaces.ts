@@ -26,8 +26,8 @@ export interface FlowPlaces {
   uses: EndPlace[];
 }
 
-/** How tall the bar in the middle is, when nothing at the sides needs the room. */
-const MOST = 240;
+/** A band thinner than the letters would run through its words like a line that crosses them out. */
+const THIN = 12;
 /** Air between two thick bars. */
 const AIR = 10;
 /** The smallest amount is still seen as a short line. */
@@ -46,8 +46,8 @@ export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPla
   const thickIn = (all: number) => (amount: number) => (total > 0 ? (amount / total) * all : 0);
   const roomIn = (all: number) => ({ amount }: FlowEnd) => Math.max(low, thickIn(all)(amount) + AIR);
   const tall = (ends: readonly FlowEnd[], all: number) => ends.reduce((sum, end) => sum + roomIn(all)(end), 0);
-  // The thickest bars with which both sides fit.
-  let all = MOST;
+  // The thickest bars with which both sides fit. So a few ends fill the drawing as well as many do.
+  let all = height;
   while (Math.max(tall(sources, all), tall(uses, all)) > height) all -= 1;
   const [thick, roomOf] = [thickIn(all), roomIn(all)];
   const start = (height - all) / 2;
@@ -66,6 +66,27 @@ export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPla
     });
   };
   return { height, middle: { from: start, to: start + all }, sources: side(sources), uses: side(uses) };
+}
+
+/** The words of an end: how wide they are, in pixels, and whether the amount stands below the name. */
+export interface Words {
+  wide: number;
+  isStacked: boolean;
+}
+/** From the end of a band to its words, and the air at their other side, in pixels. */
+const [TO_WORDS, AFTER] = [8, 5];
+
+/**
+ * What is seen of a thin band: everything but the piece behind its own words. Gives the outline of the whole picture with a
+ * hole in it, or nothing when the band is thick enough to carry its words. `width` is the one of the picture in pixels.
+ */
+export function aroundWords({ from, to }: EndPlace, side: 'from' | 'to', words: Words, width: number, height: number): string | undefined {
+  if (to - from >= THIN) return undefined;
+  const part = Math.min(100, ((TO_WORDS + words.wide + AFTER) / Math.max(1, width)) * 100).toFixed(1);
+  const half = words.isStacked ? 17 : 9;
+  const [top, bottom] = [(from + to) / 2 - half, (from + to) / 2 + half].map((y) => y.toFixed(1));
+  const hole = side === 'from' ? `M0 ${top}H${part}V${bottom}H0Z` : `M100 ${top}H${100 - Number(part)}V${bottom}H100Z`;
+  return `M0 0H100V${height}H0Z${hole}`;
 }
 
 /** A band from one bar to another, in a picture that is 100 wide and as high as the places say. */
