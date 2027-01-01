@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { LIMITS, makeHostLimit, makeKept, makeLimits, senderOf } from './limits.mjs';
+import { makeCodes, makeHostLimit, makeKept, makeLimits, senderOf } from './limits.mjs';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -27,44 +27,74 @@ it('lets one sender look 60 times in a day', () => {
   expect(limits.allow('ann', START + 24 * HOUR)).toBe(false);
 });
 
-it('lets all senders together look 300 times in 10 minutes', () => {
+it('lets all senders together look 60 times in 10 minutes and 600 times in a day', () => {
   const limits = makeLimits();
-  expect(times(300, (at) => limits.allow(`sender ${at}`, START)).every(Boolean)).toBe(true);
-  expect(limits.allow('one more', START + 1)).toBe(false);
-  expect(limits.allow('one more', START + 10 * MINUTE)).toBe(true);
+  let sender = 0;
+  const allow = (now) => { sender += 1; return limits.allow(`sender ${sender}`, now); };
+  expect(times(60, () => allow(START)).every(Boolean)).toBe(true);
+  expect(allow(START + 1)).toBe(false);
+  for (let round = 1; round < 10; round += 1) expect(times(60, () => allow(START + round * 10 * MINUTE)).every(Boolean)).toBe(true);
+  // That makes 600. Now only the next day helps.
+  expect(allow(START + 23 * HOUR)).toBe(false);
+  expect(allow(START + 24 * HOUR)).toBe(true);
 });
 
 it('does not count a look that was refused', () => {
   const limits = makeLimits();
   times(1000, () => limits.allow('ann', START));
-  expect(times(288, (at) => limits.allow(`sender ${at}`, START)).every(Boolean)).toBe(true);
+  expect(times(48, (at) => limits.allow(`sender ${at}`, START)).every(Boolean)).toBe(true);
   expect(limits.allow('ann', START + 10 * MINUTE)).toBe(true);
 });
 
 it('remembers no sender it refused, and forgets everybody after a day', () => {
   const limits = makeLimits();
   times(5000, (at) => limits.allow(`sender ${at}`, START));
-  expect(limits.senders).toBe(LIMITS.all.most);
+  expect(limits.senders).toBe(60);
   limits.allow('ann', START + 24 * HOUR);
   expect(limits.senders).toBe(1);
 });
 
-it('keeps senders apart from copy to copy only by a code that is made new each time', () => {
-  const [one, other] = [makeLimits(), makeLimits()];
-  times(12, () => one.allow('ann', START));
-  // This is what memory cannot do: the other copy knows nothing about it.
-  expect(one.allow('ann', START)).toBe(false);
-  expect(other.allow('ann', START)).toBe(true);
-  expect(JSON.stringify(one)).not.toContain('ann');
+it('knows a sender only by a code, and every copy of the function has other codes', () => {
+  const [one, other] = [makeCodes(), makeCodes()];
+  expect(one('198.51.100.7')).toBe(one('198.51.100.7'));
+  expect(one('198.51.100.7')).not.toBe(one('198.51.100.8'));
+  expect(one('198.51.100.7')).not.toBe(other('198.51.100.7'));
+  expect(one('198.51.100.7')).toMatch(/^[\w-]{43}$/);
 });
 
-it('lets one host be asked 60 times in 10 minutes, with and without www', () => {
+it('cannot count for another copy of the function: this is what memory cannot do', () => {
+  const [one, other] = [makeLimits(), makeLimits()];
+  times(12, () => one.allow('ann', START));
+  expect(one.allow('ann', START)).toBe(false);
+  expect(other.allow('ann', START)).toBe(true);
+});
+
+it('lets one website be asked 60 times in 10 minutes, with and without www', () => {
   const mayAsk = makeHostLimit();
-  expect(times(60, (at) => mayAsk(at % 2 ? 'www.shop.example' : 'shop.example', START)).every(Boolean)).toBe(true);
-  expect(mayAsk('shop.example', START + 1)).toBe(false);
-  expect(mayAsk('www.shop.example', START + 1)).toBe(false);
-  expect(mayAsk('other.example', START + 1)).toBe(true);
-  expect(mayAsk('shop.example', START + 10 * MINUTE)).toBe(true);
+  expect(times(60, (at) => mayAsk(at % 2 ? 'www.shop.example' : 'shop.example', START, `sender ${at % 3}`)).every(Boolean)).toBe(true);
+  expect(mayAsk('shop.example', START + 1, 'ben')).toBe(false);
+  expect(mayAsk('www.shop.example', START + 1, 'ben')).toBe(false);
+  expect(mayAsk('other.example', START + 1, 'ben')).toBe(true);
+  expect(mayAsk('shop.example', START + 10 * MINUTE, 'ben')).toBe(true);
+});
+
+it('lets one sender use only 20 of them, so nobody can switch the look off for a company', () => {
+  const mayAsk = makeHostLimit();
+  expect(times(20, () => mayAsk('shop.example', START, 'ann')).every(Boolean)).toBe(true);
+  expect(times(100, () => mayAsk('shop.example', START, 'ann')).some(Boolean)).toBe(false);
+  expect(mayAsk('other.example', START, 'ann')).toBe(true);
+  // What was refused is not counted, so the others still have their 40.
+  expect(times(40, (at) => mayAsk('shop.example', START, `sender ${at % 2}`)).every(Boolean)).toBe(true);
+  expect(mayAsk('shop.example', START, 'ben')).toBe(false);
+  expect(mayAsk('shop.example', START + 10 * MINUTE, 'ann')).toBe(true);
+});
+
+it('takes the parts of a company for one website when it is told how', () => {
+  const mayAsk = makeHostLimit((host) => host.split('.').slice(-2).join('.'));
+  expect(times(60, (at) => mayAsk(`a${at}.shop.example`, START, `sender ${at % 3}`)).every(Boolean)).toBe(true);
+  expect(mayAsk('b.shop.example', START, 'ben')).toBe(false);
+  expect(mayAsk('shop.example', START, 'ben')).toBe(false);
+  expect(mayAsk('a1.other.example', START, 'ben')).toBe(true);
 });
 
 it('keeps an answer for 10 minutes and at most 300 of them', () => {

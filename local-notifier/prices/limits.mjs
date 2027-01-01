@@ -11,14 +11,19 @@ import { BoundedTtlCache } from '../ttlCache.mjs';
  */
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 export const LIMITS = {
-  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 60, ms: 24 * 60 * MINUTE }],
-  all: { most: 300, ms: 10 * MINUTE },
-  // Looks that run at the same moment. Each can hold several pages in memory.
-  atOnce: 10,
+  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 60, ms: DAY }],
+  // All senders together. This is also the most that somebody with many addresses can take from what the site may use
+  // for nothing. The app has few people yet.
+  all: [{ most: 60, ms: 10 * MINUTE }, { most: 600, ms: DAY }],
+  // Looks that run at the same moment: altogether, because each can hold several pages in memory, and for one sender,
+  // so that nobody fills all places with slow ones.
+  atOnce: { all: 10, sender: 2 },
   // Requests to one host, by all looks together: about three full looks, because being sent on counts too. Otherwise somebody could send many names that
   // lead to one site, or own a site that sends us on to somebody else's.
-  host: { most: 60, ms: 10 * MINUTE },
+  // One sender may use only a part of them, or one alone could switch the look off for a company.
+  host: { most: 60, ofSender: 20, ms: 10 * MINUTE },
   kept: { most: 300, ms: 10 * MINUTE }
 };
 const SWEEP_MS = 10 * MINUTE;
@@ -43,37 +48,45 @@ function makeMoments(longestMs) {
   };
 }
 
+/** Turns a sender into a code that nobody can turn back: the salt is made now and is gone with this copy. */
+export function makeCodes() {
+  const salt = randomBytes(32);
+  return (sender) => createHmac('sha256', salt).update(sender).digest('base64url');
+}
+
 /**
  * How many looks a sender, and all senders together, may start. Only a look that is allowed is counted. So the limit
  * for all is also the limit for how many senders are remembered.
  */
 export function makeLimits() {
-  // A sender is kept only as a code that nobody can turn back: the salt is made now and is gone with this copy.
-  const salt = randomBytes(32);
-  const codeOf = (sender) => createHmac('sha256', salt).update(sender).digest('base64url');
-  const bySender = makeMoments(Math.max(...LIMITS.sender.map(({ ms }) => ms)));
+  const bySender = makeMoments(DAY);
   let all = [];
   return {
     /** True when this sender may look now. It counts the look. */
     allow(sender, now) {
-      all = all.filter((at) => now - at < LIMITS.all.ms);
-      const code = codeOf(sender);
-      if (isFull(all, LIMITS.all, now) || LIMITS.sender.some((limit) => isFull(bySender.of(code), limit, now))) return false;
+      all = all.filter((at) => now - at < DAY);
+      if (LIMITS.all.some((limit) => isFull(all, limit, now)) || LIMITS.sender.some((limit) => isFull(bySender.of(sender), limit, now))) return false;
       all.push(now);
-      bySender.add(code, now);
+      bySender.add(sender, now);
       return true;
     },
     get senders() { return bySender.size; }
   };
 }
 
-/** How often one host may be asked. 'www.' makes no second host of it. */
-export function makeHostLimit() {
-  const byHost = makeMoments(LIMITS.host.ms);
-  return (host, now) => {
-    const key = host.replace(/^www\./, '');
-    if (isFull(byHost.of(key), LIMITS.host, now)) return false;
-    byHost.add(key, now);
+/**
+ * How often one website may be asked, by all senders and by one of them. `keyOf` says which hosts are one website: by
+ * itself it knows only that 'www.' makes no second one.
+ */
+export function makeHostLimit(keyOf = (host) => host.replace(/^www\./, '')) {
+  const { most, ofSender, ms } = LIMITS.host;
+  const moments = makeMoments(ms);
+  return (host, now, sender) => {
+    const all = keyOf(host);
+    const own = `${sender} ${all}`;
+    if (isFull(moments.of(all), { most, ms }, now) || isFull(moments.of(own), { most: ofSender, ms }, now)) return false;
+    moments.add(all, now);
+    moments.add(own, now);
     return true;
   };
 }

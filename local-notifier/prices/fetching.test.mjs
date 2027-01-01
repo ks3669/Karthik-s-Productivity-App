@@ -8,6 +8,8 @@ import { PAGE, isPublic, makeGet, openUrl } from './fetching.mjs';
 
 const PUBLIC = '93.184.215.14';
 const noAnswer = (url) => ({ status: 0, url, type: '', text: '' });
+/** No answer either, but asking again may give one. */
+const notNow = (url) => ({ ...noAnswer(url), again: true });
 
 /** One small website on this machine. Every test says what it answers. */
 let answerWith;
@@ -71,7 +73,7 @@ describe('which machines may be asked', () => {
     '0.0.0.0', '0.1.2.3', '10.0.0.1', '10.255.255.255', '100.64.0.1', '100.127.255.255', '127.0.0.1', '127.255.0.1',
     '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.0.0.1', '192.0.2.1', '192.88.99.1', '192.168.1.1',
     '198.18.0.1', '198.19.255.255', '198.51.100.7', '203.0.113.9', '224.0.0.1', '239.255.255.255', '240.0.0.1',
-    '255.255.255.255',
+    '255.255.255.255', '168.63.129.16',
     '::', '::1', '::ffff:10.0.0.1', '::ffff:127.0.0.1', '::ffff:a00:1', '::ffff:8.8.8.8', '::10.0.0.1', '::ffff:0:10.0.0.1',
     '64:ff9b::a00:1', '64:ff9b::10.0.0.1', '64:ff9b:1::1', '100::1', 'fc00::1', 'fd00:ec2::254', 'fe80::1', 'fe80::1%en0',
     'fec0::1', 'ff02::1', '2001::1', '2001:0:a00:1::', '2001:2::1', '2001:10::1', '2001:20::1', '2001:db8::1',
@@ -83,7 +85,7 @@ describe('which machines may be asked', () => {
 
   it.each([
     PUBLIC, '8.8.8.8', '1.1.1.1', '11.0.0.1', '100.63.255.255', '100.128.0.1', '172.15.0.1', '172.32.0.1', '192.167.1.1',
-    '169.253.0.1', '223.255.255.255', '2606:4700:4700::1111', '2001:4860:4860::8888', '2a00:1450:4001::1'
+    '169.253.0.1', '223.255.255.255', '168.63.129.15', '168.63.129.17', '2606:4700:4700::1111', '2001:4860:4860::8888', '2a00:1450:4001::1'
   ])('but %s', (address) => {
     expect(isPublic(address)).toBe(true);
   });
@@ -195,8 +197,9 @@ describe('being sent on', () => {
   });
 
   it.each([
-    'http://shop.example/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://169.254.169.254/latest/meta-data/',
-    'https://localhost/', 'https://intranet/', 'https://shop.example:8080/', 'https://ann:word@shop.example/', '//10.0.0.1/',
+    'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://169.254.169.254/latest/meta-data/',
+    'http://127.0.0.1/', 'http://2130706433/', 'http://[::1]/', 'http://localhost/', 'http://intranet/', 'http://inside.example/',
+    'http://shop.example:8080/', 'http://ann:word@shop.example/', 'ftp://shop.example/', 'https://localhost/', 'https://intranet/', 'https://shop.example:8080/', 'https://ann:word@shop.example/', '//10.0.0.1/',
     'file:///etc/passwd', 'https://inside.example/', ''
   ])('does not go to "%s"', async (location) => {
     names['inside.example'] = [['192.168.0.1']];
@@ -205,11 +208,29 @@ describe('being sent on', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('asks with https where a site still writes http, and counts it as a hop', async () => {
+    hops('http://www.shop.example/home', 'http://shop.example:443/plans');
+    const opened = [];
+    const mayAsk = vi.fn(() => true);
+    const connect = (options) => { opened.push(`${options.host}:${options.port}`); return toTheSite(options); };
+    expect(await makeGet({ lookUp, connect })('https://shop.example/', { mayAsk })).toEqual({ status: 200, url: 'https://shop.example/plans', type: 'text/html', text: '<p>Here.</p>' });
+    expect(opened).toEqual(['shop.example:443', 'www.shop.example:443', 'shop.example:443']);
+    expect(mayAsk).toHaveBeenCalledTimes(3);
+    // Only a hop: the first address is asked as it is, or not at all.
+    expect(await get('http://shop.example/')).toStrictEqual(noAnswer('http://shop.example/'));
+  });
+
+  it('does not run in a circle when a site sends https back to http', async () => {
+    answerWith = (_, res) => res.writeHead(301, { location: 'http://shop.example/' }).end();
+    expect(await get('https://shop.example/')).toStrictEqual(noAnswer('https://shop.example/'));
+    expect(asked).toHaveLength(4);
+  });
+
   it('asks before every hop whether that host may still be asked', async () => {
     hops('https://www.shop.example/', 'https://victim.example/');
     names['victim.example'] = [[PUBLIC]];
     const mayAsk = vi.fn((host) => host !== 'victim.example');
-    expect((await get('https://shop.example/', { mayAsk })).status).toBe(0);
+    expect(await get('https://shop.example/', { mayAsk })).toStrictEqual(noAnswer('https://shop.example/'));
     expect(mayAsk.mock.calls.flat()).toEqual(['shop.example', 'www.shop.example', 'victim.example']);
     expect(lookedUp).not.toContain('victim.example');
   });
@@ -332,7 +353,7 @@ describe('a site that means harm or is broken', () => {
     });
 
   /** A made-up connection that never ends. It hands out a piece only when somebody pulls, and counts the bytes. */
-  const counted = (packing, piece) => {
+  const counted = (head, piece) => {
     const seen = { pulled: 0 };
     let isAsked = false;
     const give = () => {
@@ -344,13 +365,15 @@ describe('a site that means harm or is broken', () => {
       write(_, __, done) {
         if (!isAsked) {
           isAsked = true;
-          seen.socket.push(`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: ${packing}\r\n\r\n`);
+          if (head) seen.socket.push(head);
         }
         done();
       }
     });
     return seen;
   };
+  const headOf = (packing, more = '') => `HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: ${packing}\r\n${more}\r\n`;
+  const many = (text) => Buffer.from(text.repeat(Math.ceil(16_384 / text.length)));
   /** What may already be on its way through the pipes when the limit is reached. */
   const ON_ITS_WAY = 300_000;
 
@@ -359,7 +382,7 @@ describe('a site that means harm or is broken', () => {
     // Every piece of ten thousand bytes unpacks to ten million letters.
     ['a packed bomb', 'gzip', zlib.gzipSync(Buffer.alloc(10_000_000, 'a')), ON_ITS_WAY]
   ])('pulls nothing more of %s after the limit', async (_, packing, piece, most) => {
-    const seen = counted(packing, piece);
+    const seen = counted(headOf(packing), piece);
     const { text, cut } = await makeGet({ lookUp, connect: () => seen.socket })('https://shop.example/');
     const atTheEnd = seen.pulled;
     expect([text.length, cut]).toEqual([PAGE.bytes, true]);
@@ -369,36 +392,92 @@ describe('a site that means harm or is broken', () => {
     expect(seen.pulled).toBe(atTheEnd);
   });
 
-  it('hangs up on a packed answer that goes on and on and never gives a letter', async () => {
-    const gone = hungUp();
+  it.each([
+    // The head of a gzip file may hold a file name of any length, so this is all packing and no letter.
+    ['a packed answer without a letter', Buffer.concat([Buffer.from(headOf('gzip')), Buffer.from([0x1f, 0x8b, 8, 8, 0, 0, 0, 0, 0, 3])]), many('a'), PAGE.rawBytes],
+    ['packed files with nothing inside', headOf('gzip'), Buffer.concat(Array(800).fill(zlib.gzipSync(''))), PAGE.rawBytes],
+    ['a page sent one letter at a time', headOf('identity', 'Transfer-Encoding: chunked\r\n'), many('1\r\na\r\n'), PAGE.wrapping * 1.2],
+    ['a packed page sent one letter at a time', headOf('gzip', 'Transfer-Encoding: chunked\r\n') + 'a\r\n\x1f\x8b\x08\x08\0\0\0\0\0\x03\r\n', many('1\r\na\r\n'), PAGE.wrapping * 1.2],
+    ['answers that say the real one comes later', '', many('HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n'), 0],
+    ['a few such answers with very long heads', '', Buffer.from(`HTTP/1.1 103 Early Hints\r\nLink: ${'a'.repeat(15_000)}\r\n\r\n`), 11 * 16_384]
+  ])('hangs up for good on %s without an end', async (_, head, piece, most) => {
+    const seen = counted(typeof head === 'string' ? Buffer.from(head, 'latin1') : head, piece);
+    // Asking again would give the same, so it does not say `again`.
+    expect(await makeGet({ lookUp, connect: () => seen.socket })('https://shop.example/')).toStrictEqual(noAnswer('https://shop.example/'));
+    const atTheEnd = seen.pulled;
+    expect(seen.socket.destroyed).toBe(true);
+    expect(atTheEnd).toBeLessThan(most + ON_ITS_WAY / 4);
+    await new Promise((done) => { setTimeout(done, 50); });
+    expect(seen.pulled).toBe(atTheEnd);
+  });
+
+  it('waits for the real answer after ten that say it comes later, and not after eleven', async () => {
+    const after = (notes) => (req) => req.socket.end('HTTP/1.1 103 Early Hints\r\n\r\n'.repeat(notes) + 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nhi');
+    answerWith = after(PAGE.notes);
+    expect(await get('https://shop.example/')).toMatchObject({ status: 200, text: 'hi' });
+    answerWith = after(PAGE.notes + 1);
+    expect(await get('https://shop.example/')).toStrictEqual(noAnswer('https://shop.example/'));
+  });
+
+  it('takes a real page that comes in many small pieces', async () => {
     answerWith = (_, res) => {
-      res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
-      // The head of a gzip file may hold a file name of any length.
-      res.write(Buffer.from([0x1f, 0x8b, 8, 8, 0, 0, 0, 0, 0, 3]));
-      const source = Readable.from(endless());
-      source.pipe(res);
-      res.on('close', () => source.destroy());
+      res.writeHead(200, { 'content-type': 'text/html' });
+      for (let at = 0; at < 5000; at += 1) res.write('a'.repeat(200));
+      res.end();
     };
-    expect((await get('https://shop.example/')).status).toBe(0);
-    await gone;
+    const { status, text } = await get('https://shop.example/');
+    expect([status, text.length]).toEqual([200, 1_000_000]);
   });
 
   it.each([
-    ['hangs up before it answers', (req) => req.socket.destroy()],
-    ['breaks off in the middle', (req, res) => { res.writeHead(200, { 'content-type': 'text/html', 'content-length': 100 }); res.write('half', () => req.socket.destroy()); }],
-    ['speaks no HTTP', (req) => req.socket.end('hello\r\n\r\n')],
-    ['sends a head without an end', (req) => { req.socket.write('HTTP/1.1 200 OK\r\n' + `a: ${'b'.repeat(40_000)}\r\n`); }],
-    ['wants to speak something else', (req) => { req.socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: chat\r\n\r\n'); }],
-    ['packs it wrongly', page('not packed', { 'content-encoding': 'gzip' })],
-    ['stops in the middle of the packing', page(zlib.gzipSync('a'.repeat(5000)).subarray(0, 20), { 'content-encoding': 'gzip' })]
-  ])('gives no answer when the site %s', async (_, answer) => {
+    ['hangs up before it answers', notNow, (req) => req.socket.destroy()],
+    ['breaks off in the middle', notNow, (req, res) => { res.writeHead(200, { 'content-type': 'text/html', 'content-length': 100 }); res.write('half', () => req.socket.destroy()); }],
+    // Such a page ends with the connection, so a broken one could be taken for a whole one.
+    ['breaks off in the middle of a page that names no length', notNow, (req) => req.socket.write('HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<p>Students save 50%', () => setTimeout(() => req.socket.resetAndDestroy(), 20))],
+    ['speaks no HTTP', noAnswer, (req) => req.socket.end('hello\r\n\r\n')],
+    ['sends a head without an end', noAnswer, (req) => { req.socket.write('HTTP/1.1 200 OK\r\n' + `a: ${'b'.repeat(40_000)}\r\n`); }],
+    ['wants to speak something else', notNow, (req) => { req.socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: chat\r\n\r\n'); }],
+    ['packs it wrongly', noAnswer, page('not packed', { 'content-encoding': 'gzip' })],
+    ['stops in the middle of the packing', notNow, page(zlib.gzipSync('a'.repeat(5000)).subarray(0, 20), { 'content-encoding': 'gzip' })]
+  ])('gives no answer when the site %s', async (_, expected, answer) => {
     answerWith = answer;
-    expect(await get('https://shop.example/')).toEqual(noAnswer('https://shop.example/'));
+    expect(await get('https://shop.example/')).toStrictEqual(expected('https://shop.example/'));
   });
 
   it('gives no answer for an unknown name, and when no connection opens', async () => {
     expect((await get('https://nobody.example/')).status).toBe(0);
     expect((await makeGet({ lookUp, connect: () => { throw new Error('no'); } })('https://shop.example/')).status).toBe(0);
+  });
+});
+
+describe('whether asking again may give more', () => {
+  const failing = (code) => (_, __, done) => setImmediate(done, Object.assign(new Error(code), { code }));
+  const refusing = (code) => () => {
+    const socket = new Duplex({ read() {}, write(_, __, done) { done(); } });
+    setImmediate(() => socket.destroy(Object.assign(new Error(code), { code })));
+    return socket;
+  };
+  const url = 'https://shop.example/';
+
+  it.each([['EAI_AGAIN', notNow], ['ESERVFAIL', notNow], ['ETIMEOUT', notNow], ['ENOTFOUND', noAnswer]])('when a name is looked up and gives %s', async (code, expected) => {
+    expect(await makeGet({ lookUp: failing(code), connect: toTheSite })(url)).toStrictEqual(expected(url));
+  });
+
+  it.each([
+    ['ECONNREFUSED', notNow], ['ECONNRESET', notNow], ['ETIMEDOUT', notNow], ['EHOSTUNREACH', notNow],
+    ['CERT_HAS_EXPIRED', noAnswer], ['DEPTH_ZERO_SELF_SIGNED_CERT', noAnswer], ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', noAnswer], ['ERR_TLS_CERT_ALTNAME_INVALID', noAnswer]
+  ])('when a connection ends with %s', async (code, expected) => {
+    expect(await makeGet({ lookUp, connect: refusing(code) })(url)).toStrictEqual(expected(url));
+  });
+
+  it('never for what is refused', async () => {
+    names['inside.example'] = [['10.0.0.1']];
+    expect(await get('https://inside.example/')).toStrictEqual(noAnswer('https://inside.example/'));
+    expect(await get('https://127.0.0.1/')).toStrictEqual(noAnswer('https://127.0.0.1/'));
+    answerWith = page('x', { 'content-type': 'image/png' });
+    expect(await get(url)).toStrictEqual(noAnswer(url));
+    answerWith = page('x', { 'content-encoding': 'zstd' });
+    expect(await get(url)).toStrictEqual(noAnswer(url));
   });
 });
 
@@ -447,7 +526,22 @@ describe('a slow site', () => {
     }
     await until(() => seen.isOver);
     // What had come until then is worth nothing: it stopped anywhere.
-    expect(seen.answer).toStrictEqual(noAnswer('https://shop.example/'));
+    expect(seen.answer).toStrictEqual(notNow('https://shop.example/'));
+  });
+
+  it.each([
+    ['a page', '', Buffer.from('<p>Students save 50%')],
+    ['a packed page', 'Content-Encoding: gzip\r\n', zlib.gzipSync('<p>Students save 50% in the first month only.')]
+  ])('gives nothing of %s that names no length and goes silent', async (_, packing, text) => {
+    // Nothing tells that more would come. So when we hang up, it looks like a page that has ended.
+    let isSent = false;
+    answerWith = (req) => req.socket.write(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n${packing}\r\n`), text]), () => { isSent = true; });
+    const seen = state(get('https://shop.example/'));
+    await until(() => isSent);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((done) => { setImmediate(done); });
+    await vi.advanceTimersByTimeAsync(PAGE.beginMs + PAGE.bodyMs);
+    await until(() => seen.isOver);
+    expect(seen.answer).toStrictEqual(notNow('https://shop.example/'));
   });
 
   it('is not waited for when its name is never found', async () => {
@@ -464,7 +558,7 @@ describe('a slow site', () => {
     await until(() => asked.length);
     stop.abort();
     await until(() => seen.isOver);
-    expect(seen.answer.status).toBe(0);
+    expect(seen.answer).toStrictEqual(notNow('https://shop.example/'));
     expect((await get('https://shop.example/', { signal: stop.signal })).status).toBe(0);
     expect(asked).toHaveLength(1);
   });

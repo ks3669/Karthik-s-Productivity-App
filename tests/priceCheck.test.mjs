@@ -156,13 +156,44 @@ describe('one look', () => {
     }));
     reader.lookFor.mockImplementation(async (_, { get }) => {
       await get('https://lingopath.example/slow');
-      expect((await get('https://lingopath.example/next')).status).toBe(0);
+      expect(await get('https://lingopath.example/next')).toStrictEqual({ status: 0, url: 'https://lingopath.example/next', type: '', text: '', again: true });
       return nothing;
     });
     const answer = ask('Lingopath');
     await vi.advanceTimersByTimeAsync(11_000);
     expect(await answer).toMatchObject({ status: 200, body: nothing });
     expect(fetching.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends 20 requests at most, and being sent on counts too', async () => {
+    let sent = 0;
+    fetching.get.mockImplementation(async (url, { mayAsk }) => {
+      for (let hop = 0; hop < 4; hop += 1) {
+        if (!mayAsk('lingopath.example')) return { status: 0, url, type: '', text: '' };
+        sent += 1;
+      }
+      return page(url);
+    });
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      for (let at = 0; at < 14; at += 1) await get(`https://lingopath.example/${at}`);
+      return nothing;
+    });
+    expect((await ask('Lingopath')).status).toBe(200);
+    expect(sent).toBe(20);
+  });
+
+  it('goes to 6 hosts at most, and may still ask those again', async () => {
+    const asked = [];
+    fetching.get.mockImplementation(async (url, { mayAsk }) => {
+      if (mayAsk(new URL(url).hostname)) asked.push(new URL(url).hostname);
+      return page(url);
+    });
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      for (const host of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'a', 'f', 'i']) await get(`https://${host}.example/`);
+      return nothing;
+    });
+    await ask('Lingopath');
+    expect(asked.map((host) => host[0]).join('')).toBe('abcdefaf');
   });
 
   it('is given up after 12 seconds when the reader never stops', async () => {
@@ -240,11 +271,32 @@ describe('the limits', () => {
     }
   });
 
-  it('let all senders together look 300 times in 10 minutes', async () => {
-    const from = (at) => ({ from: `198.51.100.${at % 250}` });
-    expect((await many(300, from)).every((status) => status === 200)).toBe(true);
+  it('let all senders together look 60 times in 10 minutes and 600 times in a day', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      vi.setSystemTime(NOW + round * 600_000);
+      const answers = await many(61, (at) => ({ from: `198.51.${round}.${at}` }));
+      expect(answers).toEqual([...Array(60).fill(200), 429]);
+    }
+    vi.setSystemTime(NOW + 23 * 3_600_000);
     expect(await ask('One more', { from: '203.0.113.1' })).toMatchObject(LATER);
-    expect(reader.lookFor).toHaveBeenCalledTimes(300);
+    expect(reader.lookFor).toHaveBeenCalledTimes(600);
+    vi.setSystemTime(NOW + 24 * 3_600_000);
+    expect((await ask('One more', { from: '203.0.113.1' })).status).toBe(200);
+  });
+
+  it('let one sender have two looks at the same moment, so slow ones cannot fill all places', async () => {
+    let finish;
+    const gate = new Promise((done) => { finish = done; });
+    reader.lookFor.mockImplementation(async () => { await gate; return nothing; });
+    const open = [ask('Company 0'), ask('Company 1')];
+    for (let at = 2; at < 12; at += 1) expect(await ask(`Company ${at}`)).toMatchObject(LATER);
+    // Somebody else has room, and the same company again is no new look.
+    open.push(ask('Company 2', { from: '203.0.113.1' }), ask('Company 0'));
+    finish();
+    expect((await Promise.all(open)).map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    expect(reader.lookFor).toHaveBeenCalledTimes(3);
+    // What was refused did not count as a look either.
+    expect((await ask('Company 3')).status).toBe(200);
   });
 
   it('let ten looks run at the same moment', async () => {
@@ -258,7 +310,7 @@ describe('the limits', () => {
     expect((await ask('One more', { from: '203.0.113.1' })).status).toBe(200);
   });
 
-  it('let one website be asked 60 times in 10 minutes, whatever names lead to it', async () => {
+  it('let one website be asked 60 times in 10 minutes, and 20 times by one sender, whatever names lead to it', async () => {
     let reached = 0;
     fetching.get.mockImplementation(async (url, { mayAsk }) => {
       if (!mayAsk(new URL(url).hostname)) return { status: 0, url, type: '', text: '' };
@@ -266,14 +318,18 @@ describe('the limits', () => {
       return page(url);
     });
     reader.lookFor.mockImplementation(async (_, { get }) => {
-      await Promise.all(Array.from({ length: 14 }, (__, at) => get(`https://victim.example/${at}`)));
+      await Promise.all(Array.from({ length: 10 }, (__, at) => get(`https://victim.example/${at}`)));
       return nothing;
     });
-    expect(await many(5)).toEqual([200, 200, 200, 200, 429]);
+    // One sender gets two of these looks, and the third one nothing more of this website.
+    expect(await many(3)).toEqual([200, 200, 429]);
+    expect(reached).toBe(20);
+    expect(await many(7, (at) => ({ from: `203.0.113.${Math.floor(at / 2)}`, headers: {} })).then((all) => all.length)).toBe(7);
     expect(reached).toBe(60);
-    // The look that was cut short is not kept: later it is done again.
+    expect(await ask('One more', { from: '203.0.113.99' })).toMatchObject(LATER);
+    // A look that was stopped by this is not kept: later it is done again.
     vi.setSystemTime(NOW + 600_000);
-    expect((await ask('Company 4')).status).toBe(200);
+    expect((await ask('One more', { from: '203.0.113.99' })).status).toBe(200);
   });
 });
 
@@ -309,14 +365,45 @@ describe('the kept answers', () => {
     expect((await ask('Lingopath')).status).toBe(200);
   });
 
-  it('are never an answer from a look that was cut short', async () => {
+  it('are never from a look in which a page could come the next time', async () => {
+    // A short failure of the names of the internet: nobody may hear 'no website' for ten minutes because of it.
+    fetching.get.mockResolvedValueOnce({ status: 0, url: 'https://lingopath.example/', type: '', text: '', again: true });
+    reader.lookFor.mockImplementation(async (_, { get }) => ((await get('https://lingopath.example/')).status ? nothing : { state: 'no-site' }));
+    expect((await ask('Lingopath')).body.state).toBe('no-site');
+    expect((await ask('Lingopath')).body.state).toBe('nothing');
+    expect((await ask('Lingopath')).body.state).toBe('nothing');
+    expect(reader.lookFor).toHaveBeenCalledTimes(2);
+  });
+
+  it('are not from a look that one page of many was missing in, or that took too long', async () => {
+    fetching.get.mockImplementation(async (url) => (url.endsWith('/3') ? { status: 0, url, type: '', text: '', again: true } : page(url)));
     reader.lookFor.mockImplementation(async (_, { get }) => {
-      for (let at = 0; at < 15; at += 1) await get(`https://lingopath.example/${at}`);
-      return { state: 'no-site' };
+      for (let at = 0; at < 6; at += 1) await get(`https://lingopath.example/${at}`);
+      return nothing;
     });
     await ask('Lingopath');
     await ask('Lingopath');
     expect(reader.lookFor).toHaveBeenCalledTimes(2);
+
+    reader.lookFor.mockReset().mockImplementation(async (_, { get }) => {
+      await vi.advanceTimersByTimeAsync(11_000);
+      await get('https://slow.example/');
+      return { state: 'no-site' };
+    });
+    await ask('Slow');
+    await ask('Slow');
+    expect(reader.lookFor).toHaveBeenCalledTimes(2);
+  });
+
+  it('are also from a look that got a final no, or used up its requests: the next one would end the same way', async () => {
+    fetching.get.mockResolvedValue({ status: 0, url: 'https://lingopath.example/', type: '', text: '' });
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      for (let at = 0; at < 30; at += 1) await get(`https://lingopath.example/${at}`);
+      return { state: 'no-site' };
+    });
+    await ask('Lingopath');
+    await ask('Lingopath');
+    expect(reader.lookFor).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -366,7 +453,7 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
     await new Promise((done) => { site.listen(0, '127.0.0.1', done); });
     const { makeGet } = await vi.importActual('../local-notifier/prices/fetching.mjs');
     const lookUp = (host, options, done) => {
-      const turns = addresses[host];
+      const turns = addresses[host] ?? (host.endsWith('.victim.example') ? [['93.184.215.14']] : undefined);
       if (!turns) return setImmediate(done, new Error('unknown'));
       const now = turns.length > 1 ? turns.shift() : turns[0];
       return setImmediate(done, null, now.map((address) => ({ address, family: net.isIP(address) })));
@@ -423,12 +510,36 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
 
   it.each([
     'https://private.example/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://169.254.169.254/latest/meta-data/',
-    'https://localhost/', 'http://inside.example/', 'http://127.0.0.1/', 'https://inside.example:8443/', 'file:///etc/passwd'
+    'https://localhost/', 'http://private.example/', 'http://127.0.0.1/', 'http://inside.example:8080/', 'https://inside.example:8443/', 'file:///etc/passwd'
   ])('is not sent on to %s', async (location) => {
     addresses = { 'inside.example': [['93.184.215.14']], 'private.example': [['172.16.0.9']] };
     answerWith = (req, res) => res.writeHead(302, { location }).end();
     expect((await send(body)).body).toEqual({ state: 'no-site' });
     expect(arrived).toEqual(['inside.example/', 'inside.example/student']);
+  });
+
+  it('cannot turn a look into many requests to somebody else', async () => {
+    addresses = { 'inside.example': [['93.184.215.14']] };
+    let next = 0;
+    answerWith = (req, res) => { next += 1; res.writeHead(302, { location: `https://a${next}.victim.example/` }).end(); };
+    reader.lookFor.mockImplementation(async (asked, { get }) => {
+      await Promise.all(Array.from({ length: 14 }, (__, at) => get(`https://inside.example/${at}`)));
+      return { state: 'no-site' };
+    });
+    // Twelve looks at once and one after the other, each with another question, as the sender of them would try it.
+    const ways = Array.from({ length: 12 }, (__, at) => send(body.site ? { site: `a${at}.victim.example` } : { name: `Inside ${'abcdefghijkl'[at]}` }));
+    await Promise.all(ways);
+    expect(reader.lookFor).toHaveBeenCalledTimes(2);
+    expect(arrived.length).toBeLessThanOrEqual(40);
+    // At most 6 hosts for a look: the one that was asked, and five of the other one.
+    expect(new Set(arrived.map((one) => one.split('/')[0]).filter((host) => host.endsWith('victim.example'))).size).toBeLessThanOrEqual(10);
+  });
+
+  it('is asked with https where a site still sends on to http', async () => {
+    addresses = { 'inside.example': [['93.184.215.14']] };
+    answerWith = (req, res) => (req.url === '/home' ? res.writeHead(200, { 'content-type': 'text/html' }).end('hi') : res.writeHead(301, { location: 'http://inside.example/home' }).end());
+    expect((await send(body)).body).toMatchObject({ state: 'nothing', pages: 1 });
+    expect(pages.map(({ url }) => url)).toEqual(['https://inside.example/home', 'https://inside.example/home']);
   });
 
   it('does reach an open website, so the refusals above are no accident', async () => {
