@@ -62,6 +62,11 @@ const text = (part: Element | null | undefined) => (part?.textContent ?? '').rep
 const dialog = () => document.querySelector('[role=dialog]');
 const note = () => dialog()?.querySelector('[role=note]');
 const list = () => dialog()?.querySelector('details');
+/** The answers of the window from left to right. The strong one has a star. */
+const answers = () => [...(dialog()?.querySelectorAll('.dialog-actions button') ?? [])].map((one) => `${one.matches('.btn-primary') ? '*' : ''}${text(one)}`);
+const press = (words: string) => act(async () => [...document.querySelectorAll('button')].find((one) => text(one) === words)?.click());
+/** What Enter in the name does. */
+const enter = () => act(async () => dialog()?.querySelector('form')?.requestSubmit());
 
 it('says that a PDF is checked, and keeps its lines one press away', async () => {
   await choose('october.pdf', paper());
@@ -69,9 +74,24 @@ it('says that a PDF is checked, and keeps its lines one press away', async () =>
   expect(text(dialog())).toContain(`Checked: the balance at the start and these lines give the balance at the end, ${END}.`);
   expect(note()).toBeNull();
   expect([list()?.open, text(list())]).toEqual([false, 'All 4 lines']);
-  const button = [...document.querySelectorAll('button')].find((one) => text(one) === 'Import 4 lines');
-  await act(async () => button?.click());
+  expect(answers()).toEqual(['Cancel', '*Import 4 lines']);
+  await enter();
   expect(taken.map(([{ file }]) => file.lines.length)).toEqual([4]);
+});
+
+it.each([
+  ['a line is missing', { leftOut: 3 }, 3],
+  ['there is nothing to check with', { hasBalances: false }, 4]
+])('does not push anybody to import when %s', async (_, how, many) => {
+  await choose('october.pdf', paper(how));
+  expect(answers()).toEqual([`Import ${many} lines anyway`, '*Cancel']);
+  await enter();
+  expect(taken).toEqual([]);
+  await press('Cancel');
+  expect([dialog(), taken]).toEqual([null, []]);
+  await choose('october.pdf', paper(how));
+  await press(`Import ${many} lines anyway`);
+  expect(taken.map(([{ file }]) => file.lines.length)).toEqual([many]);
 });
 
 it('opens the lines when one is missing, and says by how much', async () => {
