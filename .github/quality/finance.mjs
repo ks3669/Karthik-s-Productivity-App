@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
-import { chartFollows, dayInCalendar, everyChart, nothingMoved, onlyKeys, show, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { chartFollows, dayInCalendar, everyChart, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -285,7 +285,10 @@ async function oneStatement(browser, origin, screen, signedIn) {
   if (!signedIn) {
     await everyChart(app, statement, canUse);
     if (screen === DESKTOP) await onlyKeys(app);
-    else await withLessMotion(app);
+    else {
+      await withLessMotion(app);
+      await staysPut(app);
+    }
     await dayInCalendar(app);
     await isRead(app);
     await show(app, TIMES[0]);

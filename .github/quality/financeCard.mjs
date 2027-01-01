@@ -222,6 +222,31 @@ export async function withLessMotion({ page, name }) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
+/** Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger, also on the smallest phones. */
+export async function staysPut(app) {
+  const { page, name } = app;
+  const { width, height } = page.viewportSize();
+  for (const size of [{ width, height }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    for (const time of [TIMES[0], TIMES[3]]) {
+      await show(app, time);
+      for (const chart of CHARTS) {
+        await choose(app, chart);
+        await settled(page);
+        const high = () => card(page).evaluate(part => Math.round(part.getBoundingClientRect().height));
+        const all = [await high()];
+        await card(page).getByRole('slider').or(card(page).locator('button[aria-pressed][tabindex="0"]:not(.finance-beside *)')).first().focus();
+        for (const key of ['End', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowLeft', 'Home', 'ArrowRight', 'ArrowDown']) {
+          await page.keyboard.press(key);
+          all.push(await high());
+        }
+        assert.deepEqual([...new Set(all)], [all[0]], `${name}, ${size.width} wide, ${chart}, ${time[0]}: the card keeps its height`);
+      }
+    }
+  }
+  await page.setViewportSize({ width, height });
+}
+
 /** Without a mouse: the switch, the name of the chart, and each chart with one stop, the arrow keys and Enter. */
 export async function onlyKeys({ page, name, words }) {
   const key = (...keys) => keys.reduce((before, one) => before.then(() => page.keyboard.press(one)), Promise.resolve());

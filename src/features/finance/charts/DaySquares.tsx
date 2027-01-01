@@ -150,7 +150,7 @@ function Squares({ days, stretch, chosen, onChoose, onPoint, onKeyDown }: Square
 
 interface SquareProps {
   day: Day;
-  /** Missing for a day that has not come yet. */
+  /** Missing for a day that has not come yet, and for one before the first line, of which nobody knows anything. */
   square: DaySquare | undefined;
   isSheet: boolean;
   isChosen: boolean;
@@ -162,7 +162,7 @@ interface SquareProps {
 const Square = memo(function Square({ day, square, isSheet, isChosen, row, column }: SquareProps) {
   const number = isSheet && Number(day.slice(8));
   const style = { gridArea: `${row} / ${column}` };
-  // A day to come has its number in the sheet, so the month looks whole. It cannot be pressed.
+  // Its place stays empty, and in the sheet it has its number, so the month looks whole. It cannot be pressed.
   if (!square) return isSheet ? <span className="finance-square" aria-hidden="true" style={style}>{number}</span> : null;
   return (
     <button

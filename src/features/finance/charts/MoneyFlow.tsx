@@ -3,7 +3,7 @@ import { flowOf, stretchSum } from '../../../domain/finance/find';
 import type { Flow, FlowEnd, StretchSum } from '../../../domain/finance/types';
 import { linesOfEnd, type Only } from '../shown';
 import { dollars, inTime, shareWords, wholeDollars } from '../words';
-import { Reading } from './card/Reading';
+import { Named, Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
 import { band, flowPlaces, type EndPlace } from './flowPlaces';
 import './moneyFlow.css';
@@ -43,7 +43,8 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
   const pointed = all.find((end) => keyOfEnd(end) === at);
   return (
     <div className="finance-flow">
-      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} />} />
+      {/* Three large amounts can need three lines on a phone. That room is kept while only one end is read out. */}
+      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} />} longest={<AllWords sum={sum} />} />
       <div className="finance-flow-heads" aria-hidden="true">
         <span>Came from</span>
         <span>Went to</span>
@@ -64,7 +65,7 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
 /** The line above the drawing while an end is pointed at. */
 const EndWords = ({ end, sum }: { end: FlowEnd; sum: StretchSum }) => (
   <>
-    <span><strong>{end.label}</strong> {dollars(end.amount)}</span>{' '}
+    <Named name={end.label} amount={end.amount} />{' '}
     <span>{aboutWords(end, sum)}</span>
   </>
 );

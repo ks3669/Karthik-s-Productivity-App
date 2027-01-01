@@ -10,9 +10,11 @@ import { farOf, squarePlaces } from './squarePlaces';
 const TODAY = '2027-01-02';
 /** What went out on some days. All others are there with nothing. */
 let spent: Record<Day, [out: number, count: number, level: DaySquare['level']]>;
+/** The day of the first line. The numbers have no day before it. */
+let begins: Day;
 vi.mock('../../../domain/finance/find', async (original) => ({
   ...(await original<object>()),
-  daysOf: (_rows: unknown, { from, to }: { from: Day; to: Day }, today: Day): DaySquare[] => squarePlaces(from, to > today ? today : to).map(({ day }) => {
+  daysOf: (_rows: unknown, { from, to }: { from: Day; to: Day }, today: Day): DaySquare[] => squarePlaces(begins > from ? begins : from, to > today ? today : to).map(({ day }) => {
     const [out, count, level] = spent[day] ?? [0, 0, 0];
     return { day, out, count, level };
   })
@@ -37,6 +39,7 @@ const mouse = (on: Element, type: string) => act(async () => { on.dispatchEvent(
 const pressedDays = () => [...host.querySelectorAll('[data-day][aria-pressed="true"]')].map((one) => one.getAttribute('data-day'));
 
 beforeEach(() => {
+  begins = '';
   spent = {
     '2026-10-01': [154_451, 3, 4], '2026-10-27': [22_500, 1, 3], '2026-11-01': [145_000, 1, 4], '2026-12-01': [145_000, 1, 4],
     '2026-12-09': [19_137, 2, 3], '2026-12-21': [21_998, 2, 3], '2026-12-30': [4_159, 1, 1]
@@ -111,6 +114,26 @@ describe('Day by day', () => {
     await act(async () => square('2026-11-18').click());
     expect(reading()).toBe('Wed, Nov 18 As much came back as went outShow this dayOpen in calendar');
     expect(words(host.querySelector('.finance-beside'))).not.toContain('Nov 17');
+  });
+
+  it('has no square before the first line, and the others stay in their places', async () => {
+    await draw('2026-12', '3m');
+    const place = (day: Day) => square(day).style.gridArea;
+    const before = place('2026-11-10');
+    begins = '2026-11-09';
+    spent['2026-11-17'] = [9_009, 4, 2];
+    await draw('2026-12', '3m', { rows: [] });
+    expect(host.querySelectorAll('[data-day]')).toHaveLength(53);
+    expect(square('2026-11-08')).toBeNull();
+    expect(place('2026-11-10')).toBe(before);
+    expect([...host.querySelectorAll('.finance-squares-month')].map(words)).toEqual(['Oct', 'Nov', 'Dec']);
+    // In the sheet of a month the days have their numbers, and nobody can press them.
+    await draw('2026-11', 'month');
+    expect(host.querySelectorAll('.finance-squares-sheet > span.finance-square')).toHaveLength(8);
+    await act(async () => square('2026-11-10').click());
+    square('2026-11-10').focus();
+    await press('Home');
+    expect(reading()).toMatch(/^Mon, Nov 9 /);
   });
 
   it('the mouse only reads a day out. When it leaves, the chosen day is back', async () => {

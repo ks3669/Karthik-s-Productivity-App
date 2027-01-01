@@ -37,7 +37,9 @@ const draw = (more: Partial<ChartProps> = {}) => act(async () => root.render(
   <MoneyFlow rows={[]} stretch={stretchOf('2026-12', '3m')} today="2027-01-02" shown={ALL} onLead={(only) => leads.push(only)} onDay={() => {}} {...more} />
 ));
 const words = (part: Element | null) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
-const reading = () => words(host.querySelector('.finance-reading'));
+const reading = () => words(host.querySelector('.finance-reading > p:not([aria-hidden])'));
+/** What keeps the room above the drawing, so nothing below it moves while the names are read out. */
+const room = () => words(host.querySelector('.finance-reading > p[aria-hidden]'));
 const ends = () => [...host.querySelectorAll<HTMLButtonElement>('button.finance-flow-end')];
 const end = (label: string) => ends().find((one) => one.getAttribute('aria-label')?.startsWith(`${label},`)) as HTMLButtonElement;
 const press = (key: string) => act(async () => { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
@@ -130,6 +132,7 @@ describe('Money flow', () => {
     await act(async () => ends().find((one) => one.tabIndex === 0)?.focus());
     expect(active()).toBe('Housing');
     expect(reading()).toBe('Housing $4,350.00 47% of what went out');
+    expect(room()).toBe('$15,080.52 came in $9,291.85 went out $5,788.67 is left');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Housing, $4,350.00, 47% of what went out');
     await press('ArrowDown');
     expect(active()).toBe('Groceries');
