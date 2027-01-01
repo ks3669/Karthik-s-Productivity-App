@@ -36,6 +36,8 @@
   .finance-squares-room {
     overflow-x: auto;
     overscroll-behavior-x: contain;
+    /* A day that the keyboard goes to never stops behind the names of the weekdays. */
+    scroll-padding-left: var(--square-names);
     scrollbar-width: none;
   }
   .finance-squares-weeks {

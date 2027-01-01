@@ -26,23 +26,34 @@ export interface FlowPlaces {
   uses: EndPlace[];
 }
 
-/** How tall the bar in the middle is. */
-const ALL = 200;
+/** How tall the bar in the middle is, when nothing at the sides needs the room. */
+const MOST = 240;
 /** Air between two thick bars. */
 const AIR = 10;
 /** The smallest amount is still seen as a short line. */
 const LEAST = 2;
+/** What all names of a side leave over for thick bars. */
+const SPARE = 90;
+/** So many ends one side can have: eight of spending, and what is left. */
+const ENDS = 9;
 
-/** `low` is the least room for one end: a line of words for a mouse, more for a finger. */
+/**
+ * `low` is the least room for one end: a line of words for a mouse, more for a finger. The height depends on nothing else.
+ * After an import the model finds one category after the other, and what stands below the drawing must not move by that.
+ */
 export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPlaces {
-  const thick = (amount: number) => (total > 0 ? (amount / total) * ALL : 0);
-  const roomOf = ({ amount }: FlowEnd) => Math.max(low, thick(amount) + AIR);
-  const tall = (ends: readonly FlowEnd[]) => ends.reduce((sum, end) => sum + roomOf(end), 0);
-  const height = Math.max(ALL + AIR, tall(sources), tall(uses));
-  const start = (height - ALL) / 2;
+  const height = Math.max(ENDS, sources.length, uses.length) * low + SPARE;
+  const thickIn = (all: number) => (amount: number) => (total > 0 ? (amount / total) * all : 0);
+  const roomIn = (all: number) => ({ amount }: FlowEnd) => Math.max(low, thickIn(all)(amount) + AIR);
+  const tall = (ends: readonly FlowEnd[], all: number) => ends.reduce((sum, end) => sum + roomIn(all)(end), 0);
+  // The thickest bars with which both sides fit.
+  let all = MOST;
+  while (Math.max(tall(sources, all), tall(uses, all)) > height) all -= 1;
+  const [thick, roomOf] = [thickIn(all), roomIn(all)];
+  const start = (height - all) / 2;
 
   const side = (ends: readonly FlowEnd[]): EndPlace[] => {
-    let top = (height - tall(ends)) / 2;
+    let top = (height - tall(ends, all)) / 2;
     let inside = start;
     return ends.map((end) => {
       const room = roomOf(end);
@@ -54,7 +65,7 @@ export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPla
       return place;
     });
   };
-  return { height, middle: { from: start, to: start + ALL }, sources: side(sources), uses: side(uses) };
+  return { height, middle: { from: start, to: start + all }, sources: side(sources), uses: side(uses) };
 }
 
 /** A band from one bar to another, in a picture that is 100 wide and as high as the places say. */
