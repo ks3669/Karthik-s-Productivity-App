@@ -567,8 +567,9 @@ async function badPapers(app, lines, choose, window) {
   await window.waitFor({ timeout: READING });
   await press(window.getByText(`All ${CARD.length} lines`, { exact: true }));
   await window.locator('.finance-read li').first().waitFor();
-  const read = await window.locator('.finance-read li').allInnerTexts();
-  assert.deepEqual(read.map(one => one.replace(/\s+/g, ' ').replace(/^.*2026 /, '')).sort(),
+  // Part by part: where the words of two parts meet, not every browser puts a space between them.
+  const read = await window.locator('.finance-read li').evaluateAll(all => all.map(one => [...one.children].slice(1).map(part => part.textContent.trim()).join(' ')));
+  assert.deepEqual(read.sort(),
     CARD.map(({ description, amount }) => `${amount < 0 ? '+' : ''}$${(Math.abs(amount) / 100).toFixed(2)} ${description}`).sort(), `${name}: what a card paid for is money out, and its payment is money in`);
   await press(window.getByRole('button', { name: 'Cancel', exact: true }));
   await window.waitFor({ state: 'detached' });
