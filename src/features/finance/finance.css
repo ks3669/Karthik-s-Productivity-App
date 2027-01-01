@@ -601,9 +601,24 @@
     --part: 0.38;
     --part-dot: 73%;
   }
-  /* Yellow is the lightest colour of all. */
-  .finance [data-hue='yellow']:not([data-step='0']) {
+  /* Yellow is the lightest colour of all, and grey is the next. So their dots have smaller steps. */
+  .finance [data-hue='yellow'][data-step='1'] {
+    --part-dot: 96%;
+  }
+  .finance [data-hue='yellow'][data-step='2'] {
+    --part-dot: 92%;
+  }
+  .finance [data-hue='yellow'][data-step='3'] {
     --part-dot: 88%;
+  }
+  .finance [data-hue='gray'][data-step='1'] {
+    --part-dot: 94%;
+  }
+  .finance [data-hue='gray'][data-step='2'] {
+    --part-dot: 87%;
+  }
+  .finance [data-hue='gray'][data-step='3'] {
+    --part-dot: 80%;
   }
 
   /* The full colour of one category. An area takes a part of it: `--fill` in the boxes and bands, more in the ring. */

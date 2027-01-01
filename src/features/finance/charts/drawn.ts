@@ -1,5 +1,5 @@
 import type { CSSProperties, KeyboardEvent, Ref } from 'react';
-import type { Category, Part, PartInside } from '../../../domain/finance/types';
+import type { Part, PartInside } from '../../../domain/finance/types';
 import { inkOf, type Ink } from '../colours';
 
 /** One piece of 'Where it went': a category, or a company inside one. */
@@ -35,7 +35,7 @@ const at = (steps: readonly number[], place: number) => steps[Math.min(place, st
 
 /** The colour of the piece at this place. All companies inside one category have the colour of that one. */
 export function colourOf(one: One, place: number, split?: Part): Ink & { style: CSSProperties } {
-  const own: Category | undefined = 'category' in one ? one.category : undefined;
+  const own = 'category' in one ? one.category : undefined;
   const style = {
     '--strength': `${at(INK, place)}%`,
     '--strength-dark': `${at(INK_DARK, place)}%`,
