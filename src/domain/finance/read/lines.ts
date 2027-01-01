@@ -9,6 +9,10 @@ export const TOO_LONG =
 export const severalAccounts = (count: number) =>
   `This file holds ${count} accounts. Download each account as a file of its own, so that they stay apart.`;
 
+/** For our own list as a file. One import goes under one account, so all money would count again there. */
+export const mixedAccounts = (count: number) =>
+  `This file holds the lines of ${count} accounts, which would all end up in one, so restore a backup (JSON) instead: it brings everything back.`;
+
 /** The words of a payment are never longer, whoever wrote the file. What looks at them later would take too long. */
 export const LONGEST_WORDS = 1_000;
 /** No other text is longer than this, also not what a person wrote. A backup with a longer one would be refused. */
