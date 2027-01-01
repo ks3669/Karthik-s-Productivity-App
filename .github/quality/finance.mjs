@@ -4,7 +4,7 @@ import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
 import { chartFollows, coloursAre, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { twoAccounts } from './financeAccounts.mjs';
-import { ACCOUNT, BANK, CARD, cells, cents, searchFor } from './financeStatements.mjs';
+import { ACCOUNT, BANK, CARD, OFFICE, cells, cents, searchFor } from './financeStatements.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -30,8 +30,8 @@ const READING = 60_000;
  */
 const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: line.type === 'ACCT_XFER', isReturn: / PURCHASE RETURN$/.test(line.description) }));
 const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
-/** The same for the two statements of somebody who also has a credit card. */
-const ofBoth = searchFor(BANK, CARD);
+/** The same for the statements of somebody who also has a credit card. */
+const ofBoth = searchFor(BANK, CARD, OFFICE);
 
 export async function checkFinance(browser, origin) {
   for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
@@ -57,7 +57,7 @@ async function accountAndCard(browser, origin, screen) {
   const app = await start(browser, origin, screen, false, ofBoth.packed);
   await app.go('Finance', app.page.getByText('They are never uploaded.'));
   await twoAccounts(app, { canUse, isRead });
-  assert.deepEqual([...new Set(app.went.wrong)], [], `${app.name}: nothing of the two statements leaves the device`);
+  assert.deepEqual([...new Set(app.went.wrong)], [], `${app.name}: nothing of these statements leaves the device`);
   await app.done();
 }
 
@@ -186,7 +186,7 @@ const canUse = async ({ page, screen }, inside) => {
 async function takeIn(app) {
   const { page, press, words, name, toast, late } = app;
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
-  await chooser.setFiles(ACCOUNT.path);
+  await chooser.setFiles(ACCOUNT.file);
   const window = page.getByRole('dialog', { name: 'Import statement' });
   await window.waitFor();
   assert.match(await words(window), new RegExp(`${statement.length} lines from Oct 1 to Dec 31, 2026`), `${name}: the window says what is in the file`);
