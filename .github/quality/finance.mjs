@@ -24,8 +24,11 @@ const DATABASE = 'mock.supabase.co';
 /** The names and models that read a statement are a megabyte and more, and a busy machine takes its time with them. */
 const READING = 60_000;
 
-/** The lines of that statement. Money that goes to the own savings is not spent. The bank says so in a column of its own. */
-const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(line.type), isReturn: / PURCHASE RETURN$/.test(line.description) }));
+/**
+ * The lines of that statement. Money that goes to the own savings is not spent. The bank says so in a column of its own. What
+ * goes to the own card is: the statement of that card is not here, so nobody knows what was bought with it.
+ */
+const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: line.type === 'ACCT_XFER', isReturn: / PURCHASE RETURN$/.test(line.description) }));
 const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
 /** The same for the two statements of somebody who also has a credit card. */
 const ofBoth = searchFor(BANK, CARD);

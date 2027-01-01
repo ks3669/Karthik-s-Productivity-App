@@ -13,7 +13,8 @@ const FAMILIES = {
   pink: ['Health', 'Personal Care & Fitness', 'Pets', 'Charity & Gifts'],
   purple: ['Entertainment', 'Education', 'Subscriptions'],
   yellow: ['Insurance', 'Loans & Debt', 'Fees & Interest', 'Government & Taxes'],
-  blue: ['Services', 'Left']
+  blue: ['Services', 'Left'],
+  red: ['Immigration']
 };
 const familyOf = name => Object.keys(FAMILIES).find(hue => FAMILIES[hue].includes(name)) ?? 'gray';
 const LOOKS = [['velvet', 'light'], ['velvet', 'dark'], ['monochrome', 'light'], ['monochrome', 'dark']];
@@ -35,7 +36,7 @@ function painted(part) {
   const look = (one, name, by, words = []) => ({ name, colour: seen(paper, getComputedStyle(one)[by]), words: words.map(word => [word.textContent, seen(paper, getComputedStyle(one)[by], getComputedStyle(word).color)]) });
   const named = one => one.ariaLabel.match(/^(.+?),? \$/)[1];
   const token = name => seen(getComputedStyle(document.body).getPropertyValue(name));
-  const hues = ['green', 'orange', 'teal', 'pink', 'purple', 'yellow', 'blue', 'gray'];
+  const hues = ['green', 'orange', 'teal', 'pink', 'purple', 'yellow', 'blue', 'red', 'gray'];
   const [tints, strong] = ['hue', 'dot'].map(kind => Object.fromEntries(hues.map(hue => [hue, token(`--${kind}-${hue}`)])));
   const found = { paper: seen(paper), tints, strong, boxes: [], slices: [], bands: [], bars: [], dots: [] };
   for (const box of part.querySelectorAll('.finance-boxes > button')) found.boxes.push(look(box, named(box), 'backgroundColor', [...box.querySelectorAll('span')]));

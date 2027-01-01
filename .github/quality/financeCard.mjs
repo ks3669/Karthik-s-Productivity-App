@@ -504,7 +504,12 @@ export async function chartFollows(app, chart, correct, exportedLines) {
   const after = await kinds(page);
   assert.notDeepEqual(after, before, `${name}: the chart changes with the category, at once`);
   const sums = {};
-  for (const { date, category, amount } of await exportedLines()) if (date.startsWith('2026-12')) sums[category || 'No category'] = (sums[category || 'No category'] ?? 0) - amount;
+  for (const { date, description, category, amount } of await exportedLines()) {
+    if (!date.startsWith('2026-12')) continue;
+    // The statement of that card is not here. So its payment has a name of its own in the charts, and is no category of a line.
+    const kind = description.startsWith('Payment to Chase card') ? 'Credit card' : category || 'No category';
+    sums[kind] = (sums[kind] ?? 0) - amount;
+  }
   for (const [label, amount] of Object.entries(after)) if (!['Everything else', 'Left'].includes(label)) assert.equal(cents(amount), sums[label], `${name}: "${label}" is what its lines add up to`);
 }
 
