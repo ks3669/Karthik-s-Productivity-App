@@ -161,7 +161,8 @@ stars. Nothing is made before somebody presses, and nothing is asked before that
 ## Finance
 
 Finance takes in the statement files that banks let people download, says what each line is, and counts. All of it
-happens on the device, and what it saves never leaves the device.
+happens on the device, and what it saves never leaves the device. One thing leaves, and only on a press: the name of
+one company, for a look at that company's own price pages (the last two points below).
 
 - **Saved on the device only.** `STORAGE_KEYS.FINANCE` holds everything (`FinanceData` in `src/domain/finance/types.ts`).
   It is in `CLOUD_EXCLUDED_KEYS`, so no upload ever sees it, and in `PRIVATE_KEYS`, so it is encrypted for an account and
@@ -191,8 +192,27 @@ happens on the device, and what it saves never leaves the device.
   ordinary reminder or note from then on (so it syncs), and holds the company's name, the day and the rhythm, never
   the amount or the bank's own words. Every name that leaves Finance comes from `nameToShare` (`src/domain/finance/find`),
   which gives no word that holds a digit.
+- **A look at price pages** (`src/features/finance/prices`) is the one part of Finance that asks our server, and it is
+  no model. On the press "Look for a lower price" the page sends `POST /api/price-check` with exactly `{ "name": … }`:
+  one company's name from `nameToShare`, so never an amount, a day, an account, the bank's own words or anything
+  about the person. When no website is found, the person can type the company's address, and then exactly
+  `{ "site": … }` leaves, a bare host name. An address that stands in a bank's line is never sent. Which group fits
+  the person is never asked and never sent: the page shows what the company says for every group. The answer lives
+  only as long as the page is open; `FinanceData` does not know it.
+- **The server side of that look.** What may be asked and answered is one contract, written as code in
+  `local-notifier/prices/answer.mjs` with made-up examples beside it that the server and the page both test with. The
+  server (`api/price-check.js`) checks every answer against it before it leaves, and the page checks it again. A plain
+  program (`local-notifier/prices/look.mjs`) reads a few pages of the company's own website and of nobody else: no
+  search service and no list kept by somebody else. It keeps each site's rules for programs (`robots.txt`) and
+  answers with the page's own sentences and a link to each. Only `local-notifier/prices/fetching.mjs` connects to an
+  outside site. An outsider can choose the host, so it checks the machine's address at the moment of connecting and
+  never reaches an address inside a network; there is no setting for that check. Nothing is saved or logged: an
+  answer stays in memory for ten minutes, a sender only as a code that cannot be turned back. The limits in
+  `limits.mjs` count in memory, so they hold for one running copy and are no fixed ceiling.
 
 `.github/quality/finance.mjs` takes in a made-up statement in real browsers and fails when any request carries a word of it.
+The one request it lets through is the `POST /api/price-check` after a press, and only with exactly the name or the
+typed address as its body. `.github/quality/financePrices.mjs` walks every state of the look.
 
 ## Verification
 
@@ -247,3 +267,9 @@ database right before each text leaves, so that a no on one device counts on all
 Anything beyond this, such as another kind of content or another use, needs a new decision by the
 owner of the app.
 See `docs/smart-search-rollout.md`.
+
+A look at price pages in Finance is the second thing that leaves, and it is no AI service. On a press, the name of one
+company goes to our own server (`api/price-check.js`), or the web address that the person typed for it. Nothing else
+of a statement goes with it, and nothing about the person. The server asks only that company's own website, and it
+saves and logs nothing. The owner of the app decided both on 2027-01-01. Anything beyond this, such as an amount, an
+address taken from a bank's line, or another service that is asked, needs a new decision by the owner of the app.

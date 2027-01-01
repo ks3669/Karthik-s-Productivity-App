@@ -15,7 +15,7 @@
         <a href="/why-local-ai.html">Why on-device AI</a>
       </nav>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 30, 2026 &middot; Productivity Hub</p>
+      <p class="updated">Last updated: January 1, 2027 &middot; Productivity Hub</p>
 
       <p>
         Productivity Hub is a personal workspace for focus sessions, reminders, and structured notes. This policy explains what information we collect, how it
@@ -63,6 +63,8 @@
           For a guest it is readable in the browser, like other guest data. Because there is no copy
           online, statements are gone when the browser&apos;s data is cleared, and when data left by an
           account is removed after 30 days as described above. Export a backup in Finance to keep them.
+          One thing can leave, and only when you press for it: the name of one company, for the price
+          check described in section 3.
         </li>
       </ul>
 
@@ -82,6 +84,7 @@
         <strong>We do not send workspace content to external AI services.</strong>
         Daily summaries, note imports, diagrams, and reminder suggestions run in your browser.
         Smart Search, if you turn it on, runs on our own server.
+        The price check in Finance asks our own server when you press it, with the name of one company.
         Saving an item while signed in still syncs it to your account.
       </div>
       <ul>
@@ -93,7 +96,9 @@
           representations are encrypted and are removed when you sign out.</li>
         <li>Finance reads the lines of a statement with a list of company names and two small models.
           They are downloaded from this site the first time you import a statement and run on your
-          device. No line of a statement, and nothing worked out from one, is sent to us or to anyone.
+          device. No line of a statement is sent to us or to anyone. Of what the app works out from a
+          statement, one thing can leave, and only when you press for it: the name of one company, for
+          the price check described below.
           One thing is yours to decide: a reminder or a note that you make from a payment is saved like
           every other reminder and note, so for a signed-in account it goes to your account. Such a
           reminder holds the name of the company, the day and how often it comes back, not the amount.</li>
@@ -136,6 +141,40 @@
           seconds, can still arrive. Our server then throws it away and keeps nothing of it.</li>
         <li>With your account we also save your answer, and how much computing time Smart Search used
           for you that day, so that everyone gets a fair share.</li>
+      </ul>
+
+      <h3>Price check in Finance, on our own server</h3>
+      <p>
+        For one company in your statements, Finance can look on that company&apos;s own website for a
+        lower price for a group of people, such as students, teachers or the military. It starts only
+        when you press &ldquo;Look for a lower price&rdquo;. It works without an account too, and it
+        uses no AI.
+      </p>
+      <ul>
+        <li><strong>What leaves your device:</strong> the name of that one company, as Finance shows
+          it. The app says so under the button before you press. Not the amount, not the day, not your
+          account, not the line from your bank, and nothing about you. The app never tells our server
+          whether you are a student or anything else. It shows what the company says for every group,
+          and you decide what fits you.</li>
+        <li><strong>If no website is found,</strong> you can type the company&apos;s web address and
+          press &ldquo;Read it&rdquo;. Then that address leaves your device instead. The app never
+          takes a web address out of a line from your bank.</li>
+        <li><strong>Who gets it:</strong> our own server, hosted by Vercel. A plain program there
+          reads a few public pages of the company&apos;s own website and gives back the sentences it
+          found, with a link to each. It asks nobody else: no search engine, no AI service and no other
+          company. The company&apos;s website sees a visit from our server, not from you.</li>
+        <li><strong>What our server keeps:</strong> nothing on disk and nothing in a log. In its
+          memory it keeps the answer for a company for up to ten minutes, so that one company is not
+          read again and again. That answer is not tied to you. To stop misuse it counts how often an
+          internet address asks, for up to a day. It keeps that address only as a code that cannot be
+          turned back into the address, and the code is gone when the server starts again.</li>
+        <li><strong>What our host can see:</strong> Vercel keeps short-lived technical records of
+          every request to this site, as for every page you open, such as the time and your internet
+          address. For the price check its records can also show which company&apos;s website our
+          program visited. We do not use these records to find out who checked what, and we cannot
+          switch them off.</li>
+        <li><strong>On your device</strong> the answer is not saved. At the latest it is gone when you
+          reload or close the app.</li>
       </ul>
 
       <h2>4. How Your Data Is Protected</h2>
