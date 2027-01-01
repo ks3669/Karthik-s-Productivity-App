@@ -1,0 +1,78 @@
+/* What leads from Finance to the rest of the app: offers for reminders, links of a payment, the question to delete. */
+@layer components {
+  .finance-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding-block: 5px;
+  }
+  .finance-offer-words {
+    flex: 1 1 220px;
+    min-width: 0;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    overflow-wrap: anywhere;
+  }
+  .finance-offer-name {
+    margin-inline-end: 8px;
+  }
+  .finance-offer-when {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .finance-offer-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  /* Its words end where the words of the rows around it end. */
+  .finance-offer-answers > .btn-ghost:last-child {
+    margin-inline-end: -14px;
+  }
+  /* On a phone the words have two lines of their own, so that no date is torn and a pressed button stays where it was. */
+  @media (max-width: 700px) {
+    .finance-offer-words {
+      flex-basis: 100%;
+    }
+    .finance-offer-when {
+      display: block;
+    }
+  }
+  .finance-offers-all {
+    margin-inline-start: -14px;
+  }
+  .finance-offers > .hint {
+    margin: 6px 0 0;
+  }
+  .finance-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin-inline-start: -14px;
+  }
+  .finance-links > .btn {
+    white-space: normal;
+    text-align: start;
+  }
+  .finance-menu-hint {
+    margin: 0;
+    padding: 2px 12px 8px;
+    text-wrap: pretty;
+  }
+  .finance-ask {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 12px 8px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .finance-ask > p {
+    flex-basis: 100%;
+    margin: 0;
+    text-wrap: pretty;
+  }
+}

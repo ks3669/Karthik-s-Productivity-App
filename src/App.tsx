@@ -40,6 +40,7 @@ const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
   import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
 );
 const NotesPage = pageOf(PAGES.notes, (m) => m.NotesPage);
+const FinancePage = pageOf(PAGES.finance, (m) => m.FinancePage);
 const AccountSettingsPage = pageOf(PAGES.settings, (m) => m.AccountSettingsPage);
 const AboutPage = pageOf(PAGES.about, (m) => m.AboutPage);
 
@@ -64,6 +65,7 @@ const VALID_VIEWS = new Set<AppView>([
   'pomodoro',
   'reminder',
   'notes',
+  'finance',
   'settings',
   'about'
 ]);
@@ -309,6 +311,9 @@ export function App() {
                     )}
                     {view === 'notes' && (
                       <NotesPage onOpenReminders={() => navigateTo('reminder')} />
+                    )}
+                    {view === 'finance' && (
+                      <FinancePage onShow={navigateTo} />
                     )}
                     <PageArrived key={view} />
                   </Suspense>

@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, note, open, until } from './account.mjs';
-import { onTop, openToday } from './leaves.mjs';
+import { onTop, openToday, settled } from './leaves.mjs';
 
 // One made-up word stands and is typed in every place of the app that takes words. Everything that leaves the
 // browser is watched: the word may only go where the person expects it. A new feature that sends words
 // somewhere else is found here without anybody thinking of it.
 
 const WORD = 'blue-elephant-42';
+/** Stands in a bank statement, and in what somebody writes about it on the Finance page. It may go nowhere, not even to the saved work. */
+const BANK_WORD = 'green-walrus-17';
+const STATEMENT = `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #
+DEBIT,12/14/2026,"SQ *GREEN-WALRUS-17 BIKES AUSTIN TX",-48.75,DEBIT_CARD,1951.25,,
+DEBIT,11/14/2026,"SQ *GREEN-WALRUS-17 BIKES AUSTIN TX",-32.10,DEBIT_CARD,2000.00,,
+`;
 const TIMER = 'karthik_playground_pomodoro_v1';
 /** Here the database says that another device saved something. A signed-in page listens, and never says a word itself. */
 const LINE = 'open line to mock.supabase.co/realtime/v1/websocket';
@@ -14,16 +20,19 @@ const reminder = (id, title) => ({ id, title, tag: 'General', completed: false, 
   subReminders: [{ id: `${id}-step`, title: `Step ${WORD}`, completed: false }] });
 
 /** Also written in another way: in an address, without the hyphens, or as Base64, which looks encrypted and is not. */
-function hasWord(text) {
+function carries(text, word) {
   const all = [text];
   try { all.push(decodeURIComponent(text.replaceAll('+', ' '))); } catch { /* Not an address. */ }
-  if (all.some(one => /blue\W{0,3}elephant\W{0,3}42/i.test(one))) return true;
+  if (all.some(one => new RegExp(word.split('-').join('\\W{0,3}'), 'i').test(one))) return true;
   // The same letters look different in Base64 at each of three places. The ends depend on what is around them.
   return [0, 1, 2].some(before => {
-    const code = Buffer.from('x'.repeat(before) + WORD).toString('base64').replace(/=+$/, '');
+    const code = Buffer.from('x'.repeat(before) + word).toString('base64').replace(/=+$/, '');
     return text.includes(code.slice(before + 1, -2));
   });
 }
+const hasWord = text => carries(text, WORD);
+/** The bank writes in capitals. */
+const hasBankWord = text => carries(text, BANK_WORD) || carries(text, BANK_WORD.toUpperCase());
 
 /** Opens the app with the word in every kind of saved work, and writes down where it goes. */
 async function watch(browser, origin, signedIn, search) {
@@ -45,13 +54,20 @@ async function watch(browser, origin, signedIn, search) {
     if (hasWord(request.url())) went.add(`address of ${host}${pathname}`);
     const sent = JSON.stringify(request.headers()) + (request.postDataBuffer()?.toString('utf8') ?? '');
     if (hasWord(sent)) went.add(host === new URL(origin).host ? pathname : host + pathname);
+    if (hasBankWord(request.url()) || hasBankWord(sent)) went.add(`statement to ${host}${pathname}`);
   });
-  context.on('console', message => { if (hasWord(message.text())) went.add('console'); });
+  context.on('console', message => {
+    if (hasWord(message.text())) went.add('console');
+    if (hasBankWord(message.text())) went.add('statement in the console');
+  });
   page.on('websocket', socket => {
     const { host, pathname } = new URL(socket.url());
     went.add(`open line to ${host}${pathname}`);
     if (hasWord(socket.url())) went.add(`address of ${host}${pathname}`);
-    socket.on('framesent', ({ payload }) => { if (hasWord(payload.toString('utf8'))) went.add(`words over the line to ${host}`); });
+    socket.on('framesent', ({ payload }) => {
+      if (hasWord(payload.toString('utf8'))) went.add(`words over the line to ${host}`);
+      if (hasBankWord(payload.toString('utf8'))) went.add(`statement over the line to ${host}`);
+    });
   });
   await page.reload();
   await page.locator('.ws-shell').waitFor();
@@ -101,6 +117,38 @@ async function useEverything({ page, button }) {
   const task = page.getByLabel('Current focus task');
   await go('pomodoro', task);
   await task.fill(`Task ${WORD}`);
+
+  // A statement is read, named, searched and written about on this device only.
+  const file = page.getByLabel('Statement file');
+  await page.evaluate(() => { location.hash = 'finance'; });
+  await file.waitFor({ state: 'attached' });
+  await file.setInputFiles({ name: `${BANK_WORD}.csv`, mimeType: 'text/csv', buffer: Buffer.from(STATEMENT) });
+  await page.getByRole('dialog').getByRole('button', { name: 'Import 2 lines' }).click();
+  // Our model names the shops next to the page, and what it says moves the lines below. A line with a category says that it is done.
+  await page.waitForFunction(() => {
+    const line = document.querySelector('.finance .finance-quiet[role=status]');
+    return line && !line.textContent.trim() && document.querySelector('.finance-line .tag');
+  });
+  const openLine = async () => {
+    await page.getByRole('searchbox', { name: 'Find a line' }).fill(BANK_WORD);
+    await page.locator('.finance-day .finance-line').first().click();
+    // The test program pushes a button that is still covered into view, and it slides back while the payment unfolds. A press
+    // can miss it then. For a person the button stands still and is only uncovered.
+    await settled(page);
+  };
+  await openLine();
+  // The note is saved like any other. Its title says when it was, and no word of the bank with a number in it.
+  await button('Write a note about it').click();
+  await page.locator('.ProseMirror[contenteditable=true]').waitFor();
+  await go('finance', page.locator('.finance-day .finance-line').first());
+  await openLine();
+  const note = page.getByLabel('Your note');
+  await note.fill(`About ${BANK_WORD}`);
+  await note.press('Enter');
+  const company = page.getByLabel('Company', { exact: true });
+  await company.fill(`Shop ${BANK_WORD}`);
+  await company.press('Enter');
+  await page.locator('.finance-line').filter({ hasText: `Shop ${BANK_WORD}` }).first().waitFor();
   await go('settings', page.getByRole('switch', { name: 'Snow' }));
   await go('home', page.locator('.home-count'));
 }

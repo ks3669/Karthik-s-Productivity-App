@@ -71,6 +71,9 @@ it('keeps the pink stars for what the app offers by itself', () => {
   expect(users.sort()).toEqual([
     // Search by meaning: our model on our server, or the small one on the device.
     'src/app/CommandPalette.tsx',
+    // Finance: the company or category that our model read in the words of the bank.
+    'src/features/finance/LineDetails.tsx',
+    'src/features/finance/LineRow.tsx',
     'src/features/home/components/FoundPanel.tsx',
     'src/features/home/components/SmartHint.tsx',
     // Reminders that a note offers. Rules read them in the person's own words, and Smart add wears the stars all the same.

@@ -27,6 +27,9 @@ export const WINDOWS = [
     back: page => page.locator('.home-start') },
   { name: 'Import a note', file: 'src/features/notes/components/ImportNoteModal.tsx', on: 'notes',
     by: [exactly('More'), page => page.locator('.notes-library-import-btn')], back: exactly('More') },
+  { name: 'Import a statement', file: 'src/features/finance/ImportWindow.tsx', on: 'finance', by: [exactly('Import statement')],
+    // The button opens the window of the system first. Whoever has chosen a file there comes to this one.
+    before: page => { page.on('filechooser', chooser => chooser.setFiles('src/domain/finance/read/samples/checking-three-months.csv')); } },
   { name: 'Diagram', file: 'src/features/notes/components/DiagramDialog.tsx', on: 'notes', by: [exactly('Diagram')],
     async before(page) {
       await page.getByText('Garden plan', { exact: true }).first().click();

@@ -96,7 +96,8 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
   context.on('weberror', error => errors.push(error.error().message));
   let session = signedIn;
   const user = () => ({ id: uid, email: server.email, user_metadata: { username: server.username, called: server.called } });
-  const opened = () => ({ ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600, user: user() });
+  // A page whose clock is ahead would else think that its sign-in is over.
+  const opened = () => ({ ok: true, access_token: 't', expires_at: Math.max(Date.now(), now ?? 0) / 1000 + 3600, user: user() });
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());

@@ -58,6 +58,7 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
   window.addEventListener('playground:storage-scope-changed', changed);
   await show(<ClearGuestWorkspace />);
   // The bin is not emptied, and the words say so.
+  expect(row('Clear guest workspace')!.textContent).toContain('Deletes the guest reminders, notes and statements on this device');
   expect(row('Clear guest workspace')!.textContent).toContain("sets the timer and today's minutes back. The Recycle Bin stays as it is.");
   await press('Clear data');
   await press('Clear data');
@@ -77,17 +78,18 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
 
   await press('Clear data');
   expect(host.querySelector('.settings-ask')!.textContent).toContain('This cannot be undone.');
-  await press('Delete reminders and notes');
+  await press('Delete all of it');
   expect(app.removed).toEqual([
     STORAGE_KEYS.BRIEFING_CACHE,
     STORAGE_KEYS.REMINDERS,
     STORAGE_KEYS.NOTES,
+    STORAGE_KEYS.FINANCE,
     // The timer comes last. When it goes, another tab reads both again.
     STORAGE_KEYS.POMODORO_HISTORY,
     STORAGE_KEYS.POMODORO_STATE
   ]);
   expect(changed).toHaveBeenCalledOnce();
-  expect(app.say).toHaveBeenCalledExactlyOnceWith('Your reminders and notes here are deleted');
+  expect(app.say).toHaveBeenCalledExactlyOnceWith('Your reminders, notes and statements here are deleted');
   expect(button('Clear data').getAttribute('aria-expanded')).toBe('false');
   window.removeEventListener('playground:storage-scope-changed', changed);
 });
@@ -146,7 +148,7 @@ it('makes one file at a time, and says which one, or that it did not work', asyn
   expect(app.say).toHaveBeenCalledOnce();
   expect(said('Backup').textContent).toBe('The file could not be made. Please try again.');
   await press('Download everything as PDF');
-  expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file.');
+  expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file. Statements are exported on the Finance page.');
 });
 
 it('says when a PDF is not complete, and keeps that in sight until the next file', async () => {
@@ -161,5 +163,5 @@ it('says when a PDF is not complete, and keeps that in sight until the next file
   app.runExport.mockResolvedValueOnce({ name: 'productivity-hub-2026-12-23.pdf', missing: [] });
   await press('Download everything as PDF');
   expect(app.say).toHaveBeenLastCalledWith('Downloaded productivity-hub-2026-12-23.pdf');
-  expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file.');
+  expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file. Statements are exported on the Finance page.');
 });

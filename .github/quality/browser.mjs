@@ -8,6 +8,7 @@ import { checkCalendarCarry } from './calendarCarry.mjs';
 import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
+import { checkFinance } from './finance.mjs';
 import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
 import { checkHomeBar } from './homeBar.mjs';
@@ -442,7 +443,7 @@ async function checkMain(browser, origin) {
             document.documentElement.scrollWidth <= innerWidth
         };
       });
-      assert.deepEqual({ ...state, offCentre: state.offCentre <= 1 }, { count: 5, atBottom: true,
+      assert.deepEqual({ ...state, offCentre: state.offCentre <= 1 }, { count: 6, atBottom: true,
         belowContent: true, offCentre: true, sizes: true, aligned: true, fits: true }, 'Dock at ' + where);
     }
     // Creator centred in the picture's width, and the words of the two links end and begin equally far from there.
@@ -764,7 +765,7 @@ const WALKS = [
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders, checkPartsOfDay,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked,
-  checkMenu, checkHomeBar, checkSmartAdd
+  checkMenu, checkHomeBar, checkSmartAdd, checkFinance
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -775,7 +776,7 @@ const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
   checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar,
-  checkMenu, checkHomeBar, checkSmartAdd
+  checkMenu, checkHomeBar, checkSmartAdd, checkFinance
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

@@ -1,0 +1,418 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
+import { onTop, settled } from './leaves.mjs';
+import { serverRows } from './serverRows.mjs';
+import { readDevice } from './storage.mjs';
+
+// Somebody takes in a statement of three months, looks at the sums, says what a line is, makes a reminder of a charge
+// that comes back, and saves everything as a file. As a guest and with an account, on a computer and on a phone. All of
+// it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address.
+// The next person who signs in here finds nothing of it. The people, the bank and the numbers are made up.
+
+const DESKTOP = { name: 'desktop', viewport: { width: 1280, height: 900 } };
+const PHONE = { name: 'phone', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const FILE = 'src/domain/finance/read/samples/checking-three-months.csv';
+/** Saturday January 2, 2027, a quarter past nine in Texas. The statement ends two days before. */
+const NOW = Date.UTC(2027, 0, 2, 15, 15);
+const BEN = '00000000-0000-4000-8000-0000000000b2';
+const DATABASE = 'mock.supabase.co';
+/** The names and models that read a statement are a megabyte and more, and a busy machine takes its time with them. */
+const READING = 60_000;
+
+/** The cells of a CSV file, line by line. */
+function cells(text) {
+  const lines = [[]];
+  for (const [, quoted, plain, end] of text.matchAll(/(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n|$)/g)) {
+    lines.at(-1).push(quoted?.replaceAll('""', '"') ?? plain);
+    if (end === '') break;
+    if (end !== ',') lines.push([]);
+  }
+  return lines.filter(line => line.length > 1);
+}
+const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
+const statement = cells(readFileSync(FILE, 'utf8')).slice(1).map(([, day, description, amount, type]) => {
+  const [month, date, year] = day.split('/');
+  // Money that goes to the own savings or to the own card is not spent. The bank says so in a column of its own.
+  return { date: `${year}-${month}-${date}`, description, amount: cents(amount), isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(type) };
+});
+
+/**
+ * What only the statement knows: two of its words side by side, its long numbers and its larger amounts. One word alone
+ * can also stand in the app, like "payment".
+ */
+const pieces = (() => {
+  const all = new Set(['checking.three.months']);
+  for (const { description, amount } of statement) {
+    const words = description.match(/[A-Za-z]+|\d+/g);
+    words.forEach((word, i) => {
+      if (/^\d{6,}$/.test(word)) all.add(`(?<!\\d)${word}(?!\\d)`);
+      if (i && (words[i - 1] + word).length >= 8 && /[A-Z]{3}/i.test(words[i - 1] + word)) all.add(`${words[i - 1]}[^A-Za-z0-9]{1,8}${word}`);
+    });
+    if (Math.abs(amount) >= 10_000) all.add(`(?<![\\d.])${(Math.abs(amount) / 100).toFixed(2).replace('.', '\\.')}(?!\\d)`);
+  }
+  return new RegExp([...all].join('|'), 'i');
+})();
+/** The same text as it is, as an address writes it, and what is packed in Base64, wherever that begins. */
+function unpacked(text) {
+  const all = [text];
+  try { all.push(decodeURIComponent(text.replaceAll('+', ' '))); } catch { /* Not an address. */ }
+  for (const [packed] of text.matchAll(/[A-Za-z0-9+/_-]{16,}/g))
+    for (let from = 0; from < 4; from += 1) all.push(Buffer.from(packed.slice(from), 'base64').toString('latin1'));
+  return all;
+}
+const pieceIn = text => unpacked(text).map(one => one.match(pieces)?.[0]).find(Boolean);
+
+export async function checkFinance(browser, origin) {
+  for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
+    assert(pieceIn(sample), `a piece of the statement is seen in ${sample}`);
+  assert.equal(pieceIn('Netflix payment, Garden plan, Monthly, 1767366900000'), undefined, 'and not where there is none');
+  await Promise.all([[DESKTOP, false], [PHONE, false], [DESKTOP, true], [PHONE, true]].map(([screen, signedIn]) =>
+    oneStatement(browser, origin, screen, signedIn).catch(error => {
+      throw new Error(`${screen.name}, ${signedIn ? 'signed in' : 'guest'}: ${error.message}`, { cause: error });
+    })));
+  console.log('A statement is read, counted, changed, turned into a reminder and saved as a file, by guests and with an account, and nothing of it leaves the device');
+}
+
+/** Opens Home and writes down every request from its first moment on. */
+async function start(browser, origin, screen, signedIn) {
+  const { name, ...how } = screen;
+  const app = await open(browser, origin, { timezoneId: 'America/Chicago', locale: 'en-US', ...how }, signedIn, '/#home', { now: NOW, saved: { [REMINDERS]: [] } });
+  const { page, server } = app;
+  const context = page.context();
+  const went = { files: [], wrong: [] };
+  const look = (where, text, isSaving = false) => {
+    const piece = pieceIn(text);
+    if (piece) went.wrong.push(`"${piece}" goes to ${where}`);
+    // The name of a reminder that somebody has made is saved in their account like any other. A guest has none.
+    if (/netflix/i.test(text) && !(signedIn && isSaving)) went.wrong.push(`the name of the company goes to ${where}`);
+  };
+  context.on('request', request => {
+    const { protocol, host, origin: to, pathname } = new URL(request.url());
+    if (protocol === 'blob:' || protocol === 'data:') return;
+    if (to !== origin && host !== DATABASE) went.wrong.push(`a request goes to ${host}`);
+    if (to === origin && !pathname.startsWith('/api/')) went.files.push(pathname);
+    look(`the address ${host}${pathname}`, request.url());
+    look(host + pathname, JSON.stringify(request.headers()) + (request.postDataBuffer()?.toString('utf8') ?? ''),
+      pathname.endsWith('/playground_kv') || pathname === '/api/search-model');
+  });
+  context.on('console', message => look('the console', message.text()));
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).host !== DATABASE) went.wrong.push(`an open line goes to ${socket.url()}`);
+    socket.on('framesent', ({ payload }) => look('the open line', payload.toString('utf8')));
+  });
+  // The quiet line goes after less than three seconds, and a busy machine can look too late. So all it says is written down.
+  await context.addInitScript(() => {
+    const said = window.saidSoFar = [];
+    let last = null;
+    new MutationObserver(() => {
+      const line = document.querySelector('.said-words');
+      if (line && line !== last) said.push(line.textContent);
+      last = line;
+    }).observe(document, { subtree: true, childList: true });
+    // The made-up clock runs on from page to page, but the browser counts its fades from the start of each page. A window
+    // that closes would then wait to fade for as long as the page before was open. So both begin together here.
+    const [clock, frame] = [performance.now.bind(performance), window.requestAnimationFrame.bind(window)];
+    const ahead = clock() - (document.timeline.currentTime ?? 0);
+    performance.now = () => clock() - ahead;
+    window.requestAnimationFrame = draw => frame(at => draw(at - ahead));
+  });
+  // First this page gets all its files. The browser never says what became of those it was still fetching when a page is
+  // loaded anew, and then the next one would never count as quiet.
+  await page.waitForLoadState('networkidle');
+  await page.reload();
+  const press = async part => {
+    await settled(page);
+    await (how.hasTouch ? part.tap() : part.click());
+  };
+  const place = words => page.locator('.ws-nav, .ws-mobile-dock').getByRole('button', { name: words, exact: true });
+  return {
+    ...app, name, screen, went, press,
+    go: async (words, there) => {
+      await press(place(words));
+      await there.waitFor();
+    },
+    /** Waits until the quiet line has said it. What it said before that does not count again. */
+    toast: words => until(() => page.evaluate(({ source, flags }) => {
+      const at = window.saidSoFar.findIndex(one => new RegExp(source, flags).test(one));
+      return window.saidSoFar.splice(0, at + 1).length > 0;
+    }, words instanceof RegExp ? { source: words.source, flags: words.flags } : { source: words.replace(/[.()?]/g, '\\$&'), flags: '' }), `${name}: the quiet line says "${words}"`),
+    button: words => page.getByRole('button', { name: words }).filter({ visible: true }).first(),
+    /** The words of a part, with single spaces. */
+    words: async part => (await part.innerText()).replace(/\s+/g, ' ').trim(),
+    /** Nobody finds a piece of the statement on this page, and with `everywhere` also not on this device. */
+    async nothingLeft(what, everywhere) {
+      const seen = await page.evaluate(() => [document.title, document.body.innerText, ...[...document.querySelectorAll('input, textarea')].map(({ value }) => value)].join('\n'));
+      assert.equal(`${seen}\n${everywhere ? await page.evaluate(readDevice) : ''}`.match(pieces)?.[0], undefined, what);
+    },
+    async signOut() {
+      await page.evaluate(() => { location.hash = 'settings'; });
+      await press(page.getByRole('button', { name: 'Sign out here', exact: true }));
+      await page.getByText('Guest session', { exact: true }).waitFor();
+    },
+    async signIn(address) {
+      await page.evaluate(() => { location.hash = 'settings'; });
+      await press(page.getByRole('button', { name: 'Sign in or sign up' }).filter({ visible: true }).first());
+      await page.getByLabel('Email').fill(address);
+      await page.getByLabel('Password', { exact: true }).fill('Made up for a test 1!');
+      await page.keyboard.press('Enter');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Sign out here', exact: true }).waitFor();
+    },
+    /** From now on the server knows Ben, who has work of his own. */
+    bensTurn() {
+      server.rows = serverRows({ [NOTES]: [note('tank', 'Fish tank')], [REMINDERS]: [] });
+      const answer = [{ ok: true, access_token: 'b', expires_at: Math.max(Date.now(), NOW) / 1000 + 3600,
+        user: { id: BEN, email: 'ben@example.invalid', user_metadata: { username: 'ben' } } }];
+      server.auth = { signin: answer, refresh: answer };
+    }
+  };
+}
+
+/** Whoever opens Home waits for nothing of Finance: not for its page, and not for the names and models that read a statement. */
+async function homeWaitsForNothing({ page, went, name }) {
+  await page.locator('.home-count').waitFor();
+  await page.waitForLoadState('networkidle');
+  const files = [...new Set(went.files)];
+  assert(files.some(file => /^\/assets\/.+\.js$/.test(file)), `${name}: the files of Home are seen`);
+  assert.deepEqual(files.filter(file => /finance|guess|\.(bin|onnx|wasm|txt)$/i.test(file)), [], `${name}: Home asks for no file of Finance and for no model`);
+  // A file can have any name. So its words are looked at too.
+  for (const file of files.filter(one => /\.(js|css)$/.test(one)))
+    assert.doesNotMatch(await readFile(`dist${file}`, 'utf8'), /Import statement|finance-line|Where it went/, `${name}: ${file} has nothing of the Finance page in it`);
+}
+
+/**
+ * What is cut off, broken or too small. The height for a finger counts only where there is one, like in all other windows.
+ * The search box is the one of Notes: all 40 points of it react, and not only the words in it.
+ */
+const canUse = async ({ page, screen }, inside) => {
+  // The line that says what was done lies over the end of the page for a while.
+  await page.locator('.said-words').waitFor({ state: 'detached' });
+  return (await page.evaluate(readable, inside)).filter(problem =>
+    !/^"(Find a line|Clear search)" is too low/.test(problem) && (screen.hasTouch || !problem.endsWith('is too low for a finger')));
+};
+
+/** Chooses the file like a person does, and says yes. */
+async function takeIn(app) {
+  const { page, press, words, name, toast } = app;
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
+  await chooser.setFiles(FILE);
+  const window = page.getByRole('dialog', { name: 'Import statement' });
+  await window.waitFor();
+  assert.match(await words(window), new RegExp(`${statement.length} lines from Oct 1 to Dec 31, 2026`), `${name}: the window says what is in the file`);
+  await settled(page);
+  assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: the window can be read and pressed`);
+  await press(window.getByRole('button', { name: `Import ${statement.length} lines` }));
+  await window.waitFor({ state: 'detached' }).catch(async error => {
+    // Either the save has failed, and the window says so, or there was never an answer.
+    error.message += ` The window still says: ${await words(window)}`;
+    throw error;
+  });
+  await toast(`Imported ${statement.length} lines`);
+  await isRead({ page });
+}
+/** The companies are read next to the page. That begins a moment after the import, so only a line with a category says that it is done. */
+const isRead = ({ page }) => page.waitForFunction(() => {
+  const line = document.querySelector('.finance .finance-quiet[role=status]');
+  return line && !line.textContent.trim() && document.querySelector('.finance-line .tag');
+}, null, { timeout: READING });
+
+/** In, out and left of the month that is open, in cents. */
+const sums = page => page.locator('.finance-sum .finance-number').evaluateAll(all => all.map(one => one.textContent)).then(all => all.map(cents));
+
+/** Saves all lines as a file and gives back what is in it. */
+async function exported({ page, press, toast, name }) {
+  await press(page.getByRole('button', { name: 'More', exact: true }));
+  const [download] = await Promise.all([page.waitForEvent('download'), press(page.getByRole('button', { name: `Export all ${statement.length} lines (CSV)` }))]);
+  const file = download.suggestedFilename();
+  assert.equal(file, 'finance-2027-01-02.csv', `${name}: the file has the day in its name`);
+  await toast(`Downloaded ${file}`);
+  const [header, ...lines] = cells((await readFile(await download.path(), 'utf8')).replace(/^\uFEFF/, ''));
+  assert.deepEqual(header, ['Date', 'Description', 'Company', 'Category', 'Amount', 'Account', 'Note']);
+  return lines.map(([date, description, company, category, amount, account, note]) => ({ date, description, company, category, amount: cents(amount), account, note }));
+}
+
+async function oneStatement(browser, origin, screen, signedIn) {
+  const app = await start(browser, origin, screen, signedIn);
+  const { page, went, press, go, button, name, toast, server } = app;
+  await homeWaitsForNothing(app);
+
+  // Another tab of the same person, open since before the import.
+  const other = screen === DESKTOP && await page.context().newPage();
+  if (other) {
+    await other.goto(`${origin}/#notes`);
+    await other.getByRole('button', { name: 'New note' }).filter({ visible: true }).first().waitFor();
+  }
+
+  await go('Finance', page.getByText('They are never uploaded.'));
+  await takeIn(app);
+  assert.equal(await page.getByRole('combobox', { name: 'Month' }).inputValue(), '2026-12', `${name}: the newest month is open`);
+
+  // The sums on the page are counted again from the file of the bank.
+  const december = statement.filter(({ date, isOwn }) => date.startsWith('2026-12') && !isOwn).map(({ amount }) => amount);
+  const total = isMine => Math.abs(december.filter(isMine).reduce((sum, amount) => sum + amount, 0));
+  const [into, out] = [total(amount => amount > 0), total(amount => amount < 0)];
+  assert.deepEqual(await sums(page), [into, out, into - out], `${name}: in, out and left of December`);
+
+  // Every line is in the file that comes out, unchanged.
+  const lines = await exported(app);
+  const key = ({ date, description, amount }) => `${date} ${description.replace(/\s+/g, ' ').trim()} ${amount}`;
+  assert.deepEqual(lines.map(key).sort(), statement.map(key).sort(), `${name}: the file has every line of the statement`);
+  assert(lines.filter(({ company }) => company === 'Netflix').length === 3, `${name}: Netflix is known by its name`);
+
+  // Somebody says what the coffee place is. It counts for all of its lines.
+  await page.getByRole('searchbox', { name: 'Find a line' }).fill('corner cup');
+  const coffee = page.locator('.finance-day .finance-line');
+  await until(async () => (await coffee.count()) === statement.filter(({ date, description }) => /CORNER CUP/.test(description) && date.startsWith('2026-12')).length, `${name}: only the lines of the coffee place are left`);
+  await press(coffee.first());
+  await page.getByRole('combobox', { name: 'Category' }).last().selectOption('Entertainment');
+  await toast(/Entertainment, also for \d+ other lines/);
+  await until(async () => (await coffee.locator('.tag').allInnerTexts()).every(tag => tag.trim() === 'Entertainment'), `${name}: every line of it says so`);
+  assert.equal(await page.locator('.finance-day .finance-line .ai').count(), 0, `${name}: what a person said has no stars`);
+  await settled(page);
+  assert.deepEqual(await canUse(app, '.finance'), [], `${name}: the page can be read and pressed`);
+
+  await aReminder(app);
+  if (screen === DESKTOP) await twoTabs(app, other);
+
+  // A new start finds everything as it was.
+  const before = await exported(app);
+  assert.equal(before.filter(({ description, category }) => /CORNER CUP/.test(description) && category === 'Entertainment').length,
+    statement.filter(({ description }) => /CORNER CUP/.test(description)).length, `${name}: the file says it too`);
+  await page.reload();
+  await isRead(app);
+  assert.deepEqual(await exported(app), before, `${name}: after a new start nothing is missing`);
+  assert.equal(await button('Add reminder: Netflix').count(), 0, `${name}: what has its reminder is not offered again`);
+  await press(page.getByRole('button', { name: /^More charts/ }));
+  await press(page.getByRole('button', { name: 'Reminder set: Netflix' }));
+  await onTop(page).getByText('Netflix payment').first().waitFor();
+  await press(onTop(page).locator('.leaf-back'));
+  await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
+
+  await anotherPerson(app, signedIn, before);
+  if (!signedIn && screen === PHONE) await guestIsBen(app, before);
+  if (!signedIn) await deletedAgain(app);
+  assert.deepEqual([...new Set(went.wrong)], [], `${name}: nothing of the statement leaves the device`);
+  assert(went.files.length > 0, 'requests are seen');
+  if (signedIn) assert.match(JSON.stringify([...server.rows]), /Netflix payment/, `${name}: the reminder is saved in the account`);
+  assert.equal(pieceIn(JSON.stringify([...server.rows])), undefined, `${name}: nothing else is saved there`);
+  await app.done();
+}
+
+/**
+ * Another tab knows nothing of the import when it opens Finance for the first time. It has to show what is saved by now,
+ * and what both of them change at the same moment has to be there in the end.
+ */
+async function twoTabs({ page, name }, other) {
+  const [lines, box] = [tab => tab.locator('.finance-day .finance-line'), tab => tab.getByRole('searchbox', { name: 'Find a line' })];
+  await other.evaluate(() => { location.hash = 'finance'; });
+  await until(async () => await other.locator('.finance-day .tag').count() > 0, `${name}: a tab that was open before the import finds its lines`);
+  const open = async (tab, words) => {
+    await box(tab).fill(words);
+    await lines(tab).first().click();
+  };
+  await open(page, 'netflix');
+  await open(other, 'chipotle');
+  const fields = [page.getByLabel('Your note'), other.getByLabel('Your note')];
+  await Promise.all([fields[0].fill('For the family'), fields[1].fill('With the team')]);
+  await Promise.all(fields.map(field => field.press('Enter')));
+  // The list does not show a note, but the search finds its line.
+  for (const tab of [page, other]) for (const words of ['For the family', 'With the team']) {
+    await box(tab).fill(words);
+    await until(async () => await lines(tab).count() === 1, `${name}: both tabs have the note "${words}"`);
+  }
+  await box(page).fill('');
+  await other.close();
+}
+
+/** The charge of Netflix comes on the 12th of each month. One press makes a reminder, and that is found under Reminders. */
+async function aReminder({ page, press, go, name, toast, words }) {
+  const offers = page.getByRole('group', { name: 'Reminders for charges that come back' });
+  const all = offers.getByRole('button', { name: /^Show all/ });
+  if (await all.count()) await press(all);
+  const offer = offers.locator('.finance-offer').filter({ hasText: 'Netflix' });
+  assert.match(await words(offer), /Netflix about \$15\.49, monthly, next on Jan 12/, `${name}: the offer says what it is about`);
+  assert.equal(await offers.locator('.ai').count(), 0, `${name}: it was counted and not guessed, so it has no stars`);
+  await press(offer.getByRole('button', { name: 'Add reminder: Netflix' }));
+  await toast('Reminder added');
+  // The same button leads there now. A second press right after the first one counts as a double tap and does nothing,
+  // so this one comes after the time it takes to read the new word.
+  await page.waitForTimeout(600);
+  await press(offer.getByRole('button', { name: 'Reminder set: Netflix' }));
+  await onTop(page).getByText('Netflix payment').first().waitFor();
+  await press(onTop(page).locator('.leaf-back'));
+  await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
+
+  await go('Reminders', page.getByLabel('Toggle reminder: Netflix payment'));
+  const row = page.locator('.row').filter({ has: page.getByLabel('Toggle reminder: Netflix payment') }).first();
+  assert.match(await words(row), /Jan 12/, `${name}: it comes on the day of the next charge`);
+  await go('Finance', page.locator('.finance-day .finance-line').first());
+}
+
+/** Another person signs in on this device. On the page and, when the first one had an account, on the whole device nothing is left to read. */
+async function anotherPerson(app, signedIn, before) {
+  const { page, server, go, name, signOut, signIn, bensTurn, nothingLeft } = app;
+  const isEmpty = page.getByText('They are never uploaded.');
+  const anns = server.rows;
+  if (signedIn) {
+    // For an account everything is stored encrypted, also while that person is here.
+    assert.equal((await page.evaluate(readDevice)).match(pieces)?.[0], undefined, `${name}: the device keeps it encrypted`);
+    await signOut();
+    await go('Finance', isEmpty);
+    await nothingLeft(`${name}: a guest finds nothing after signing out`, true);
+  }
+  bensTurn();
+  await signIn('ben@example.invalid');
+  await go('Finance', isEmpty);
+  await nothingLeft(`${name}: the next person finds nothing`, signedIn);
+  const his = JSON.stringify([...server.rows]);
+  assert(!pieceIn(his) && !/netflix/i.test(his), `${name}: and nothing is in their account`);
+  await signOut();
+  if (signedIn) {
+    [server.auth, server.rows] = [{}, anns];
+    await signIn('ann@example.invalid');
+  }
+  await go('Finance', page.locator('.finance-day .finance-line').first());
+  assert.deepEqual(await exported(app), before, `${name}: whoever it belongs to finds it again`);
+}
+
+/**
+ * The guest was Ben, before he signed in. The page offers him what lies here, and nothing moves before he says so. Then
+ * it is his, encrypted like all statements of an account, and a guest has none any more.
+ */
+async function guestIsBen(app, before) {
+  const { page, go, press, button, name, signIn, signOut, nothingLeft } = app;
+  await signIn('ben@example.invalid');
+  await go('Finance', button('Move them'));
+  await nothingLeft(`${name}: the offer shows nothing of the statement`);
+  await press(button('Move them'));
+  await isRead(app);
+  assert.deepEqual(await exported(app), before, `${name}: everything has moved to the account`);
+  // The reminder stayed with the guest, so it is offered to him anew.
+  await button('Add reminder: Netflix').waitFor();
+  await signOut();
+  await go('Finance', page.getByText('They are never uploaded.'));
+  await nothingLeft(`${name}: the guest has none any more, and the device keeps it encrypted`, true);
+  await signIn('ben@example.invalid');
+  await go('Finance', page.locator('.finance-day .finance-line').first());
+}
+
+/** It is deleted. On a phone by Ben on the page itself, on a computer by the guest with everything else in Settings. Then it is nowhere on this device. */
+async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
+  if (name === 'phone') {
+    await press(page.getByRole('button', { name: 'More', exact: true }));
+    await press(page.getByRole('button', { name: 'Delete all finance data', exact: true }));
+    await press(page.getByRole('button', { name: 'Delete everything', exact: true }));
+    await toast('All finance data is deleted');
+  } else {
+    await page.evaluate(() => { location.hash = 'settings'; });
+    await press(page.getByRole('button', { name: 'Clear data', exact: true }));
+    await press(page.getByRole('button', { name: 'Delete all of it', exact: true }));
+    await toast('Your reminders, notes and statements here are deleted');
+    await go('Finance', page.getByText('They are never uploaded.'));
+  }
+  await page.getByText('They are never uploaded.').waitFor();
+  // The list of company names is public and stays, like any other file of the app. The lines of the statement do not.
+  await nothingLeft(`${name}: nothing is left after deleting`, true);
+}

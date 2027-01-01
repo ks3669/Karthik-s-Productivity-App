@@ -103,7 +103,7 @@ const PAIRS = [
   ['late', PAGE, 4.5],
   ['ai', PAGE, 4.5],
   // The sign of an area on its own fill. On phones its word stands below it in the same colour.
-  ...[1, 2, 3, 4].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
+  ...[1, 2, 3, 4, 5].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
 ];
 /** The soft box around a reminder in the calendar: to be seen in every look, and what is in it to be read. It is never in a window. */
 const BOX_PAIRS = [
@@ -119,7 +119,7 @@ const MENU_PAIRS = [
   ['pal-text', ['pal-sidebar'], 7],
   ['pal-text-muted', ['pal-sidebar'], 4.5],
   ['late', ['pal-sidebar'], 4.5],
-  ...['pal-accent', 'area-1', 'area-2', 'area-3', 'area-4'].map(sign => [sign, ['pal-sidebar'], 3])
+  ...['pal-accent', 'area-1', 'area-2', 'area-3', 'area-4', 'area-5'].map(sign => [sign, ['pal-sidebar'], 3])
 ];
 
 /** In a menu or a window at night. The quiet fill of a button has to stand out from what it lies on. */

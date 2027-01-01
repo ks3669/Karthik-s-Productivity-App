@@ -344,7 +344,7 @@ async function aboveTheKeyboard(browser, origin) {
   const [{ top: dockTop }, page0] = [await place('.ws-mobile-dock'), await place('.ws-stage-body')];
   await read('Long');
   await write();
-  assert.equal(await dock.isVisible(), false, 'The tools take the place of the five buttons');
+  assert.equal(await dock.isVisible(), false, 'The tools take the place of the six buttons');
   assert.deepEqual([await place('.doc-toolbar'), await place('.ws-stage-body')], [{ top: dockTop, bottom: height }, page0]);
 
   await page.locator('.ProseMirror p').nth(18).tap();

@@ -15,7 +15,9 @@ export const STORAGE_KEYS = {
   AVATAR: 'karthik_playground_avatar_v1',
   ACCOUNT_SETTINGS: 'karthik_playground_settings_v1',
   EMAIL_REVIEW: 'karthik_playground_email_review_v1',
-  SHARED_SEARCH_CACHE: 'karthik_playground_shared_search_v1'
+  SHARED_SEARCH_CACHE: 'karthik_playground_shared_search_v1',
+  /** Statements somebody imported, and what was worked out from them. Never uploaded: see `CLOUD_EXCLUDED_KEYS`. */
+  FINANCE: 'karthik_playground_finance_v1'
 } as const;
 
 /** The lists that have a Recycle Bin. Save these with `localStore.change`, never with `set`. */
@@ -62,5 +64,6 @@ export const PRIVATE_KEYS = new Set<string>([
   STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH,
   STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH,
   STORAGE_KEYS.EMAIL_REVIEW, STORAGE_KEYS.POMODORO_STATE, STORAGE_KEYS.POMODORO_HISTORY,
-  STORAGE_KEYS.SHARED_SEARCH_CACHE
+  STORAGE_KEYS.SHARED_SEARCH_CACHE,
+  STORAGE_KEYS.FINANCE
 ]);

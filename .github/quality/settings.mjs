@@ -142,8 +142,8 @@ async function guest(browser, origin) {
   await hasKeyboard(button('Clear data'));
   assert.equal((await stored(NOTES)).length, 1);
   await ask('Clear data');
-  await page.getByRole('group', { name: 'This cannot be undone.' }).getByRole('button', { name: 'Delete reminders and notes' }).click();
-  await toast('Your reminders and notes here are deleted');
+  await page.getByRole('group', { name: 'This cannot be undone.' }).getByRole('button', { name: 'Delete all of it' }).click();
+  await toast('Your reminders, notes and statements here are deleted');
   assert.equal(await stored(SUMMARY), null, 'the old summary is gone');
   await hasKeyboard(button('Clear data'));
   await until(async () => await minutes.inputValue() === '25', 'the timer is set back');
@@ -167,7 +167,7 @@ async function guest(browser, origin) {
   await toast('Downloaded, but a PDF cannot show everything here');
   await backup.getByText('Downloaded, but a PDF has no signs like “அ” or “ம்”. Word and Markdown have it all.').waitFor();
   const [whole] = await Promise.all([page.waitForEvent('download'), press('Download everything as Markdown')]);
-  await backup.getByText('Download all your notes and reminders in one file.').waitFor();
+  await backup.getByText('Download all your notes and reminders in one file. Statements are exported on the Finance page.').waitFor();
   assert.match(await readFile(await whole.path(), 'utf8'), /Call அம்மா/);
 
   // The side bar has a button with the same words.

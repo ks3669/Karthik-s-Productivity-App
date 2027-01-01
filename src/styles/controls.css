@@ -611,6 +611,10 @@
     --area: var(--area-4);
     --tile: var(--tile-4);
   }
+  .area-5 {
+    --area: var(--area-5);
+    --tile: var(--tile-5);
+  }
 
   /* ---------- Page pieces ---------- */
   .page {

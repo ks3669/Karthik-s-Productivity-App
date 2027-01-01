@@ -25,7 +25,7 @@
   --text-base--line-height: 1.625rem;
   /* Several words side by side that cannot wrap: the names in the bar of a phone, and a switch. Whoever has made
      the letters of their phone much bigger gets them bigger as well, but only until they would touch. */
-  --text-dock: min(0.6875rem, 3.6vw);
+  --text-dock: min(0.6875rem, 3.1vw);
   --text-dock--line-height: 1rem;
   --text-seg: min(0.8125rem, 4.1vw);
   --text-seg--line-height: 1.25rem;
@@ -373,10 +373,12 @@ body[data-theme-palette='velvet'] {
   --area-2: #7d5a12;
   --area-3: #3a2e78;
   --area-4: #17686b;
+  --area-5: #176b33;
   --tile-1: #f6e1e7;
   --tile-2: #f3e8cd;
   --tile-3: #e0daf3;
   --tile-4: #d7eae9;
+  --tile-5: #d7eadd;
   --sun-top: #bcd3ea;
   --sun-mid: #e6dfec;
   --sun-low: #fdeada;
@@ -404,10 +406,12 @@ body[data-theme-palette='velvet'][data-active-mode='dark'] {
   --area-2: #ecce97;
   --area-3: #b9adf5;
   --area-4: #7fd0cb;
+  --area-5: #7fd09a;
   --tile-1: #38222b;
   --tile-2: #352d22;
   --tile-3: #29243f;
   --tile-4: #1a3436;
+  --tile-5: #1a3623;
   --sun-top: #17142a;
   --sun-mid: #57406b;
   --sun-low: #e6a583;
@@ -442,10 +446,12 @@ body[data-theme-palette='monochrome'] {
   --area-2: #000000;
   --area-3: #000000;
   --area-4: #000000;
+  --area-5: #000000;
   --tile-1: #e5e5ea;
   --tile-2: #e5e5ea;
   --tile-3: #e5e5ea;
   --tile-4: #e5e5ea;
+  --tile-5: #e5e5ea;
   --sun-top: #e0e0e5;
   --sun-mid: #f0f0f5;
   --sun-low: #fcfcff;
@@ -498,10 +504,12 @@ body[data-theme-palette='monochrome'][data-active-mode='dark'] {
   --area-2: #ffffff;
   --area-3: #ffffff;
   --area-4: #ffffff;
+  --area-5: #ffffff;
   --tile-1: #2c2c2e;
   --tile-2: #2c2c2e;
   --tile-3: #2c2c2e;
   --tile-4: #2c2c2e;
+  --tile-5: #2c2c2e;
   --sun-top: #0a0a0c;
   --sun-mid: #3f3f41;
   --sun-low: #b9b9be;
@@ -555,10 +563,12 @@ body[data-theme-palette='classic'] {
   --area-2: #8a5a0f;
   --area-3: #0b5270;
   --area-4: #0c6a5d;
+  --area-5: #0c6a2b;
   --tile-1: #f6e2e0;
   --tile-2: #f8ebcf;
   --tile-3: #d3e7ef;
   --tile-4: #cfeae3;
+  --tile-5: #cfead8;
   --sun-top: #b2d7ea;
   --sun-mid: #d9ecf1;
   --sun-low: #fdefd6;
@@ -587,10 +597,12 @@ body[data-theme-palette='classic'][data-active-mode='dark'] {
   --area-2: #efcb85;
   --area-3: #93d2e8;
   --area-4: #8fdcc2;
+  --area-5: #8fdca9;
   --tile-1: #4a3238;
   --tile-2: #443b27;
   --tile-3: #17465a;
   --tile-4: #1b4c48;
+  --tile-5: #1b4c2b;
   --sun-top: #0a1d2b;
   --sun-mid: #2a5468;
   --sun-low: #f0b38b;
@@ -615,10 +627,12 @@ body[data-theme-palette='classic'] .ws-sidebar {
   --area-2: #f4d28f;
   --area-3: #a5def1;
   --area-4: #9be3cd;
+  --area-5: #9be3b3;
   --tile-1: rgb(255 185 177 / 0.2);
   --tile-2: rgb(244 210 143 / 0.2);
   --tile-3: rgb(165 222 241 / 0.2);
   --tile-4: rgb(155 227 205 / 0.2);
+  --tile-5: rgb(155 227 179 / 0.2);
 }
 
 /* Matcha Sage: soft leaf green, a little straighter, like a paper planner. */
@@ -642,10 +656,12 @@ body[data-theme-palette='matcha'] {
   --area-2: #866010;
   --area-3: #2f6a49;
   --area-4: #1b6473;
+  --area-5: #1b7338;
   --tile-1: #f4e2d6;
   --tile-2: #f3e9c9;
   --tile-3: #d8e8d3;
   --tile-4: #d2e6e9;
+  --tile-5: #d2e9da;
   --sun-top: #cde3e0;
   --sun-mid: #e5eedb;
   --sun-low: #fbefcc;
@@ -674,10 +690,12 @@ body[data-theme-palette='matcha'][data-active-mode='dark'] {
   --area-2: #e6c97f;
   --area-3: #a3d6b2;
   --area-4: #8accd6;
+  --area-5: #8ad6a3;
   --tile-1: #3d2b24;
   --tile-2: #38331f;
   --tile-3: #24402f;
   --tile-4: #1e3c42;
+  --tile-5: #1e422a;
   --sun-top: #101c19;
   --sun-mid: #3b5b49;
   --sun-low: #e8b983;
@@ -705,10 +723,12 @@ body[data-theme-palette='sandstone'] {
   --area-2: #85590f;
   --area-3: #59682f;
   --area-4: #226769;
+  --area-5: #22693a;
   --tile-1: #f8e2dc;
   --tile-2: #f5e8ca;
   --tile-3: #e6ebd3;
   --tile-4: #d9eae6;
+  --tile-5: #d9eadf;
   --sun-top: #d2dfe7;
   --sun-mid: #f3e6d6;
   --sun-low: #fde2b6;
@@ -736,10 +756,12 @@ body[data-theme-palette='sandstone'][data-active-mode='dark'] {
   --area-2: #e3bf7c;
   --area-3: #c0cb92;
   --area-4: #8fcabf;
+  --area-5: #8fcaa3;
   --tile-1: #422b26;
   --tile-2: #3d3220;
   --tile-3: #343823;
   --tile-4: #24393a;
+  --tile-5: #243a2b;
   --sun-top: #1d1512;
   --sun-mid: #6b3f33;
   --sun-low: #f0a565;
@@ -767,10 +789,12 @@ body[data-theme-palette='lavender'] {
   --area-2: #80591a;
   --area-3: #5a47b5;
   --area-4: #176a6e;
+  --area-5: #176e34;
   --tile-1: #f8e1e8;
   --tile-2: #f4e9d1;
   --tile-3: #e5dff8;
   --tile-4: #daeded;
+  --tile-5: #daede0;
   --sun-top: #c8ccf3;
   --sun-mid: #e6def6;
   --sun-low: #fde2e6;
@@ -798,10 +822,12 @@ body[data-theme-palette='lavender'][data-active-mode='dark'] {
   --area-2: #e3c58a;
   --area-3: #ab9df1;
   --area-4: #86cfcf;
+  --area-5: #86cf9e;
   --tile-1: #402833;
   --tile-2: #383023;
   --tile-3: #322b50;
   --tile-4: #213b41;
+  --tile-5: #21412c;
   --sun-top: #1a1630;
   --sun-mid: #5a4583;
   --sun-low: #ec9eb4;

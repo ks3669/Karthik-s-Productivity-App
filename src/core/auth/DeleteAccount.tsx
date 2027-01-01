@@ -124,6 +124,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
       <ul>
         <li>Your notes, reminders, Recycle Bin, timer history, settings and picture are deleted.
           Your other devices close the account or sign you out the next time they connect.</li>
+        <li>Your bank statements in Finance are only on this device, and they are deleted here too.</li>
         <li><strong>Notes you own and shared disappear for everyone you shared them with.</strong></li>
         <li>Lines you typed in other people’s notes stay there, without a link to you. The owner may see one
           notice with your username, which is deleted once they have read it.</li>
@@ -142,7 +143,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
       {/* Right above every step, where an answer is seen. */}
       <AuthText wrong={error} done={backup}>
         {locked ? 'Your vault is locked, so a backup is not possible here. To make one, unlock your vault first.'
-          : 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}
+          : 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you. It does not hold statements. Export those on the Finance page first.'}
       </AuthText>
 
       {identityConfirmed ? (
