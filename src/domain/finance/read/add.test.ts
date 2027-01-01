@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_FINANCE } from '../types';
-import type { FinanceData, StatementFile, StatementLine } from '../types';
+import type { FinanceData, StatementFile, StatementLine, ImportRecord } from '../types';
 import { addStatement, readStatement, removeImport, span } from './index';
 import { MOST_LINES } from './lines';
 
@@ -165,6 +165,20 @@ describe('taking a file out again', () => {
   const monthsOf = (...some: string[]) => fileOf(...some.map((month): StatementLine => ({ date: `2026-${month}-10`, description: `SHOP ${month}`, amount: -100 })));
   const days = (data: FinanceData) => data.rows.map(({ date }) => date.slice(5, 7)).join(' ');
   const linesOf = (data: FinanceData) => data.imports.map(({ id, lines }) => [id, lines]);
+
+  it('lets a line that only an older guesser has read be read again under its other file', () => {
+    const one = add(EMPTY, monthsOf('01', '02', '03'));
+    const two = add(one.data, monthsOf('03', '04', '05'), 'a', 2);
+    const as = (first: Partial<ImportRecord>, second: Partial<ImportRecord>) => {
+      const imports = two.data.imports.map((taken, at) => ({ ...taken, read: true, ...(at ? second : first) }));
+      return removeImport({ ...two.data, imports }, one.importId).imports.map(({ read, readBy }) => [read, readBy]);
+    };
+    expect(as({}, { readBy: 1 })).toEqual([[true, 0]]);
+    expect(as({ readBy: 1 }, { readBy: 2 })).toEqual([[true, 1]]);
+    expect(as({ readBy: 2 }, { readBy: 2 })).toEqual([[true, 2]]);
+    expect(as({ readBy: 2 }, { readBy: 1 })).toEqual([[true, 1]]);
+    expect(as({}, {})).toEqual([[true, undefined]]);
+  });
 
   it('keeps the lines that another file had as well, whichever goes first', () => {
     const one = add(EMPTY, monthsOf('01', '02', '03'));

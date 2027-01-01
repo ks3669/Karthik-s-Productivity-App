@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getActiveUserScopeId } from '../../core/storage/scope';
 import { uid } from '../../core/utils/uid';
 import { addStatement, guessKind, readBackup, readPages, readStatement, span, type Added, type Check } from '../../domain/finance/read';
-import type { Account, AccountKind, FinanceData, StatementFile } from '../../domain/finance/types';
-import { accountName, madeName } from './accountNames';
+import type { Account, AccountKind, FileAccount, FinanceData, StatementFile } from '../../domain/finance/types';
+import { accountName, accountWords, fromWords, madeName } from './accountNames';
 import { isBackup, readFile } from './readFile';
 
 /** A file that was read and waits for a yes. */
@@ -17,22 +17,42 @@ export interface Found {
   isGuessed: boolean;
 }
 
+/** What the file says about its account. Only our own list as a file has a name, and all it knows stands in there. */
+const saidBy = ({ account }: StatementFile): FileAccount => (account.name?.trim() ? fromWords(account.name.trim()) : account);
+
 /** The kind that the file itself names. */
-const saidKind = ({ account: { kind } }: StatementFile): AccountKind | undefined => (kind === 'other' ? undefined : kind);
+const saidKind = ({ kind }: FileAccount): AccountKind | undefined => (kind === 'other' ? undefined : kind);
 
 /** What the file calls its account, or the name we make for it: 'Bank account ··4821'. */
-export const suggestedName = ({ account }: StatementFile, kind: AccountKind): string => account.name?.trim() || madeName({ ...account, kind });
+export function suggestedName(file: StatementFile, kind: AccountKind): string {
+  const said = saidBy(file);
+  return said.name ?? madeName({ ...said, kind });
+}
+
+/** Names are the same with other capitals, and with other spaces: a file keeps no line breaks. */
+const plain = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The account with this name in our own list as a file. That is the name on the page, or in a list from before the one that
+ * is saved: 'Chase checking' is now called 'Bank account ··4821'.
+ */
+function accountNamed(accounts: readonly Account[], name: string): Account | undefined {
+  const words = plain(name);
+  return accounts.find((one) => plain(accountWords(one)) === words) ?? accounts.find((one) => plain(one.name) === words);
+}
 
 /**
  * The account this file belongs to, when it was there before: the same digits, or the same name when a file has none.
  * A file that names neither its bank nor its account could be from anywhere, so nothing is chosen for it.
  */
 export function knownAccount(accounts: readonly Account[], file: StatementFile, name: string): Account | undefined {
-  const { account: { lastDigits, bank, name: own } } = file;
-  const kind = saidKind(file);
+  const named = file.account.name?.trim() && accountNamed(accounts, file.account.name);
+  if (named) return named;
+  const said = saidBy(file);
+  const kind = saidKind(said);
   // A person can have made savings of it, but a card and an account with the same digits are two.
-  if (lastDigits) return accounts.find((one) => one.lastDigits === lastDigits && (!kind || (one.kind === 'card') === (kind === 'card')));
-  if (!bank?.trim() && !own?.trim()) return undefined;
+  if (said.lastDigits) return accounts.find((one) => one.lastDigits === said.lastDigits && (!kind || (one.kind === 'card') === (kind === 'card')));
+  if (!said.bank?.trim() && !said.name) return undefined;
   return accounts.find((one) => accountName(one).toLowerCase() === name.toLowerCase());
 }
 
@@ -42,6 +62,15 @@ export function freeName(accounts: readonly Account[], name: string): string {
   let free = name;
   for (let number = 2; taken.has(free.toLowerCase()); number += 1) free = `${name} ${number}`;
   return free;
+}
+
+/** A file that was read, with the account that would be made for it. */
+export function foundIn(file: Found['file'], fileName: string): Found {
+  const account = saidBy(file);
+  const { lastDigits } = account;
+  const said = saidKind(account);
+  const kind = said ?? guessKind(file.lines);
+  return { fileName, file, isGuessed: !said, fresh: { id: uid(), name: suggestedName(file, kind), kind, ...(lastDigits ? { lastDigits } : {}) } };
 }
 
 /** The data with this file under this account. A new account comes along with its first file. */
@@ -86,13 +115,7 @@ export function useImport() {
     const file = typeof text === 'string' ? readStatement(text, chosen.name) : 'problem' in text ? text : readPages(text);
     if ('problem' in file) return setProblem(file.problem);
     if (!file.lines.length) return setProblem('There are no lines in this file.');
-    const { lastDigits } = file.account;
-    const said = saidKind(file);
-    const kind = said ?? guessKind(file.lines);
-    setFound({
-      fileName: chosen.name, file, isGuessed: !said,
-      fresh: { id: uid(), name: suggestedName(file, kind), kind, ...(lastDigits ? { lastDigits } : {}) }
-    });
+    setFound(foundIn(file, chosen.name));
   }, []);
 
   return { found, backup, problem, isBusy, open, close, forgetProblem: useCallback(() => setProblem(''), []) };

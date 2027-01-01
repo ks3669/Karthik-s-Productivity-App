@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORIES, EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
 import { beginWords } from './charts/ThisMonthSum';
+import { GUESSER_VERSION } from './guess/version';
 
 const saved = new Map<string, unknown>();
 let canSave = true;
@@ -110,7 +111,7 @@ const by = (company: string, category: Transaction['category'], who: Transaction
 const small: FinanceData = {
   ...EMPTY_FINANCE,
   accounts: [{ id: 'a', name: 'Checking', kind: 'checking', lastDigits: '4417' }, { id: 'b', name: 'Card', kind: 'card' }],
-  imports: [{ id: 'i', accountId: 'a', fileName: 'december.csv', at: 1, lines: 8, from: '2026-11-03', to: '2026-12-20', read: true }],
+  imports: [{ id: 'i', accountId: 'a', fileName: 'december.csv', at: 1, lines: 8, from: '2026-11-03', to: '2026-12-20', read: true, readBy: GUESSER_VERSION }],
   rows: [
     row('n1', '2026-11-03', 'SQ *CORNER CUP COFFEE AUSTIN TX', -500, by('Corner Cup Coffee', 'Restaurants', 'model')),
     row('d1', '2026-12-01', 'OAKRIDGE RENT', -145000, by('Oakridge Rent', 'Housing', 'list')),
@@ -603,7 +604,7 @@ describe('an opened line', () => {
     await openCoffee();
     const more = text(document.querySelector('.finance-more'));
     expect(more).toContain('SQ *CORNER CUP COFFEE AUSTIN TX');
-    expect(more).toContain('Checking ··4417');
+    expect(more).toContain('Bank account ··4417');
     await press(button('2 times, $9.50 in all'));
     expect(heading()).toBe('Corner Cup Coffee in 2026');
     expect(lines()).toHaveLength(2);
@@ -740,7 +741,7 @@ describe('imports and accounts', () => {
   });
 
   it('leaves the lines that another file also has, says so, and counts only what went', async () => {
-    const later = { id: 'j', accountId: 'a', fileName: 'winter.csv', at: 2, lines: 1, from: '2026-12-01', to: '2026-12-31', read: true };
+    const later = { id: 'j', accountId: 'a', fileName: 'winter.csv', at: 2, lines: 1, from: '2026-12-01', to: '2026-12-31', read: true, readBy: GUESSER_VERSION };
     const both: FinanceData = {
       ...small,
       imports: [...small.imports, later],

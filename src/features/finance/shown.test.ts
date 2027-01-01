@@ -33,7 +33,6 @@ it('finds by company, bank words, note and amount', () => {
 it('counts a line that nobody could read as one without a category', () => {
   expect(ids({ category: 'none' })).toEqual(['blank', 'riddle']);
   expect(ids({ category: 'Housing' })).toEqual(['rent']);
-  expect(ids({ category: 'Housing', account: 'a' })).toEqual([]);
 });
 
 it('leads from each chart to the lines it has counted', () => {
@@ -48,10 +47,9 @@ it('leads from each chart to the lines it has counted', () => {
 });
 
 it('says above the list what it shows', () => {
-  const accounts = [{ id: 'a', name: 'Checking', kind: 'checking' as const, lastDigits: '4417' }];
-  expect(shownWords(ALL, accounts)).toBe('All lines');
-  expect(shownWords({ ...ALL, category: 'Pets', account: 'a', find: ' food ' }, accounts)).toBe('Pets, Bank account ··4417, “food”');
-  expect(shownWords({ ...ALL, only: { by: 'merchant', key: 'N', name: 'Netflix', year: '2026' } }, accounts)).toBe('Netflix in 2026');
+  expect(shownWords(ALL)).toBe('All lines');
+  expect(shownWords({ ...ALL, category: 'Pets', find: ' food ' })).toBe('Pets, “food”');
+  expect(shownWords({ ...ALL, only: { by: 'merchant', key: 'N', name: 'Netflix', year: '2026' } })).toBe('Netflix in 2026');
   expect(isAll({ ...ALL, find: '  ' })).toBe(true);
 });
 
@@ -166,7 +164,7 @@ it('leads from every part to its own lines and payments, also when a category ad
 });
 
 it('says above the list which part of a chart it shows', () => {
-  const words = (only: Only | null) => shownWords({ ...ALL, only }, []);
+  const words = (only: Only | null) => shownWords({ ...ALL, only });
   const week = { from: '2026-12-07', to: '2026-12-13', isMonth: false, in: 1, out: 1, left: 0 };
   expect(words(linesOfStep(week))).toBe('Week of Dec 7');
   // a week that the stretch has cut says its days

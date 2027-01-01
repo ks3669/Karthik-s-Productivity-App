@@ -44,6 +44,6 @@ it('writes days and months as the calendar has them, in every time zone', () => 
 it('counts in words, and names an account once', () => {
   expect(count(1, 'line')).toBe('1 line');
   expect(count(5000, 'line')).toBe('5,000 lines');
-  expect(accountWords({ name: 'Chase checking', lastDigits: '4417' })).toBe('Chase checking ··4417');
-  expect(accountWords({ name: 'Card 4417', lastDigits: '4417' })).toBe('Card 4417');
+  expect(accountWords({ name: 'Everyday', kind: 'checking', lastDigits: '4417' })).toBe('Everyday ··4417');
+  expect(accountWords({ name: 'Card 4417', kind: 'card', lastDigits: '4417' })).toBe('Card 4417');
 });

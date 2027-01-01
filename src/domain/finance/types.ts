@@ -97,6 +97,8 @@ export interface ImportRecord {
   to: Day;
   /** True once the list and the models have read its lines. One without it is read the next time Finance is open. */
   read?: boolean;
+  /** Which guesser read them (`GUESSER_VERSION`). Missing when it was one from before they were counted. */
+  readBy?: number;
 }
 
 /** A saved line: what the bank wrote, plus what was worked out and what the person added. */
