@@ -27,7 +27,8 @@ export function Scale({ top, low = 0 }: { top: Cents; low?: Cents }) {
     <div className="finance-scale" aria-hidden="true">
       {levelsOf(top, low).map((amount) => (
         <span key={amount} data-base={amount === 0 || undefined} style={{ bottom: `${((amount - low) / (top - low)) * 100}%` }}>
-          {amount !== 0 && levelWords(amount)}
+          {/* At the lower edge everybody takes the line for zero. In the middle it has to say so. */}
+          {amount ? levelWords(amount) : low < 0 && '$0'}
         </span>
       ))}
     </div>

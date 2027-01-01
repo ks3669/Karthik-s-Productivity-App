@@ -207,7 +207,7 @@
     content: '';
     position: absolute;
     right: 0;
-    left: 38px;
+    left: 2.375rem;
     height: 1px;
     background: var(--ink-level);
   }
