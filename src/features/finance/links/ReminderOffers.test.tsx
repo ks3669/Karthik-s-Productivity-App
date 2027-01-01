@@ -136,7 +136,10 @@ it('takes no number of the bank and no name of a person into the reminder, and s
   expect(theWord.now()!.words).toMatch(/^Reminder added as "(Acme Util payment|Payment)"$/);
   const made = await reminders();
   expect(made.map(({ title }) => title).sort()).toEqual(['Acme Util payment', 'Payment']);
-  expect(JSON.stringify(made)).not.toMatch(/12345678|1TE0XYZ|Katherine|Walker|Zelle|24\.99|2499/i);
+  // Its id and its times are random digits, and the amount can be among them by chance.
+  const said = JSON.stringify(made, (key, value: unknown) => (['id', 'createdAt', 'updatedAt'].includes(key) ? undefined : value));
+  expect(said).toContain('Acme Util payment');
+  expect(said).not.toMatch(/12345678|1TE0XYZ|Katherine|Walker|Zelle|24\.99|2499/i);
 });
 
 it('takes the reminder and the mark back with Undo', async () => {
