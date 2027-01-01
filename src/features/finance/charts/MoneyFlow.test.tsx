@@ -43,6 +43,7 @@ const room = () => words(host.querySelector('.finance-reading > p[aria-hidden]')
 const ends = () => [...host.querySelectorAll<HTMLButtonElement>('button.finance-flow-end')];
 const end = (label: string) => ends().find((one) => one.getAttribute('aria-label')?.startsWith(`${label},`)) as HTMLButtonElement;
 const press = (key: string) => act(async () => { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+const heads = () => [...host.querySelectorAll('.finance-flow-heads > span')].map(words);
 const active = () => document.activeElement?.getAttribute('aria-label')?.split(',')[0];
 
 beforeEach(() => {
@@ -163,6 +164,36 @@ describe('Money flow', () => {
     expect(reading()).toBe('$2,000.00 came in $3,000.00 went out $1,000.00 more than came in');
     expect(words(host.querySelector('ul'))).toContain('More than came in $1,000');
     expect(end('More than came in')).toBeUndefined();
+  });
+
+  it('spending has the colour of its category, what came in and what is left are blue, and what was there before is grey', async () => {
+    const hues = (side: string, what: string) => [...host.querySelectorAll(`[data-side="${side}"] ${what}`)].map((one) => one.getAttribute('data-hue'));
+    flow = { ...WHOLE, sources: [...WHOLE.sources, { label: 'Shopping', amount: 2_000, kind: 'source', category: 'Shopping', key: 'S' }, { label: 'More than came in', amount: 1_000, kind: 'from before' }] };
+    await draw();
+    // A band and its bar always have the same one. Money that a shop gave back came in as well.
+    for (const what of ['.finance-flow-end > i', '> path']) {
+      expect(hues('from', what)).toEqual(['blue', 'blue', 'blue', null]);
+      expect(hues('to', what)).toEqual(['green', 'orange', 'gray', 'gray', 'blue']);
+    }
+  });
+
+  it('with only a credit card it says what was paid with it, and never what came in', async () => {
+    flow = { total: 300_000, sources: [{ label: 'More than came in', amount: 300_000, kind: 'from before' }], uses: [{ label: 'Housing', amount: 300_000, kind: 'use', category: 'Housing' }] };
+    sum = { in: 0, out: 300_000, left: -300_000 };
+    await draw({ card: 'Credit card ··9931' });
+    expect(reading()).toBe('$3,000.00 went out');
+    expect(heads()).toEqual(['Paid with', 'Went to']);
+    expect(words(host.querySelector('ul'))).toBe('Credit card ··9931 $3,000');
+    expect(words(host)).not.toMatch(/came in|left/i);
+
+    // A month in which shops gave back more than was spent.
+    flow = { total: 50_000, sources: [{ label: 'Shopping', amount: 50_000, kind: 'source', category: 'Shopping', key: 'S' }], uses: [{ label: 'Pets', amount: 20_000, kind: 'use', category: 'Pets' }, { label: 'Left', amount: 30_000, kind: 'left' }] };
+    sum = { in: 50_000, out: 20_000, left: 30_000 };
+    await draw({ card: 'Credit card ··9931' });
+    expect(reading()).toBe('$200.00 went out $300.00 more came back');
+    expect(heads()).toEqual(['Came from', 'Went to']);
+    expect(end('Shopping').getAttribute('aria-label')).toBe('Shopping, $500.00, 100% of what came back');
+    expect(words(host)).not.toMatch(/came in|left/i);
   });
 
   it('an empty time says so and draws nothing', async () => {
