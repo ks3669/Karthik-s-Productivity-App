@@ -1,5 +1,6 @@
 import { MOST, isLooked } from './answer.mjs';
 import { makeAsker } from './asker.mjs';
+import { LIST_MAY_BE_ASKED } from './companyList.mjs';
 import { readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
@@ -86,12 +87,13 @@ async function look(ask, asker) {
  * @typedef {(url: string) => Promise<Page>} Get  Asks one address. It never throws.
  *
  * @param {{ name?: string, site?: string }} ask  What `isAsk` in `answer.mjs` takes.
- * @param {{ get: Get }} tools  How pages are asked for. The server gives the real one, tests give saved pages.
+ * @param {{ get: Get, mayAskList?: boolean }} tools  How pages are asked for. The server gives the real one, tests give
+ *   saved pages. `mayAskList` is only for tests of the open company list.
  * @returns {Promise<object>}  What `isLooked` in `answer.mjs` takes. The server adds the moment it was read.
  */
-export async function lookFor(ask, { get }) {
+export async function lookFor(ask, { get, mayAskList = LIST_MAY_BE_ASKED }) {
   try {
-    const looked = await look(ask, makeAsker(get));
+    const looked = await look(ask, makeAsker(get, mayAskList));
     return isLooked(looked) ? looked : NO_SITE;
   } catch {
     // A page nobody has thought of must never become an error on the screen.

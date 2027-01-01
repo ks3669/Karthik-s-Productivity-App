@@ -8,9 +8,9 @@ const OPEN = { text: 'User-agent: *\nDisallow:' };
 const page = (title, body) => ({ text: `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>` });
 
 /** Looks in a made-up internet, and checks what must be true of every look. */
-async function look(ask, places) {
+async function look(ask, places, mayAskList) {
   const { asked, get, endOf } = makeWeb(places);
-  const looked = await lookFor(typeof ask === 'string' ? { name: ask } : ask, { get });
+  const looked = await lookFor(typeof ask === 'string' ? { name: ask } : ask, { get, mayAskList });
   expect(isLooked(looked)).toBe(true);
   expect(asked.length).toBeLessThanOrEqual(MOST_CALLS);
   expect(new Set(asked).size).toBe(asked.length);
@@ -131,31 +131,38 @@ describe('whose site it is', () => {
 
   it('goes where the open list says when the guess is somebody else, past a tree and a song', async () => {
     const list = makeList('Ironwood', [{ id: 'Q9', label: 'ironwood', description: 'species of tree' }, { id: 'Q10', label: 'Ironwood', description: 'song by a band' }, club]);
-    const { looked } = await look('Ironwood', { ...at('ironwood', forge), ...list, ...atClub });
+    const { looked } = await look('Ironwood', { ...at('ironwood', forge), ...list, ...atClub }, true);
     expect(looked).toMatchObject({ state: 'found', site: 'ironwoodclub.example', offers: [{ groups: ['military', 'students'] }] });
   });
 
   it('believes the open list and not a page of exactly the same name', async () => {
     const same = page('Ironwood', '<p>Veterans save 10% on every gate.</p>');
-    const { looked } = await look('Ironwood', { ...at('ironwood', same), ...makeList('Ironwood', [club]), ...atClub });
+    const { looked } = await look('Ironwood', { ...at('ironwood', same), ...makeList('Ironwood', [club]), ...atClub }, true);
     expect(looked.site).toBe('ironwoodclub.example');
   });
 
   it('keeps a page that says the name when the list knows it only as a second name of a company that does not', async () => {
     const list = makeList('Ironwood', [{ id: 'Q12', label: 'Ironwood Pharma', aliases: ['Ironwood'], description: 'American company', sites: ['https://www.ironwoodpharma.example/'] }]);
     const pharma = { 'https://www.ironwoodpharma.example/robots.txt': OPEN, 'https://www.ironwoodpharma.example/': page('Ironwood Pharma | Medicines', '') };
-    const { looked } = await look('Ironwood', { ...at('ironwood', { page: 'ironwood-club.html' }), ...list, ...pharma });
+    const { looked } = await look('Ironwood', { ...at('ironwood', { page: 'ironwood-club.html' }), ...list, ...pharma }, true);
     expect(looked.site).toBe('ironwood.com');
   });
 
   it('asks the list about a page that could not say its name, because it sent the program away', async () => {
-    const { looked } = await look('Ironwood', { ...at('ironwood', { status: 403 }), ...makeList('Ironwood', [club]), ...atClub });
+    const { looked } = await look('Ironwood', { ...at('ironwood', { status: 403 }), ...makeList('Ironwood', [club]), ...atClub }, true);
     expect(looked.site).toBe('ironwoodclub.example');
+  });
+
+  it('asks nothing of the open list as long as that is not allowed', async () => {
+    const same = page('Ironwood', '<p>Veterans save 10% on every gate.</p>');
+    const { looked, asked } = await look('Ironwood', { ...at('ironwood', same), ...makeList('Ironwood', [club]), ...atClub });
+    expect(asked.some((url) => url.includes('wikidata'))).toBe(false);
+    expect(looked).toMatchObject({ state: 'found', site: 'ironwood.com' });
   });
 
   it('never takes a page at a place that many companies share', async () => {
     const list = makeList('Ironwood', [{ ...club, sites: ['https://www.facebook.com/ironwood'] }]);
-    const { looked, asked } = await look('Ironwood', { ...list, 'https://www.facebook.com/robots.txt': OPEN, 'https://www.facebook.com/ironwood': page('Ironwood', '') });
+    const { looked, asked } = await look('Ironwood', { ...list, 'https://www.facebook.com/robots.txt': OPEN, 'https://www.facebook.com/ironwood': page('Ironwood', '') }, true);
     expect(looked).toEqual({ state: 'no-site' });
     expect(asked.some((url) => url.includes('facebook.com/'))).toBe(false);
   });
@@ -163,7 +170,7 @@ describe('whose site it is', () => {
   it('takes the website in English and no longer one that has ended', async () => {
     const more = (language) => ({ qualifiers: { P407: [{ datavalue: { value: { id: language } } }] } });
     const list = makeList('Ironwood', [{ ...club, sites: [{ url: 'https://www.ironwood.it/', more: more('Q652') }, { url: 'https://old.ironwood.example/', more: { rank: 'preferred', qualifiers: { P582: [{}] } } }, { url: 'https://www.ironwoodclub.example/', more: more('Q1860') }] }]);
-    expect((await look('Ironwood', { ...list, ...atClub })).looked.site).toBe('ironwoodclub.example');
+    expect((await look('Ironwood', { ...list, ...atClub }, true)).looked.site).toBe('ironwoodclub.example');
   });
 
   it('goes to the company itself and not to where its people sign in', async () => {
@@ -172,7 +179,7 @@ describe('whose site it is', () => {
       'https://www.fernwood24.com/robots.txt': OPEN, 'https://www.fernwood24.com/': { to: 'https://app.fern.example/' }, 'https://app.fern.example/robots.txt': OPEN, 'https://app.fern.example/': page('Fernwood 24', 'Sign in'),
       'https://www.fernwood.example/robots.txt': OPEN, 'https://www.fernwood.example/24': page('Fernwood 24 | Plans', '<p>Students save 20% on a year.</p>'), ...list
     };
-    expect((await look('Fernwood 24', places)).looked).toMatchObject({ state: 'found', site: 'fernwood.example' });
+    expect((await look('Fernwood 24', places, true)).looked).toMatchObject({ state: 'found', site: 'fernwood.example' });
   });
 
   it('asks the company behind a plus that has no site of its own', async () => {

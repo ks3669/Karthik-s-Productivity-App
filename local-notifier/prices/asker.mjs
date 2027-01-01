@@ -8,8 +8,9 @@ const NOTHING = { status: 0, url: '', type: '', text: '' };
 /**
  * Asks for pages on behalf of one look. It counts every call, and it knows the rules of each host it has met.
  * @param {import('./look.mjs').Get} get
+ * @param {boolean} mayAskList  Whether the open company list may be asked.
  */
-export function makeAsker(get, most = MOST_CALLS) {
+export function makeAsker(get, mayAskList, most = MOST_CALLS) {
   let asked = 0;
   const hosts = new Map();
 
@@ -41,6 +42,7 @@ export function makeAsker(get, most = MOST_CALLS) {
 
   return {
     ask,
+    mayAskList,
     rulesOf,
     /** True when the rules of that host are known, so that asking for them costs nothing. */
     knows: (url) => hosts.has(new URL(url).host),

@@ -4,6 +4,12 @@ import { companyOf, lettersOf, wordsOf } from './names.mjs';
  * Wikidata, the open list behind Wikipedia. It knows the official website of well-known companies.
  * Only the name of the company is asked there.
  */
+/**
+ * Wikidata's own rules forbid '/w/' to every program, and that is where its door for programs is. Whether the reader
+ * may ask there is not decided yet. Until this is true, it asks nothing there and goes by what the pages say.
+ */
+export const LIST_MAY_BE_ASKED = false;
+
 const API = 'https://www.wikidata.org/w/api.php?format=json';
 const searchFor = (name) => `${API}&action=wbsearchentities&language=en&uselang=en&type=item&limit=7&search=${encodeURIComponent(name)}`;
 const websiteOf = (id) => `${API}&action=wbgetclaims&property=P856&entity=${id}`;
@@ -69,6 +75,7 @@ function websitesIn(answer, name) {
  * @returns {Promise<{ isLabel: boolean, urls: string[] }[]>}
  */
 export async function lookUp(name, asker, isSettled) {
+  if (!asker.mayAskList) return [];
   const entries = entriesIn(readJson(await asker.ask(searchFor(name))), name).slice(0, 2);
   const found = [];
   for (const { id, isLabel } of entries) {
