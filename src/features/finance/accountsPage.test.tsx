@@ -23,6 +23,7 @@ vi.mock('./links', () => ({
   ReminderOffers: () => null, RowLinks: () => null, SeriesReminder: () => null, useHasOffers: () => false
 }));
 
+const { besideSentence } = await import('./Accounts');
 const { FinancePage } = await import('./FinancePage');
 const { forgetFinance } = await import('./store');
 const { setActiveUserScopeId } = await import('../../core/storage/scope');
@@ -176,12 +177,50 @@ describe('the sum at the top', () => {
   it('speaks of a card as a card, and of an account as an account', async () => {
     await open();
     await take(BANK, CARD);
-    expect(top()).toMatch(/^In\s?\$4,3.*Out.*Left/);
+    expect(top()).toMatch(/^In\s?\$4,338\.72\s?Out\s?\$2,525\.79\s?Left\s?\$1,812\.93/);
+    expect(top()).not.toContain('Not counted');
     await press(button('Credit card ··9931', row()!));
-    expect(top()).toMatch(/^Spent\s?\$\d.*Paid to the card/);
+    expect(top()).toMatch(/^Spent\s?\$689\.03\s?Paid to the card\s?\$1,034\.91/);
+    expect(top()).toContain('$59.00 came back from shops and is taken off.');
     expect(top()).not.toMatch(/came in|Only your credit/);
     await press(button('Bank account ··4821', row()!));
     expect(top()).toMatch(/^In\s?\$4,338\.72\s?Out\s?\$1,836\.76/);
+    expect(top()).toContain('Not counted: $1,034.91 to your credit card and $300.00 to your other account.');
+  });
+
+  it('has the same numbers for each account further down, month by month, as somebody has counted by hand', async () => {
+    await open();
+    await take(BANK, CARD);
+    const [bank, card] = ['Bank account ··4821', 'Credit card ··9931'];
+    const all = (into: string, out: string, paid: string, spent: string, ...more: string[][]) => [
+      [bank, `Credit (money in)${into}`, `Debit (money out)${out}`, ...(more[0] ?? [])], [card, `Paid to the card${paid}`, `Spent${spent}`, ...(more[1] ?? [])]
+    ];
+    expect(byAccount()).toEqual(all('$4,338.72', '$1,836.76', '$1,034.91', '$689.03',
+      ['Not counted: $1,034.91 to your credit card and $300.00 to your other account.'], ['$59.00 came back from shops and is taken off.']));
+    await press(button('Back to November 2026'));
+    // the $215.00 to a card that is not here count as spent
+    expect(byAccount()).toEqual(all('$4,296.72', '$1,941.46', '$731.55', '$1,034.91', ['Not counted: $731.55 to your credit card.']));
+    expect(top()).toMatch(/Out\s?\$2,976\.37/);
+    await press(button('Back to October 2026'));
+    expect(byAccount()).toEqual(all('$6,445.08', '$1,834.20', '$486.20', '$731.55', ['Not counted: $486.20 to your credit card.']));
+  });
+
+  it('opens exactly the payment to a card that is not here', async () => {
+    await open();
+    await take(BANK, CARD);
+    await press(button('Back to November 2026'));
+    await press(button('Credit card $215.00, 7% of what went out, 1 payment'));
+    await press(button('Show these lines'));
+    expect(text(document.querySelector('#finance-lines'))).toBe('Credit card');
+    expect([...document.querySelectorAll('.finance-line')].map(text)).toEqual([expect.stringMatching(/\$215\.00/)]);
+  });
+
+  it('says what came from another own account and does not count', () => {
+    const none = { back: 0, paid: 0, toCards: 0, toOwn: 0, fromOwn: 0 };
+    expect(besideSentence(none, false, 1)).toBe('');
+    expect(besideSentence({ ...none, fromOwn: 30000 }, false, 0)).toBe('Not counted: $300.00 from your other account.');
+    expect(besideSentence({ ...none, toCards: 103491, toOwn: 30000, fromOwn: 5000 }, false, 2))
+      .toBe('Not counted: $1,034.91 to your credit cards, $300.00 to your other account, and $50.00 from your other account.');
   });
 
   it('says what is missing when only a card was ever imported', async () => {

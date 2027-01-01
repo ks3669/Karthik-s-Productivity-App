@@ -31,25 +31,32 @@ export function AccountsRow({ accounts, only, onOnly }: AccountsRowProps) {
 }
 
 /** What a statement shows but the sums leave out, or take off. */
-export type Beside = Pick<AccountSum, 'back' | 'paid' | 'toCards' | 'toOwn'>;
+export type Beside = Pick<AccountSum, 'back' | 'paid' | 'toCards' | 'toOwn' | 'fromOwn'>;
 
 /** The same for several accounts together. */
 export function besideOf(sums: readonly AccountSum[]): Beside {
-  const all = { back: 0, paid: 0, toCards: 0, toOwn: 0 };
-  for (const { back, paid, toCards, toOwn } of sums) {
+  const all = { back: 0, paid: 0, toCards: 0, toOwn: 0, fromOwn: 0 };
+  for (const { back, paid, toCards, toOwn, fromOwn } of sums) {
     all.back += back;
     all.paid += paid;
     all.toCards += toCards;
     all.toOwn += toOwn;
+    all.fromOwn += fromOwn;
   }
   return all;
 }
 
+const together = new Intl.ListFormat('en-US');
+
 /** One quiet sentence, so that the numbers can be compared with the paper of the bank. `cards` is how many of them are here. */
-export function besideSentence({ back, toCards, toOwn }: Beside, isCard: boolean, cards: number): string {
+export function besideSentence({ back, toCards, toOwn, fromOwn }: Beside, isCard: boolean, cards: number): string {
   if (isCard) return back ? `${dollars(back)} came back from shops and is taken off.` : '';
-  const moved = [toCards && `${dollars(toCards)} to your credit card${cards > 1 ? 's' : ''}`, toOwn && `${dollars(toOwn)} to your other account`].filter(Boolean);
-  return moved.length ? `Not counted: ${moved.join(' and ')}.` : '';
+  const moved = [
+    ...(toCards ? [`${dollars(toCards)} to your credit card${cards > 1 ? 's' : ''}`] : []),
+    ...(toOwn ? [`${dollars(toOwn)} to your other account`] : []),
+    ...(fromOwn ? [`${dollars(fromOwn)} from your other account`] : [])
+  ];
+  return moved.length ? `Not counted: ${together.format(moved)}.` : '';
 }
 
 const Sum = ({ words, amount, isIn }: { words: string; amount: Cents; isIn?: boolean }) => (

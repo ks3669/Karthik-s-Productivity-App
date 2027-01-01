@@ -52,3 +52,17 @@ it('lets a name that we made go along with another kind, as often as somebody wa
   }
   expect(withKind(account('Bank account ··4821 2', 'checking', '4821'), 'card').name).toBe('Credit card ··4821 2');
 });
+
+it('tells two accounts of one kind at two banks apart, with digits or without', () => {
+  for (const kind of ['checking', 'savings', 'card'] as const) {
+    const old = { checking: 'checking', savings: 'savings', card: 'card' }[kind];
+    const pairs = [
+      // from a file today, from before, and one of each
+      [account(madeName({ bank: 'Chase', kind, lastDigits: '4821' }), kind, '4821'), account(madeName({ bank: 'Ally', kind }), kind)],
+      [account(`Chase ${old}`, kind, '4821'), account(`Ally ${old}`, kind)],
+      [account(`Chase ${old}`, kind), account(madeName({ bank: 'Ally', kind }), kind)],
+      [account(`Chase ${old}`, kind), account(`Chase ${old} 2`, kind)]
+    ];
+    for (const [one, other] of pairs) expect(accountWords(one!)).not.toBe(accountWords(other!));
+  }
+});

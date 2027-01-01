@@ -180,8 +180,9 @@ export function removeImport(data: FinanceData, importId: string): FinanceData {
   const imports = data.imports.filter(({ id }) => id !== importId).map((one): ImportRecord => {
     const now = lines.get(one.id) ?? 0;
     if (now === one.lines) return one;
-    // what the models have not read yet is read under its new import
-    return { ...one, lines: now, ...(removed.read ? {} : { read: false }) };
+    // what the models have not read yet is read under its new import, and so is what only an older guesser has read
+    const isOlder = (removed.readBy ?? 0) < (one.readBy ?? 0);
+    return { ...one, lines: now, ...(removed.read ? {} : { read: false }), ...(isOlder ? { readBy: removed.readBy ?? 0 } : {}) };
   });
   return { ...data, imports, rows };
 }

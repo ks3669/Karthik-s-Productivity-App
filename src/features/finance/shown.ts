@@ -1,6 +1,5 @@
 import { REST, countedAs, keyOf, plainName, sidesInStep, sidesOf, sourcesOf } from '../../domain/finance/find';
-import type { Account, Category, Day, DaySquare, FlowEnd, Follow, Kind, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
-import { accountWords } from './accountNames';
+import type { Category, Day, DaySquare, FlowEnd, Follow, Kind, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
 import { dayWords, monthOf, monthWords, yearOf } from './words';
 
 /** Lines whose category nobody knows. */
@@ -69,14 +68,13 @@ export function linesOfEnd(end: FlowEnd, { sources, uses }: { sources: readonly 
 /** What the list of lines shows. Empty words and no `only` mean all lines of the month. */
 export interface Shown {
   find: string;
-  account: string;
   category: Category | typeof NO_CATEGORY | '';
   only: Only | null;
 }
 
-export const ALL: Shown = { find: '', account: '', category: '', only: null };
+export const ALL: Shown = { find: '', category: '', only: null };
 
-export const isAll = ({ find, account, category, only }: Shown): boolean => !find.trim() && !account && !category && !only;
+export const isAll = ({ find, category, only }: Shown): boolean => !find.trim() && !category && !only;
 
 /** 'Unclear' is saved, but it says nothing, so it counts as no category. */
 export const knownCategory = ({ category }: Pick<Transaction, 'category'>): Category | undefined =>
@@ -145,14 +143,13 @@ function hasWords(row: Transaction, words: string[]): boolean {
 }
 
 /** The lines to show, newest first. */
-export function pick(rows: readonly Transaction[], span: Span, { find, account, category, only }: Shown): Transaction[] {
+export function pick(rows: readonly Transaction[], span: Span, { find, category, only }: Shown): Transaction[] {
   // '$1,204.50' is found as well as '1204.50'.
   const words = find.toLowerCase().replace(/\$|(?<=\d),(?=\d{3})/g, '').split(/\s+/).filter(Boolean);
   const isWanted = fitting(rows, span, only);
   return rows
     .filter((row) =>
       isWanted(row) &&
-      (!account || row.accountId === account) &&
       (!category || (knownCategory(row) ?? NO_CATEGORY) === category) &&
       (!words.length || hasWords(row, words)))
     // Two lines of one day keep the order of the bank.
@@ -182,12 +179,10 @@ function onlyWords(only: Only): string {
 }
 
 /** The heading above the list: what it shows right now. */
-export function shownWords({ find, account, category, only }: Shown, accounts: readonly Account[]): string {
-  const from = accounts.find(({ id }) => id === account);
+export function shownWords({ find, category, only }: Shown): string {
   const words = [
     only && onlyWords(only),
     category === NO_CATEGORY ? 'No category' : category,
-    from && accountWords(from),
     find.trim() && `“${find.trim()}”`
   ].filter(Boolean);
   return words.length ? words.join(', ') : 'All lines';

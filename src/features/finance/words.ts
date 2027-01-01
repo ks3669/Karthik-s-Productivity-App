@@ -1,4 +1,4 @@
-import type { Account, Cents, Day } from '../../domain/finance/types';
+import type { Cents, Day } from '../../domain/finance/types';
 
 /** How Finance writes money and days. */
 
@@ -89,6 +89,4 @@ export function spanWords(from: Day, to: Day): string {
 /** '1 line', '1,204 lines' */
 export const count = (many: number, one: string): string => `${many.toLocaleString('en-US')} ${many === 1 ? one : `${one}s`}`;
 
-/** 'Chase checking ··1234'. The digits are left out when the name has them already. */
-export const accountWords = ({ name, lastDigits }: Pick<Account, 'name' | 'lastDigits'>): string =>
-  lastDigits && !name.includes(lastDigits) ? `${name} ··${lastDigits}` : name;
+export { accountWords } from './accountNames';

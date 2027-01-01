@@ -78,7 +78,7 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
   return (
     <section ref={whole} className="finance-part" aria-labelledby="finance-lines">
       <div className="finance-head">
-        <h2 id="finance-lines" ref={heading} tabIndex={-1}>{category && <KindDot category={category} />}{shownWords(shown, accounts)}</h2>
+        <h2 id="finance-lines" ref={heading} tabIndex={-1}>{category && <KindDot category={category} />}{shownWords(shown)}</h2>
         <span className="finance-count" role="status">
           {everything ? picked.length.toLocaleString('en-US') : count(picked.length, 'line')}
           {!everything && picked.length > 0 && `, ${sumWords(picked.map(({ amount }) => amount))}`}
