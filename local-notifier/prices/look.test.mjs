@@ -241,6 +241,12 @@ describe('what a look gives back', () => {
     expect(asked).not.toContain('https://quillmart.example/student');
   });
 
+  it('links to the address it asked when the page stands at one too long to show', async () => {
+    const long = `https://www.fernwoodbooks.com/c/education?banner=${'welcome'.repeat(50)}`;
+    const places = { ...at('fernwoodbooks', page('Fernwood Books', ''), { '/education': { to: long } }), [long]: page('Schools', '<p>Teachers save 40% on all books.</p>') };
+    expect((await look('Fernwood Books', places)).looked.offers).toEqual([{ groups: ['teachers'], said: 'Teachers save 40% on all books.', link: 'https://www.fernwoodbooks.com/education' }]);
+  });
+
   it('counts a page once, though two addresses lead to it', async () => {
     const home = page('Fernwood Books', '<a href="/student">Students</a><a href="/college">College</a>');
     const student = { to: 'https://www.fernwoodbooks.com/offers/student' };

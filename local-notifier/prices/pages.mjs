@@ -13,8 +13,8 @@ const MORE = /\b(?:premium|join|plus|pro|education|upgrade|faqs?|join-now|sign-?
 
 /** Pages that never name an offer, or name somebody else's: news, work, the small print, and what needs a sign-in. */
 const NEVER = /\b(?:log-?in|sign-?in|account|cart|checkout|careers?|jobs?|hiring|press|news(?:room)?|blogs?|articles?|stories|story|privacy|cookies?|legal|investors?|gifts?|gift-?cards?|refer(?:ral)?s?|affiliates?|community|forums?|podcasts?|wp-content|cdn-cgi|store-locator|locations?|verif(?:y|ication)|auth|status|developers?|fragments)\b|career/i;
-/** What a school or a course site has for its students, and no price. */
-const SCHOOL = /\b(?:student|teacher)s?[- ](?:success|stories|life|resources?|portal|services|loans?|housing|work|projects?|reviews?|support|training|directory|login)\b/i;
+/** What a school or a course site has for its students, and no price. Nor is college football a page for students. */
+const SCHOOL = /\b(?:student|teacher)s?[- ](?:success|stories|life|resources?|portal|services|loans?|housing|work|projects?|reviews?|support|training|directory|login)\b|\bcollege[- ](?:football|basketball|baseball|hockey|sports?|rankings?|admissions?)\b/i;
 const FILE = /\.(?:pdf|jpe?g|png|gif|svg|webp|zip|xml|json|mp[34]|docx?|xlsx?|ics|css|js)$/i;
 /** Countries and languages as they stand at the front of an address. Their prices are not the ones of the page we began at. */
 const ELSEWHERE = /^(?:[a-z]{2}[-_][a-z]{2}|de|fr|es|it|pt|nl|sv|da|no|fi|pl|ru|ja|ko|zh|tr|ar|he|cs|hu|ro|el|uk|gb|ca|au|nz|ie|br|mx|jp|kr|cn|tw|hk|sg|be|ch|at|dk|se)$/i;

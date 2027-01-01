@@ -38,7 +38,7 @@ const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && 
  */
 async function readPages(home, asker) {
   const site = companyOf(new URL(home.url).hostname);
-  const pages = [{ url: home.url, seen: home.seen }];
+  const pages = [{ url: home.url, asked: home.asked, seen: home.seen }];
   const known = new Set([home.url, home.asked].map(keyOf));
   const hosts = new Set([home.url, home.asked].map((url) => new URL(url).host));
   const links = linksIn(home.seen, home.url);
@@ -53,12 +53,12 @@ async function readPages(home, asker) {
     next.forEach(({ url }) => known.add(keyOf(url)));
     const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));
     statuses.push(...answers.map(({ status }) => status));
-    for (const answer of answers) {
+    for (const [at, answer] of answers.entries()) {
       const end = keyOf(answer.url);
       const isSame = pages.some(({ url }) => keyOf(url) === end);
       if (!isPage(answer) || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
       const seen = readHtml(answer.text, answer.cut);
-      pages.push({ url: answer.url, seen });
+      pages.push({ url: answer.url, asked: next[at].url, seen });
       known.add(end);
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
     }

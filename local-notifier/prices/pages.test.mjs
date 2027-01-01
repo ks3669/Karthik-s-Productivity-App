@@ -15,7 +15,7 @@ describe('which links of a page are worth a look', () => {
   });
 
   it('leaves out news, work, sign-in, files and what a school has for its students', () => {
-    expect(picked([['/blog/student-discounts'], ['/careers/students'], ['/login?next=/student', 'Student plan'], ['/military-offer.pdf', 'Military offer'], ['/student-stories', 'Student stories'],
+    expect(picked([['/blog/student-discounts'], ['/careers/students'], ['/login?next=/student', 'Student plan'], ['/military-offer.pdf', 'Military offer'], ['/student-stories', 'Student stories'], ['/sports/college-football', 'College football'],
       ['https://mycareer.fernwood.example/military', 'Military']])).toEqual([]);
   });
 
