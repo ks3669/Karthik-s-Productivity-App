@@ -121,8 +121,8 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .finance-flow-end[data-strong='true'] > .finance-flow-name,
-  button.finance-flow-end[aria-pressed='true'] > .finance-flow-name {
+  .finance-flow-end[data-strong='true'] .finance-flow-name,
+  button.finance-flow-end[aria-pressed='true'] .finance-flow-name {
     font-weight: 600;
   }
   /* The amount stands below the name where one line has no room for both. */
@@ -138,8 +138,15 @@
   .finance-flow-end[data-stacked='true'] > .finance-flow-name {
     max-width: 100%;
   }
+  /* A kind of spending whose name alone is too long for a line of a small phone breaks together with its amount. */
+  .finance-flow-text {
+    text-wrap: balance;
+  }
+  .finance-flow-text > .finance-flow-name {
+    white-space: normal;
+  }
   @media (hover: hover) {
-    button.finance-flow-end:hover > .finance-flow-name {
+    button.finance-flow-end:hover .finance-flow-name {
       text-decoration: underline;
       text-decoration-thickness: 1px;
       text-underline-offset: 3px;

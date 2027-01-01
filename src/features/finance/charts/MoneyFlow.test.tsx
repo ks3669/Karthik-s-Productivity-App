@@ -175,13 +175,23 @@ describe('Money flow', () => {
 
   it('on a narrow phone the amounts stand below the names, at all ends or at none', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
     const stacked = () => new Set([...host.querySelectorAll('[aria-label="Went to"] .finance-flow-end')].map((one) => one.getAttribute('data-stacked')));
     await draw();
     expect(stacked()).toEqual(new Set(['false']));
     flow = { ...WHOLE, uses: WHOLE.uses.map((one, at) => (at === 1 ? { ...one, label: 'Personal Care & Fitness' } : one)) };
     await draw();
     expect(stacked()).toEqual(new Set(['true']));
+    expect(host.querySelector('.finance-flow-text')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('a name that is too long for a line of a small phone breaks together with its amount', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(264);
+    flow = { ...WHOLE, uses: WHOLE.uses.map((one, at) => (at === 1 ? { ...one, label: 'Personal Care & Fitness' } : one)) };
+    await draw();
+    expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(['Personal Care & Fitness $1,927']);
     vi.restoreAllMocks();
   });
 });

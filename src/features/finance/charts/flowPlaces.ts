@@ -76,6 +76,8 @@ export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPla
 export interface Words {
   wide: number;
   lines: number;
+  /** The name alone is too long for a line, so name and amount are one text that breaks by itself. */
+  isText?: boolean;
 }
 /** From the end of a band to its words, and the air at their other side, in pixels. */
 const [TO_WORDS, AFTER] = [8, 5];

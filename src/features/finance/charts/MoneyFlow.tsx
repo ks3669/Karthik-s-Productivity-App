@@ -28,7 +28,7 @@ const isSame = (one: Only | null, other: Only | null) => one !== null && JSON.st
 /** From this width on a name and its amount have one line also at the left. */
 const WIDE = 600;
 /** What the bars and the air at both sides of a name take, in pixels. */
-const BESIDE = 30;
+const BESIDE = { from: 30, to: 35 };
 
 interface Columns {
   /** Where the bar in the middle stands, as a part of the width. */
@@ -45,19 +45,27 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
   const middle = isNarrow ? 0.4 : 0.34;
   const amountOf = ({ amount }: FlowEnd) => short(amount);
   const inOneLine = (end: FlowEnd) => textWidth(`${end.label} ${amountOf(end)}`, 'xs');
-  const room = (part: number) => width * part - BESIDE;
-  const isLong = isRoomy && uses.some((end) => inOneLine(end) > room(1 - middle));
+  const most = { from: width * middle - BESIDE.from, to: width * (1 - middle) - BESIDE.to };
+  const isLong = isRoomy && uses.some((end) => inOneLine(end) > most.to);
+  // Broken into two even lines, the longer one has a little more than half of it.
+  const half = (words: number) => words * 0.6;
+  const from = (end: FlowEnd, high: number): Words => {
+    if (!isNarrow && high < TALL) return { lines: 1, wide: inOneLine(end) };
+    const [name, amount] = [textWidth(end.label, 'xs'), textWidth(amountOf(end), 'xs')];
+    const isBroken = high >= TALL && name > most.from;
+    return { lines: isBroken ? 3 : 2, wide: Math.max(isBroken ? half(name) : name, amount) };
+  };
+  const to = (end: FlowEnd): Words => {
+    if (!isLong) return { lines: 1, wide: inOneLine(end) };
+    const [name, amount] = [textWidth(end.label, 'xs'), textWidth(amountOf(end), 'xs')];
+    return name > most.to ? { lines: 2, wide: half(inOneLine(end)), isText: true } : { lines: 2, wide: Math.max(name, amount) };
+  };
   return {
     middle,
-    wordsOf: ({ end, room: high }) => {
+    wordsOf: ({ end, room }) => {
       const isFrom = end.kind === 'source' || end.kind === 'from before';
-      const most = room(isFrom ? middle : 1 - middle);
-      if (!(isFrom ? isNarrow || high >= TALL : isLong)) return { lines: 1, wide: Math.min(inOneLine(end), most) };
-      const name = textWidth(end.label, 'xs');
-      const isBroken = isFrom && high >= TALL && name > most;
-      // Broken into two even lines, the longer one has a little more than half of it.
-      const wide = Math.max(isBroken ? name * 0.6 : name, textWidth(amountOf(end), 'xs'));
-      return { lines: isBroken ? 3 : 2, wide: Math.min(wide, most) };
+      const words = isFrom ? from(end, room) : to(end);
+      return { ...words, wide: Math.min(words.wide, isFrom ? most.from : most.to) };
     }
   };
 }
@@ -199,20 +207,26 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
     const to = linesOfEnd(end, flow);
     const isOn = isSame(to, only);
     const isTall = place.room >= TALL;
+    const { lines, isText } = wordsOf(place);
     const style: CSSProperties = { top: `${(place.top / places.height) * 100}%`, height: `${(place.room / places.height) * 100}%` };
     const bar: CSSProperties = { top: `${((place.from - place.top) / place.room) * 100}%`, bottom: `${((place.top + place.room - place.to) / place.room) * 100}%` };
+    const words = (
+      <>
+        <span className="finance-flow-name">{end.label}</span>{' '}
+        <span className="finance-flow-sum">{isTall && end.kind === 'source' ? dollars(end.amount) : short(end.amount)}</span>
+      </>
+    );
     const inside = (
       <>
         <i data-in={isIn(end)} style={bar} />
-        <span className="finance-flow-name">{end.label}</span>{' '}
-        <span className="finance-flow-sum">{isTall && end.kind === 'source' ? dollars(end.amount) : short(end.amount)}</span>
+        {isText ? <span className="finance-flow-text">{words}</span> : words}
       </>
     );
     const shared = {
       className: 'finance-flow-end',
       style,
       'data-tall': isTall,
-      'data-stacked': wordsOf(place).lines > 1,
+      'data-stacked': lines > 1,
       'data-strong': end.kind === 'left',
       'data-on': key === at || isOn,
       onPointerEnter: () => onPoint(key),

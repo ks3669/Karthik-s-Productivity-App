@@ -48,10 +48,26 @@ const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll
     const [bar, words] = [end.querySelector('i'), name].map(one => one.getBoundingClientRect());
     const isCrossed = bar.height < 11 && document.elementsFromPoint(words.left + words.width / 2, bar.top + bar.height / 2).includes(bands[at]);
     const isCompany = side.dataset.side === 'from' && end.querySelector('button');
-    const isCut = !isCompany && (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
+    const isOut = words.left < end.firstElementChild.getBoundingClientRect().left;
+    const isCut = !isCompany && (isOut || name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
     return [isCut && `"${name.textContent}" is cut off`, isCrossed && `"${name.textContent}" is crossed out by its band`].filter(Boolean);
   });
 }));
+
+/** A little more went out than came in. The money flow says so in whole words, also where the gap and the phone are small. */
+export async function gapInWords(app) {
+  const { page, name, screen } = app;
+  await show(app, TIMES[0]);
+  await choose(app, 'Money flow');
+  for (const width of [screen.viewport.width, 320]) {
+    await page.setViewportSize({ ...screen.viewport, width });
+    await settled(page);
+    assert.equal(await card(page).locator('[data-side="from"] > li > span').count(), 1, `${name}, ${width} wide: the money flow has the gap`);
+    assert.deepEqual(await flowFaults(page), [], `${name}, ${width} wide: every name of a small gap can be read`);
+    assert.deepEqual(await cutAmounts(page), [], `${name}, ${width} wide: no amount beside a small gap is cut off`);
+  }
+  await page.setViewportSize(screen.viewport);
+}
 
 /** What came in and went out in the time that begins with this month. What a shop gives back was not spent, so it is no money in. */
 function countedFrom(statement, month) {

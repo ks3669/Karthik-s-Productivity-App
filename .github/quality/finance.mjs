@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
-import { chartFollows, dayInCalendar, everyChart, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { chartFollows, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -457,7 +457,7 @@ async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   await nothingLeft(`${name}: nothing is left after deleting`, true);
 }
 
-/** December of the same statement as the bank prints it, with the balance at its start and its end. `lost` is a line that is missing in print. */
+/** These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a line that is missing in print. */
 function paper(lines, lost) {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   const dollars = amount => `${amount < 0 ? '-' : ''}${(Math.abs(amount) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
@@ -474,7 +474,7 @@ function paper(lines, lost) {
   };
   pdf.setFontSize(8);
   write([50, 'Northfield Bank']);
-  write([50, 'Statement period December 1, 2026 through December 31, 2026']);
+  write([50, `Statement period December 1, 2026 through December ${Number(lines[0].date.slice(8))}, 2026`]);
   write([50, 'Beginning balance'], [300, `$${dollars(begin)}`, 'right']);
   write([50, 'Ending balance'], [300, `$${dollars(end)}`, 'right']);
   write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
@@ -494,7 +494,8 @@ function photo() {
 async function aPaper(app) {
   const { page, press, words, name, toast, went } = app;
   assert.deepEqual(went.files.filter(file => /pdf/i.test(file)), [], `${name}: what reads a PDF comes only with the first PDF`);
-  const lines = statement.filter(({ date }) => date.startsWith('2026-12'));
+  // On a computer the whole month, on two pages. On a phone its first twelve days, in which a little more went out than came in.
+  const lines = statement.filter(({ date }) => date.startsWith('2026-12') && (name === 'desktop' || date <= '2026-12-12'));
   const window = page.getByRole('dialog', { name: 'Import statement' });
   const choose = async buffer => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
@@ -533,4 +534,5 @@ async function aPaper(app) {
   const printed = lines.map(line => key({ ...line, description: line.description.replace(/\.{3,}/g, ' ') }));
   assert.deepEqual((await exported(app, lines.length)).map(key).sort(), printed.sort(), `${name}: every line of the PDF is there, and no other`);
   assert(went.files.some(file => /pdf/i.test(file)), `${name}: the files that read a PDF are seen`);
+  if (name === 'phone') await gapInWords(app);
 }
