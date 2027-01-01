@@ -1,7 +1,7 @@
-/** The letter sizes that stand inside a drawing, by their names in `tokens.css`. */
-export type Size = 'ui' | 'xs' | '2xs';
+/** Letter sizes by their names in `tokens.css`. */
+export type Size = 'xl' | 'ui' | 'xs' | '2xs';
 
-const USUAL: Record<Size, number> = { ui: 13.5, xs: 12.5, '2xs': 11.5 };
+const USUAL: Record<Size, number> = { xl: 20, ui: 13.5, xs: 12.5, '2xs': 11.5 };
 let pen: CanvasRenderingContext2D | null | undefined;
 
 /** How wide these words are on this device, in pixels. So a name only stands in a drawing where all of it has room. */
