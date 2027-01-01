@@ -1,18 +1,26 @@
-import type { Day, DaySquare, Flow, Follow, Part, Period, RunningDay, Step, Stretch, StretchSum, Transaction } from '../types';
-import { daysIn, monthPlus } from './days';
+import type {
+  Category, Cents, Day, DaySquare, Flow, FlowEnd, Follow, InOut, Part, PartInside, Period, RunningDay, Step, Stretch, StretchSum, Transaction
+} from '../types';
+import { dayOf, daysIn, monthPlus, numberOf } from './days';
+import { keyOf, plainName } from './merchant';
+import { Purse, REST, slicesOf } from './sums';
 
 /**
  * The numbers for the time the page shows: one month, or the 3, 6 or 12 months that end with it. A chart only draws
  * them and never counts anything itself. What a chart leads to must add up to what it showed.
  *
- * Stand-ins with the agreed names: they give the right shape and nothing in it yet.
+ * Money back from a shop takes away from what was spent there, and the whole stretch is counted as one. A coat bought in
+ * November and given back in December is no spending in a view that has both months.
  */
 
 const MONTHS: Record<Period, number> = { month: 1, '3m': 3, '6m': 6, year: 12 };
 
+const firstDay = (month: string): Day => `${month}-01`;
+const lastDay = (month: string): Day => `${month}-${String(daysIn(month)).padStart(2, '0')}`;
+
 const span = (last: string, count: number) => {
   const months = Array.from({ length: count }, (_, index) => monthPlus(last, index - count + 1));
-  return { months, from: `${months[0]}-01`, to: `${last}-${String(daysIn(last)).padStart(2, '0')}` };
+  return { months, from: firstDay(months[0] ?? last), to: lastDay(last) };
 };
 
 /** The stretch that ends with `month`, and the same number of months right before it. */
@@ -21,32 +29,235 @@ export function stretchOf(month: string, period: Period): Stretch {
   return { period, ...span(month, count), before: span(monthPlus(month, -count), count) };
 }
 
+interface Time { from: Day; to: Day }
+
+const within = (rows: readonly Transaction[], { from, to }: Time): Transaction[] => rows.filter(({ date }) => date >= from && date <= to);
+
+function purseOf(rows: Iterable<Transaction>): Purse {
+  const purse = new Purse();
+  for (const row of rows) purse.add(row);
+  return purse;
+}
+
+const inOut = ({ in: into, out }: { in: Cents; out: Cents }): InOut => ({ in: into, out, left: into - out });
+
+/** So many days at the start of a file can be quiet, and the month still counts as whole. */
+const QUIET_START = 7;
+
+/**
+ * The lines of the time before, or none when they would compare badly. Somebody who took in three months has nothing
+ * to compare six months with, and an account that only begins later would make the time before look cheap.
+ */
+function linesBefore(rows: readonly Transaction[], stretch: Stretch): Transaction[] {
+  const oldest = new Map<string, Day>();
+  const here = new Set<string>();
+  for (const { accountId, date } of rows) {
+    if (date < (oldest.get(accountId) ?? '9')) oldest.set(accountId, date);
+    if (date >= stretch.from && date <= stretch.to) here.add(accountId);
+  }
+  const latest = dayOf(numberOf(stretch.before.from) + QUIET_START);
+  for (const account of here) if ((oldest.get(account) ?? '9') >= latest) return [];
+  return within(rows, stretch.before);
+}
+
 /** Money in, money out and what is left, for the stretch and for the time before it. */
-export function stretchSum(_rows: readonly Transaction[], _stretch: Stretch): StretchSum {
-  return { in: 0, out: 0, left: 0 };
+export function stretchSum(rows: readonly Transaction[], stretch: Stretch): StretchSum {
+  const before = linesBefore(rows, stretch);
+  return { ...inOut(purseOf(within(rows, stretch))), ...(before.length ? { before: inOut(purseOf(before)) } : {}) };
+}
+
+interface Group { key: string; label: string; amount: Cents; count: number }
+
+/** What was paid at each company, or what each one paid. `way` is -1 for money out and 1 for money in, so amounts are positive. */
+function byCompany(rows: Iterable<Transaction>, way: 1 | -1): Group[] {
+  const groups = new Map<string, Transaction[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return [...groups].map(([key, lines]): Group => {
+    // as in the list: the company when it is known, and else what the bank wrote
+    const named = lines.find(({ company }) => company) ?? lines[lines.length - 1];
+    return {
+      key,
+      label: named?.company || plainName(named?.description ?? ''),
+      amount: lines.reduce((sum, { amount }) => sum + amount * way, 0),
+      count: lines.filter(({ amount }) => amount * way > 0).length
+    };
+  }).sort((a, b) => b.amount - a.amount || (a.key < b.key ? -1 : 1));
+}
+
+/**
+ * The biggest `most` and one for all the others. All amounts are above zero and add up to the whole. When more came back
+ * from a small company than all the others took, the smallest named ones go to the others as well, until it fits.
+ */
+function biggest(groups: Group[], most: number): { named: Group[]; rest: Pick<Group, 'amount' | 'count'> } {
+  const sum = (some: Group[]) => some.reduce((all, { amount, count }) => ({ amount: all.amount + amount, count: all.count + count }), { amount: 0, count: 0 });
+  // one that is left over alone keeps its name
+  let end = groups.length === most + 1 && (groups[most]?.amount ?? 0) > 0 ? most + 1 : most;
+  end = Math.min(end, groups.filter(({ amount }) => amount > 0).length);
+  let rest = sum(groups.slice(end));
+  while (rest.amount < 0 && end > 0) rest = sum(groups.slice(--end));
+  return { named: groups.slice(0, end), rest };
+}
+
+/** How many companies stand inside a category before the others are one. */
+const INSIDE = 7;
+
+function insideOf(rows: Transaction[]): PartInside[] {
+  const { named, rest } = biggest(byCompany(rows, -1), INSIDE);
+  const whole = named.reduce((sum, { amount }) => sum + amount, rest.amount);
+  const all: PartInside[] = named.map(one => ({ ...one, share: one.amount / whole }));
+  if (rest.amount > 0) all.push({ label: REST, ...rest, share: rest.amount / whole });
+  return all;
 }
 
 /** Spending by category, biggest first, at most `most` of them and then 'Everything else', each with its companies. */
-export function partsOf(_rows: readonly Transaction[], _stretch: Stretch, _most = 7): Part[] {
-  return [];
+export function partsOf(rows: readonly Transaction[], stretch: Stretch, most = 7): Part[] {
+  const here = within(rows, stretch);
+  const purse = purseOf(here);
+  const slices = slicesOf(purse, most);
+  const named = new Map<Category, number>();
+  slices.forEach(({ label, category }, index) => { if (label !== REST) named.set(category ?? 'Unclear', index); });
+  const lines: Transaction[][] = slices.map(() => []);
+  for (const row of here) {
+    const side = purse.sideOf(row);
+    if (side.as === 'out') lines[named.get(side.category) ?? slices.length - 1]?.push(row);
+  }
+  return slices.map((slice, index) => {
+    const own = lines[index] ?? [];
+    return { ...slice, count: own.filter(({ amount }) => amount < 0).length, inside: insideOf(own) };
+  });
 }
 
-/** In and out step by step, oldest first: weeks for a month and for 3 months, months for 6 months and a year. */
-export function stepsOf(_rows: readonly Transaction[], _stretch: Stretch): Step[] {
-  return [];
+/** The weeks of a stretch, Monday to Sunday. The first and the last one can be shorter, so no day of another month is in them. */
+function weeksOf({ from, to }: Time): Time[] {
+  const weeks: Time[] = [];
+  const end = numberOf(to);
+  // day 0 was a Thursday
+  for (let day = numberOf(from); day <= end;) {
+    const sunday = Math.min(end, day + 6 - ((day + 3) % 7));
+    weeks.push({ from: dayOf(day), to: dayOf(sunday) });
+    day = sunday + 1;
+  }
+  return weeks;
+}
+
+/**
+ * In and out step by step, oldest first: weeks for a month and for 3 months, months for 6 months and a year.
+ * A line stands on the side where the whole stretch has it, so the steps add up to the stretch. Only when more came back in
+ * one step than was spent in it, the rest is money in there, as everywhere. What is left always adds up.
+ */
+export function stepsOf(rows: readonly Transaction[], stretch: Stretch): Step[] {
+  const isMonth = stretch.months.length > 3;
+  const times = isMonth ? stretch.months.map(month => ({ from: firstDay(month), to: lastDay(month) })) : weeksOf(stretch);
+  const here = within(rows, stretch);
+  const purse = purseOf(here);
+  const sums = times.map(() => ({ in: 0, out: 0 }));
+  const stepOf = new Map<Day, number>();
+  const find = (date: Day): number => {
+    let index = stepOf.get(date);
+    if (index === undefined) stepOf.set(date, index = times.findIndex(({ to }) => date <= to));
+    return index;
+  };
+  for (const row of here) {
+    const { as } = purse.sideOf(row);
+    const sum = sums[find(row.date)];
+    if (sum && as === 'in') sum.in += row.amount;
+    if (sum && as === 'out') sum.out -= row.amount;
+  }
+  return times.map((time, index) => {
+    const { in: into, out } = sums[index] ?? { in: 0, out: 0 };
+    return { ...time, isMonth, ...inOut({ in: Math.max(0, into) + Math.max(0, -out), out: Math.max(0, out) + Math.max(0, -into) }) };
+  });
+}
+
+function linesByDay(rows: Iterable<Transaction>): Map<Day, Transaction[]> {
+  const days = new Map<Day, Transaction[]>();
+  for (const row of rows) {
+    const list = days.get(row.date);
+    if (list) list.push(row);
+    else days.set(row.date, [row]);
+  }
+  return days;
+}
+
+/** The running sum for so many days from `from` on. On the last day it is the same number as for the whole time. */
+function running(rows: readonly Transaction[], from: number, days: number, follow: Follow): Cents[] {
+  const byDay = linesByDay(rows);
+  const purse = new Purse();
+  return Array.from({ length: days }, (_, index) => {
+    byDay.get(dayOf(from + index))?.forEach(row => purse.add(row));
+    return follow === 'left' ? purse.in - purse.out : purse[follow];
+  });
+}
+
+/** How many days of the stretch are known. Some banks date a line a day ahead, and then that day counts as well. */
+function knownDays(here: readonly Transaction[], { from, to }: Time, today: Day): number {
+  const last = here.reduce((day, { date }) => (date > day ? date : day), today);
+  return Math.max(0, numberOf(last < to ? last : to) - numberOf(from) + 1);
 }
 
 /** The running sum of what the line follows, for every day of the stretch. */
-export function runningOf(_rows: readonly Transaction[], _stretch: Stretch, _follow: Follow, _today: Day): RunningDay[] {
-  return [];
+export function runningOf(rows: readonly Transaction[], stretch: Stretch, follow: Follow, today: Day): RunningDay[] {
+  const here = within(rows, stretch);
+  const [from, days] = [numberOf(stretch.from), numberOf(stretch.to) - numberOf(stretch.from) + 1];
+  const now = running(here, from, knownDays(here, stretch, today), follow);
+  const earlier = linesBefore(rows, stretch);
+  const then = numberOf(stretch.before.from);
+  const before = earlier.length ? running(earlier, then, numberOf(stretch.before.to) - then + 1, follow) : [];
+  return Array.from({ length: days }, (_, index) => {
+    const [total, was] = [now[index], before[index]];
+    return {
+      day: dayOf(from + index),
+      ...(total === undefined ? {} : { total }),
+      ...(was === undefined ? {} : { before: was }),
+      added: total === undefined ? 0 : total - (now[index - 1] ?? 0)
+    };
+  });
 }
+
+/** So many sources of money have a name of their own. Nearly everybody has one or two. */
+const SOURCES = 5;
 
 /** Where the money came from and where it went: at most `most` uses and then 'Everything else'. */
-export function flowOf(_rows: readonly Transaction[], _stretch: Stretch, _most = 7): Flow {
-  return { total: 0, sources: [], uses: [] };
+export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7): Flow {
+  const here = within(rows, stretch);
+  const purse = purseOf(here);
+  const [into, out] = [purse.in, purse.out];
+  const { named, rest } = biggest(byCompany(here.filter(row => purse.sideOf(row).as === 'in'), 1), SOURCES);
+  const sources: FlowEnd[] = named.map(({ label, amount, key }) => ({ label, amount, kind: 'source', key }));
+  if (rest.amount > 0) sources.push({ label: REST, amount: rest.amount, kind: 'source' });
+  const uses: FlowEnd[] = slicesOf(purse, most).map(({ label, amount, category }) => ({ label, amount, kind: 'use', ...(category ? { category } : {}) }));
+  if (out > into) sources.push({ label: 'From before', amount: out - into, kind: 'from before' });
+  if (into > out) uses.push({ label: 'Left', amount: into - out, kind: 'left' });
+  return { total: Math.max(into, out), sources, uses };
 }
 
+/** The part of the days with spending that took less, for the levels 2, 3 and 4. Half of all days are in level 1. */
+const LEVELS = [0.5, 0.8, 0.94];
+
 /** Every day of the stretch up to today, with what went out on it. */
-export function daysOf(_rows: readonly Transaction[], _stretch: Stretch, _today: Day): DaySquare[] {
-  return [];
+export function daysOf(rows: readonly Transaction[], stretch: Stretch, today: Day): DaySquare[] {
+  const here = within(rows, stretch);
+  const byDay = linesByDay(here);
+  const from = numberOf(stretch.from);
+  const days = Array.from({ length: knownDays(here, stretch, today) }, (_, index) => {
+    const day = dayOf(from + index);
+    const lines = byDay.get(day) ?? [];
+    const purse = purseOf(lines);
+    return { day, out: purse.out, count: lines.filter(row => row.amount < 0 && purse.sideOf(row).as === 'out').length };
+  });
+  const spent = days.map(({ out }) => out).filter(Boolean).sort((a, b) => a - b);
+  const lower = new Map<Cents, number>();
+  spent.forEach((out, index) => { if (!lower.has(out)) lower.set(out, index); });
+  const levelOf = (out: Cents): DaySquare['level'] => {
+    if (!out) return 0;
+    if (out === spent[spent.length - 1]) return 4;
+    const part = (lower.get(out) ?? 0) / (spent.length - 1);
+    return (1 + LEVELS.filter(bar => part >= bar).length) as DaySquare['level'];
+  };
+  return days.map(one => ({ ...one, level: levelOf(one.out) }));
 }

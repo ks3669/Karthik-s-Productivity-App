@@ -1,4 +1,4 @@
-import type { Category, Cents, MonthSum, Transaction } from '../types';
+import type { Category, Cents, Day, MonthSum, Slice, Transaction } from '../types';
 import { monthOf } from './days';
 import { bankWords, keyOf, kindOfKey } from './merchant';
 
@@ -84,14 +84,30 @@ export class Purse {
 }
 
 /**
- * On which side of one month each line stands. Nearly always it is the same as `countedAs`. But when more money came back in a
- * category than was spent on it, the rest is money in, and then all lines of this category belong there, purchases as
- * well. Lists behind 'In', 'Out' and the categories take this, or they do not add up to the number that leads to them.
+ * On which side of a stretch of time each line stands. Nearly always it is the same as `countedAs`. But when more money came
+ * back in a category than was spent on it, the rest is money in, and then all lines of this category belong there,
+ * purchases as well. Lists behind 'In', 'Out' and the categories take this, or they do not add up to the number that
+ * leads to them.
  */
-export function sidesOf(rows: readonly Transaction[], month: string): (row: Transaction) => Counted {
+export function sidesOf(rows: readonly Transaction[], { from, to }: { from: Day; to: Day }): (row: Transaction) => Counted {
   const purse = new Purse();
-  for (const row of rows) if (monthOf(row.date) === month) purse.add(row);
+  for (const row of rows) if (row.date >= from && row.date <= to) purse.add(row);
   return row => purse.sideOf(row);
+}
+
+/** Only money to people is left in Transfer, as said above. */
+const LABELS: Partial<Record<Category, string>> = { Unclear: 'No category', Transfer: 'To people' };
+/** The name of all that is too small for a name of its own. */
+export const REST = 'Everything else';
+
+/** Spending by category, biggest first, at most `most` of them and then 'Everything else'. */
+export function slicesOf({ byCategory, out }: Pick<Purse, 'byCategory' | 'out'>, most: number): Slice[] {
+  const all = (Object.entries(byCategory) as Array<[Category, Cents]>).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const slices = all.slice(0, most).map(([category, amount]): Slice => ({
+    label: LABELS[category] ?? category, ...(category === 'Unclear' ? {} : { category }), amount, share: amount / out
+  }));
+  const rest = all.slice(most).reduce((sum, [, cents]) => sum + cents, 0);
+  return rest ? [...slices, { label: REST, amount: rest, share: rest / out }] : slices;
 }
 
 export function sumOf(month: string, rows: Iterable<Transaction>): MonthSum {

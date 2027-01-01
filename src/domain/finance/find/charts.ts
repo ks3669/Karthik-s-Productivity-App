@@ -1,6 +1,6 @@
-import type { Category, Cents, Day, DayTotal, FixedCost, MonthSum, Series, Slice, ThisMonth, Transaction } from '../types';
+import type { Cents, Day, DayTotal, FixedCost, MonthSum, Series, Slice, ThisMonth, Transaction } from '../types';
 import { daysIn, monthOf, monthPlus } from './days';
-import { Purse, monthSums, sumOf } from './sums';
+import { Purse, monthSums, slicesOf, sumOf } from './sums';
 
 /** The numbers behind the five charts, ready to draw. A chart only draws them and never counts anything itself. */
 
@@ -17,19 +17,9 @@ export function thisMonth(rows: readonly Transaction[], month: string): ThisMont
   return { month, in: sum.in, out: sum.out, left: sum.in - sum.out };
 }
 
-/** Only money to people is left in Transfer, see `sums.ts`. */
-const LABELS: Partial<Record<Category, string>> = { Unclear: 'No category', Transfer: 'To people' };
-
 /** 2. Spending of one month by category, biggest first, at most `most` of them and then 'Everything else'. */
-export function whereItWent(rows: readonly Transaction[], month: string, most = 7): Slice[] {
-  const { byCategory, out } = sumOf(month, inMonth(rows, month));
-  const all = (Object.entries(byCategory) as Array<[Category, Cents]>).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const slices = all.slice(0, most).map(([category, amount]): Slice => ({
-    label: LABELS[category] ?? category, ...(category === 'Unclear' ? {} : { category }), amount, share: amount / out
-  }));
-  const rest = all.slice(most).reduce((sum, [, cents]) => sum + cents, 0);
-  return rest ? [...slices, { label: 'Everything else', amount: rest, share: rest / out }] : slices;
-}
+export const whereItWent = (rows: readonly Transaction[], month: string, most = 7): Slice[] =>
+  slicesOf(sumOf(month, inMonth(rows, month)), most);
 
 /** 3. In and out for the `months` months that end with `upTo`, oldest first. A month without a line is there with zeros. */
 export function monthByMonth(rows: readonly Transaction[], upTo: string, months = 12): MonthSum[] {
