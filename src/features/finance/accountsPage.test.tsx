@@ -267,6 +267,29 @@ describe('our own list as a file, taken in again', () => {
     }
     expect(now()).toBe(data);
   });
+
+  it('is refused with the lines of two accounts, and nothing on the device changes', async () => {
+    await open();
+    await take(BANK, CARD);
+    const data = now();
+    const before = structuredClone(data);
+    const list = linesAsCsv(data.rows, data.accounts);
+    // as it is written now, and as the version before wrote it
+    for (const words of [list, list.replaceAll('Bank account ··4821', 'Chase checking').replaceAll('Credit card ··9931', 'Chase card')]) {
+      await choose('finance-2027-01-02.csv', words);
+      expect(text(document.querySelector('.finance-problem'))).toContain('This file holds the lines of 2 accounts, which would all end up in one, so restore a backup (JSON) instead: it brings everything back.');
+      expect(document.querySelector('[role=dialog]')).toBeNull();
+      expect(now()).toBe(data);
+      expect(now()).toEqual(before);
+      expect(top()).toContain('Out $2,525.79');
+    }
+    // the lines of one of them alone are a list as any other
+    const [bank] = data.accounts;
+    await choose('finance-2027-01-02.csv', linesAsCsv(data.rows.filter(({ accountId }) => accountId === bank!.id), data.accounts));
+    expect(document.querySelector('.finance-problem')).toBeNull();
+    expect(field('Account')?.value).toBe(bank!.id);
+    expect(text(dialog())).toContain('All of them are already here.');
+  });
 });
 
 describe('the kind of an account', () => {

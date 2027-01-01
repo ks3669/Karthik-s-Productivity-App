@@ -150,6 +150,23 @@ describe('our own list as a file', () => {
     expect(back.lines.map(({ description, memo }) => [description, memo])).toEqual(texts);
   });
 
+  const list = (...accounts: string[]) => [OWN_HEADER, ...accounts.map((name, at) => `2026-12-1${at},SHOP ${at},,,-5.00,${name},`)].join('\r\n');
+  const mixed = (count: number) =>
+    ({ problem: `This file holds the lines of ${count} accounts, which would all end up in one, so restore a backup (JSON) instead: it brings everything back.` });
+
+  it('is not taken in with the lines of several accounts', () => {
+    expect(readStatement(list('Bank account ··4821', 'Credit card ··9931', 'Bank account ··4821'), 'finance.csv')).toEqual(mixed(2));
+    expect(readStatement(list('Chase checking', 'Chase card', 'Everyday'), 'finance.csv')).toEqual(mixed(3));
+    // an account from before can be called like the column
+    expect(readStatement(list('Account', 'Chase card'), 'finance.csv')).toEqual(mixed(2));
+  });
+
+  it('is one account when only some lines name it, or when two lists of it were put into one file', () => {
+    expect(readStatement(list('Everyday', '', 'Everyday'), 'finance.csv')).toMatchObject({ account: { name: 'Everyday' }, lines: { length: 3 } });
+    expect(readStatement(list('', ''), 'finance.csv')).toMatchObject({ account: {}, lines: { length: 2 } });
+    expect(readStatement(`${list('Everyday')}\r\n${list('Everyday', 'Everyday')}`, 'finance.csv')).toMatchObject({ account: { name: 'Everyday' }, lines: { length: 3 }, skipped: { length: 1 } });
+  });
+
   it('leaves an apostrophe in the file of a bank alone', () => {
     const back = readStatement(`Date,Description,Amount,Running Bal.\n12/31/2026,'=x,-1.00,5.00\n12/30/2026,'-y,-1.00,6.00`, 'stmt.csv');
     expect(back).toMatchObject({ lines: [{ description: `'-y` }, { description: `'=x` }] });
