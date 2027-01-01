@@ -43,6 +43,13 @@ async function look(name: string, answer: unknown, status?: number) {
   await asked.at(-1)!.answer(answer, status);
 }
 
+/**
+ * Two presses within the time of a double tap count as one (`pressed.ts`), and what was pressed in the test before is
+ * still known there. So each test begins some seconds after the last one, and inside a test the time runs as it is.
+ */
+const clock = performance.now.bind(performance);
+let later = 0;
+
 const now = () => new Date().toISOString();
 const found = (more: object = {}) => ({
   state: 'found', site: 'tunehaven.example', pages: 8, read: now(), offers: [{
@@ -57,6 +64,8 @@ beforeEach(() => {
   setActiveUserScopeId('nobody');
   setActiveUserScopeId(null);
   asked = [];
+  later += 5000;
+  vi.spyOn(performance, 'now').mockImplementation(() => clock() + later);
   vi.stubGlobal('fetch', (_: string, { body, signal }: RequestInit) => new Promise<Response>((resolve) => {
     asked.push({ body, signal: signal!, answer: async (said, status = 200, waits = true) => {
       resolve(new Response(JSON.stringify(said), { status }));
@@ -70,6 +79,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -232,10 +242,12 @@ it('takes the address that somebody types, and sends only the name of the site',
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const many = asked.length;
-  for (const typed of ['', 'ironwood', 'pat@ironwoodfitness.example']) {
+  for (const typed of ['ironwood', 'pat@ironwoodfitness.example', '']) {
     await type(typed);
+    expect(words()).toContain('Only that address leaves this device.');
     await press('Read it');
     expect(asked, `"${typed}" is not sent`).toHaveLength(many);
+    expect(words().includes('That is not a web address.'), typed).toBe(typed !== '');
     expect(document.activeElement).toBe(host.querySelector('input'));
   }
   await type('https://www.IronwoodFitness.example/join?me=Pat');

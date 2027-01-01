@@ -238,9 +238,11 @@ async function noWebsite({ page, part, asked, button, press, says, linesOf, answ
   const many = asked.length;
   await field.fill('ironwood');
   await press(button('Read it'));
+  await says(`No website was found for “Ironwood Fitness”.`, 'Read it', 'That is not a web address.');
   assert(await field.evaluate(one => one === document.activeElement), 'the keyboard goes on in the field');
   assert.equal(asked.length, many, 'what is no address is not sent');
-  await field.fill('https://www.IronwoodFitness.example/join?who=pat');
+  await field.fill('https://www.IronwoodFitness.example:8443/join?who=pat');
+  await says(...NO_SITE('Ironwood Fitness'));
   answers({ state: 'nothing', site: 'ironwoodfitness.example', pages: 3, read: await now() });
   await press(button('Read it'));
   await says('ironwoodfitness.example, read just now', 'None of the 3 pages that were read names a lower price for students or another group of people.', ...QUIET);

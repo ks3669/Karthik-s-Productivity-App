@@ -146,6 +146,7 @@ function WhenRead({ site, read }: { site: string; read: string }) {
 /** For a company whose website was not found. Only the bare name of the site leaves, whatever was typed or pasted. */
 function TheirAddress({ name, onAsk }: { name: string; onAsk: (ask: Ask) => void }) {
   const [typed, setTyped] = useState('');
+  const [isWrong, setIsWrong] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const about = useId();
   return (
@@ -153,9 +154,10 @@ function TheirAddress({ name, onAsk }: { name: string; onAsk: (ask: Ask) => void
       onSubmit={(event) => {
         event.preventDefault();
         const site = siteIn(typed);
-        // What is no address is not sent. Whoever presses too early goes on typing.
-        if (site) onAsk({ site });
-        else field.current?.focus();
+        if (site) return onAsk({ site });
+        // What is no address is not sent. Whoever has pressed too early goes on typing.
+        setIsWrong(typed.trim() !== '');
+        field.current?.focus();
       }}
     >
       <div className="finance-price-line">
@@ -171,12 +173,19 @@ function TheirAddress({ name, onAsk }: { name: string; onAsk: (ask: Ask) => void
           placeholder="Their web address"
           aria-label={`The web address of ${name}`}
           aria-describedby={about}
+          aria-invalid={isWrong}
           value={typed}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            setIsWrong(false);
+          }}
         />
         <button type="submit" className="btn">Read it</button>
       </div>
-      <p id={about} className="finance-quiet">Only that address leaves this device.</p>
+      <div id={about}>
+        <div role="status">{isWrong && <p className="finance-quiet">That is not a web address.</p>}</div>
+        {!isWrong && <p className="finance-quiet">Only that address leaves this device.</p>}
+      </div>
     </form>
   );
 }

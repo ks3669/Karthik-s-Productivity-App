@@ -12,9 +12,9 @@ import { readDevice } from './storage.mjs';
 // Somebody takes in a statement of three months, looks at the sums, says what a line is, makes a reminder of a charge
 // that comes back, and saves everything as a file. As a guest and with an account, on a computer and on a phone. On the
 // way every chart is looked at in every stretch of time (`financeCard.mjs`). All of
-// it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address. One
-// thing may leave, and only with a press: the name of one company, when somebody looks for a lower price there. (The web
-// address of a company, which somebody types when its site was not found, is looked at in `financePrices.mjs`.)
+// it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address. Two
+// things may leave, each only with a press: the name of one company, when somebody looks for a lower price there, and the
+// web address that somebody types for it.
 // The next person who signs in here finds nothing of it. The people, the bank and the numbers are made up.
 
 const DESKTOP = { name: 'desktop', viewport: { width: 1280, height: 900 } };
@@ -32,8 +32,9 @@ const READING = 60_000;
  */
 const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: line.type === 'ACCT_XFER', isReturn: / PURCHASE RETURN$/.test(line.description) }));
 const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
-/** The one request that may name a company: to our own server, letter for letter what the page said before the press. */
-const isTheAsk = (method, path, body, said) => said !== null && method === 'POST' && path === '/api/price-check' && body === `{"name":"${said}"}`;
+/** The one request that may name a company: to our own server, letter for letter what this press may send. Without a press that is null. */
+const isTheAsk = (method, path, body, may) => may !== null && method === 'POST' && path === '/api/price-check' && body === may;
+const [NAME, SITE] = ['{"name":"Netflix"}', '{"site":"netflix.example"}'];
 /** The same for the statements of somebody who also has a credit card. */
 const ofBoth = searchFor(BANK, CARD, OFFICE);
 
@@ -41,12 +42,17 @@ export async function checkFinance(browser, origin) {
   for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
     assert(pieceIn(sample), `a piece of the statement is seen in ${sample}`);
   assert.equal(pieceIn('Netflix payment, Garden plan, Monthly, 1767366900000'), undefined, 'and not where there is none');
-  assert(isTheAsk('POST', '/api/price-check', '{"name":"Netflix"}', 'Netflix'), 'the name that the page said may leave');
-  for (const [what, method, path, body, said = 'Netflix'] of [
+  assert(isTheAsk('POST', '/api/price-check', '{"name":"Netflix"}', NAME), 'the name that the page said may leave');
+  assert(isTheAsk('POST', '/api/price-check', '{"site":"netflix.example"}', SITE), 'and the bare address that somebody typed');
+  for (const [what, method, path, body, may = NAME] of [
     ['the amount beside it', 'POST', '/api/price-check', '{"name":"Netflix","amount":1549}'], ['the words of the bank', 'POST', '/api/price-check', '{"name":"NETFLIX.COM CA"}'],
     ['another name', 'POST', '/api/price-check', '{"name":"Hulu"}'], ['one sign more', 'POST', '/api/price-check', '{"name":"Netflix"} '], ['the name in an address', 'GET', '/api/price-check', ''],
-    ['the name for another program', 'POST', '/api/search-model', '{"name":"Netflix"}'], ['the name without a press', 'POST', '/api/price-check', '{"name":"Netflix"}', null]
-  ]) assert(!isTheAsk(method, path, body, said), `${what} may not leave`);
+    ['the name for another program', 'POST', '/api/search-model', '{"name":"Netflix"}'], ['the name without a press', 'POST', '/api/price-check', '{"name":"Netflix"}', null],
+    ['an address when the name was pressed for', 'POST', '/api/price-check', '{"site":"netflix.example"}'], ['the name when an address was typed', 'POST', '/api/price-check', '{"name":"Netflix"}', SITE],
+    ['the address with all that was typed', 'POST', '/api/price-check', '{"site":"https://www.Netflix.example/plans?who=ann"}', SITE], ['the address with www', 'POST', '/api/price-check', '{"site":"www.netflix.example"}', SITE],
+    ['the name beside the address', 'POST', '/api/price-check', '{"site":"netflix.example","name":"Netflix"}', SITE], ['another address', 'POST', '/api/price-check', '{"site":"hulu.example"}', SITE],
+    ['the address for another program', 'POST', '/api/search-model', '{"site":"netflix.example"}', SITE], ['the address without a press', 'POST', '/api/price-check', '{"site":"netflix.example"}', null]
+  ]) assert(!isTheAsk(method, path, body, may), `${what} may not leave`);
   const named = (walk, name) => walk.catch(error => {
     throw new Error(`${name}: ${error.message}`, { cause: error });
   });
@@ -80,7 +86,7 @@ async function start(browser, origin, screen, signedIn, search = pieceIn) {
   const app = await open(browser, origin, { timezoneId: 'America/Chicago', locale: 'en-US', ...how }, signedIn, '/#home', { now: NOW, saved: { [REMINDERS]: [] }, late });
   const { page, server } = app;
   const context = page.context();
-  // `mayAsk` is the name that a press may send, for one request. `asked` is all that price checks have sent.
+  // `mayAsk` is what the next press may send, for one request. `asked` is all that price checks have sent.
   const went = { files: [], wrong: [], mayAsk: null, asked: [] };
   const look = (where, text, isSaving = false) => {
     const piece = search(text);
@@ -99,7 +105,7 @@ async function start(browser, origin, screen, signedIn, search = pieceIn) {
     if (isAsk) went.mayAsk = null;
     if (pathname === '/api/price-check') {
       went.asked.push(body);
-      if (!isAsk) went.wrong.push(`a price check that nobody has pressed for, or with more than the name: ${request.method()} ${body}`);
+      if (!isAsk) went.wrong.push(`a price check that nobody has pressed for, or with more than it may have: ${request.method()} ${body}`);
       if (request.headers().authorization) went.wrong.push('a sign-in goes along with a price check');
     }
     // What was compared letter for letter is left out here. Everything around it is looked at like all others.
@@ -334,7 +340,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
     await aPaper(app);
   }
   assert.deepEqual([...new Set(went.wrong)], [], `${name}: nothing of the statement leaves the device`);
-  assert.deepEqual(went.asked, ['{"name":"Netflix"}'], `${name}: the name of the company left once, with the one press`);
+  assert.deepEqual(went.asked, [NAME, SITE], `${name}: the name of the company left once, and the typed address once, each with its press`);
   assert(went.files.length > 0, 'requests are seen');
   if (signedIn) assert.match(JSON.stringify([...server.rows]), /Netflix payment/, `${name}: the reminder is saved in the account`);
   assert.equal(pieceIn(JSON.stringify([...server.rows])), undefined, `${name}: nothing else is saved there`);
@@ -396,7 +402,8 @@ async function aReminder({ page, press, go, name, toast, words }) {
 
 /**
  * Above the lines of one company somebody can look for a lower price. The page says before the press what leaves the device:
- * the name, and nothing else. Every state of it is in `financePrices.mjs`.
+ * the name, and nothing else. Then it was the wrong site, and the right address is typed: only the bare name of that site
+ * leaves. Every state of it is in `financePrices.mjs`.
  */
 async function aLowerPrice({ page, press, button, went, name, words }) {
   await press(page.locator('.finance-cost').filter({ hasText: 'Netflix' }));
@@ -406,10 +413,23 @@ async function aLowerPrice({ page, press, button, went, name, words }) {
   assert.equal(pieceIn(said), undefined, `${name}: and that is not what the bank wrote`);
   await page.waitForLoadState('networkidle');
   assert.deepEqual(went.asked, [], `${name}: before the press nothing has left`);
-  went.mayAsk = said;
+  went.mayAsk = NAME;
   await press(part.getByRole('button', { name: 'Look for a lower price' }));
-  await part.getByText('“Students pay $4.99 a month.”').waitFor();
-  assert.deepEqual(went.asked, [`{"name":"${said}"}`], `${name}: the press sends the name that stood there, and nothing else`);
+  const offer = part.getByText('“Students pay $4.99 a month.”');
+  await offer.waitFor();
+  assert.deepEqual(went.asked, [NAME], `${name}: the press sends the name that stood there, and nothing else`);
+
+  await press(part.getByRole('button', { name: 'Not their site' }));
+  await part.getByText('Only that address leaves this device.').waitFor();
+  const field = part.getByRole('textbox', { name: 'The web address of Netflix' });
+  assert.equal(await field.inputValue(), '', `${name}: the field is empty, and nothing of the bank stands in it`);
+  await field.fill('https://www.Netflix.example/plans?who=ann');
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(went.asked, [NAME], `${name}: typing sends nothing`);
+  went.mayAsk = SITE;
+  await press(part.getByRole('button', { name: 'Read it' }));
+  await offer.waitFor();
+  assert.deepEqual(went.asked, [NAME, SITE], `${name}: the press sends the bare address that was typed, and nothing else`);
   await press(button('Show all lines'));
 }
 
