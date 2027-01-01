@@ -5,7 +5,7 @@ import { Overlay } from '../../core/ui/Dialog';
 import { Notice } from '../../core/ui/Notice';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useSay } from '../../core/ui/useSay';
-import { monthsOf, stretchOf } from '../../domain/finance/find';
+import { monthsOf, stretchOf, type OneAccount } from '../../domain/finance/find';
 import type { Account, Period } from '../../domain/finance/types';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import { AccountsRow } from './Accounts';
@@ -28,6 +28,7 @@ import { useDrop } from './useDrop';
 import { useGoesOn } from './useGoesOn';
 import { useHeld, type Held } from './useHeld';
 import { spanOf, useImport, withFile, type Found } from './useImport';
+import { useLook } from './useLook';
 import { count, monthOf } from './words';
 import './finance.css';
 
@@ -51,7 +52,8 @@ function keepClear({ target }: FocusEvent) {
 
 /** Statements somebody imported, what they spent on, and what comes back every month. */
 export function FinancePage({ onShow }: FinancePageProps) {
-  const { data, loaded, unreadable } = useFinance();
+  const { data: saved, loaded, unreadable } = useFinance();
+  const { data, only, rows, lookAt } = useLook(saved);
   const say = useSay();
   const save = useSave(say);
   const today = toIsoDate(new Date());
@@ -61,8 +63,6 @@ export function FinancePage({ onShow }: FinancePageProps) {
   const [chosen, setChosen] = useState('');
   const [period, setPeriod] = useRemembered('workspace.finance.period', PERIODS, 'month');
   const [shown, setShown] = useState(ALL);
-  /** One account, or empty for all of them. */
-  const [which, setWhich] = useState('');
   const chooser = useRef<HTMLInputElement>(null);
   const { found, backup, problem, isBusy, open, close, forgetProblem } = useImport();
   // Nothing can be saved over what cannot be read, so no file is taken in either.
@@ -82,6 +82,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
     document.title = 'Finance | Productivity Hub';
   }, []);
 
+  // The months of all accounts, so that going from one to the other never leaves the month that is open.
   const months = useMemo(() => monthsOf(data.rows), [data.rows]);
   const newest = months[0] ?? '';
   // The chosen month can go, when its import is removed.
@@ -99,6 +100,17 @@ export function FinancePage({ onShow }: FinancePageProps) {
     setShown(forNewStretch);
   };
 
+  const toAccount = (next: OneAccount) => {
+    letGo();
+    lookAt(next);
+    setShown(forNewStretch);
+  };
+  /** From the name of an account further down. That part goes away with it, and the keyboard goes on in the row above. */
+  const fromName = (next: OneAccount) => {
+    toAccount(next);
+    goesOn(() => page.current?.querySelector('.finance-which > [aria-pressed=true]'));
+  };
+
   const importFile = async (taken: Found, account: Account) => {
     const isSaved = await save(
       (now) => withFile(now, taken, account, Date.now()).data,
@@ -109,6 +121,8 @@ export function FinancePage({ onShow }: FinancePageProps) {
     close();
     setIsAccounts(false);
     setShown(ALL);
+    // What came in is on the page, also when another account was open.
+    lookAt((before) => (before === account.id ? before : undefined));
     setChosen(monthOf(spanOf(taken).to));
     return true;
   };
@@ -118,10 +132,10 @@ export function FinancePage({ onShow }: FinancePageProps) {
   return (
     <section ref={page} tabIndex={-1} className="page one-column finance area-5" aria-label="Finance" onFocus={keepClear}>
       <FinanceTop
-        data={data}
+        data={saved}
         loaded={loaded && !unreadable}
         isAccounts={isAccounts}
-        shown={() => pick(data.rows, stretch, shown)}
+        shown={() => pick(rows, stretch, shown)}
         onAccounts={setIsAccounts}
         onChoose={choose}
       />
@@ -141,7 +155,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
       {backup && <RestoreQuestion backup={backup} data={data} save={save} onClose={andOn(close)} />}
       <div key={String(isAccounts)} className="fade-in">
         <ScrollPlace name={isAccounts ? 'finance-accounts' : 'list'} />
-        {isAccounts && <AccountsView data={data} save={save} />}
+        {isAccounts && <AccountsView data={saved} save={save} />}
         {unreadable && <Unreadable onDeleted={toPage} />}
         {!isAccounts && !unreadable && loaded && isEmpty && (
           <EmptyPage data={data} isBusy={isBusy} onChoose={choose} onMoved={toPage} />
@@ -152,15 +166,14 @@ export function FinancePage({ onShow }: FinancePageProps) {
               <MonthChooser months={months} month={month} period={period} onMonth={toMonth} />
               <PeriodSwitch period={period} onPeriod={toPeriod} />
             </div>
-            {data.accounts.length > 1 && (
-              <AccountsRow accounts={data.accounts} chosen={which} onChoose={(id) => { setWhich(id); setShown(ALL); }} />
-            )}
+            <AccountsRow accounts={data.accounts} only={only} onOnly={toAccount} />
             <HowItGoes isBusy={isBusy} reading={reading} held={held} />
             <Still when={data.imports.filter(({ read }) => read).length}>
               <MonthView
                 data={data}
-                which={which}
-                onWhich={setWhich}
+                only={only}
+                onOnly={fromName}
+                rows={rows}
                 newest={newest}
                 stretch={stretch}
                 shown={shown}

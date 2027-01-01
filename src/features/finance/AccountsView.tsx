@@ -2,7 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import { ignoreSecond } from '../../core/ui/pressed';
 import { removeImport } from '../../domain/finance/read';
 import type { Account, FinanceData, ImportRecord } from '../../domain/finance/types';
+import { accountName, KIND_NAMES, withKind, withKinds } from './accountNames';
 import type { Save } from './change';
+import { KindField } from './KindField';
 import { useDraft } from './useDraft';
 import { useGoesOn } from './useGoesOn';
 import { count, dayAndYear, spanWords } from './words';
@@ -13,7 +15,7 @@ interface AccountsViewProps {
   save: Save;
 }
 
-/** Each account with the files that were taken in for it. One of them can be taken out again, with its lines. */
+/** Each account with its name, its kind and the files that were taken in for it. One of them can be taken out again, with its lines. */
 export function AccountsView({ data, save }: AccountsViewProps) {
   const whole = useRef<HTMLDivElement>(null);
   const goesOn = useGoesOn();
@@ -27,13 +29,15 @@ export function AccountsView({ data, save }: AccountsViewProps) {
   };
   // A line that two files have goes only with the last of them.
   const shared = useMemo(() => new Set(data.rows.flatMap(({ importId, alsoIn }) => (alsoIn ? [importId, ...alsoIn] : []))), [data.rows]);
+  const known = useMemo(() => withKinds(data), [data]);
   return (
     <div ref={whole} role="group" aria-label="Imports and accounts" tabIndex={-1} className="finance-accounts">
       {!data.accounts.length && <p className="empty">No statement was imported yet.</p>}
-      {data.accounts.map((account) => (
+      {known.accounts.map((account) => (
         <AccountPart
           key={account.id}
           account={account}
+          isGuessed={!data.accounts.includes(account)}
           imports={data.imports.filter(({ accountId }) => accountId === account.id).sort((a, b) => b.at - a.at)}
           shared={shared}
           save={save}
@@ -48,6 +52,8 @@ type Remove = (taken: ImportRecord, row: HTMLElement | null) => Promise<void>;
 
 interface AccountPartProps {
   account: Account;
+  /** Neither its file nor the person has said what kind it is. */
+  isGuessed: boolean;
   imports: ImportRecord[];
   /** The imports with lines that another file has as well. */
   shared: ReadonlySet<string>;
@@ -55,24 +61,32 @@ interface AccountPartProps {
   onRemove: Remove;
 }
 
-function AccountPart({ account, imports, shared, save, onRemove }: AccountPartProps) {
-  const name = useDraft(account.name, (words) =>
-    save((now) => ({ ...now, accounts: now.accounts.map((one) => (one.id === account.id ? { ...one, name: words } : one)) }))
-  );
+function AccountPart({ account, isGuessed, imports, shared, save, onRemove }: AccountPartProps) {
+  const change = (next: (one: Account) => Account, words?: string) =>
+    save((now) => ({ ...now, accounts: now.accounts.map((one) => (one.id === account.id ? next(one) : one)) }), words);
+  const shownName = accountName(account);
+  const name = useDraft(shownName, (words) => change((one) => ({ ...one, name: words })));
   return (
-    <section className="finance-account" aria-label={account.name}>
-      <label className="field-label">
-        <span>Account{account.lastDigits && ` ··${account.lastDigits}`}</span>
-        <input
-          className="field"
-          autoComplete="off"
-          maxLength={60}
-          value={name.value}
-          onChange={(event) => name.change(event.target.value)}
-          onBlur={name.done}
-          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+    <section className="finance-account" aria-label={shownName}>
+      <div className="finance-account-fields">
+        <label className="field-label">
+          <span>Account{account.lastDigits && ` ··${account.lastDigits}`}</span>
+          <input
+            className="field"
+            autoComplete="off"
+            maxLength={60}
+            value={name.value}
+            onChange={(event) => name.change(event.target.value)}
+            onBlur={name.done}
+            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+          />
+        </label>
+        <KindField
+          kind={account.kind}
+          onKind={(kind) => void change((one) => withKind(one, kind), `Changed to ${KIND_NAMES[kind].toLowerCase()}`)}
+          hint={isGuessed ? 'Our guess from its lines.' : undefined}
         />
-      </label>
+      </div>
       <div className="rows" role="list">
         {imports.map((one) => (
           <ImportRow key={one.id} taken={one} isShared={shared.has(one.id)} onRemove={onRemove} />

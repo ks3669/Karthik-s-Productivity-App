@@ -1,0 +1,112 @@
+/* Accounts: the row that chooses one, what came in and went out on each, and what somebody can change about them. */
+@layer components {
+  .finance-which {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    /* The words of the first one begin where all other words begin. */
+    margin: 6px -12px 2px;
+  }
+  /* A person can give an account a long name. It goes on in a second line, so that its digits are never cut off. */
+  .finance-which > .chip {
+    max-width: 100%;
+    text-align: start;
+    white-space: normal;
+  }
+  .finance-which > .chip > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- By account ---------- */
+  .finance-by > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 24px;
+    padding: 8px 0 9px;
+  }
+  .finance-by > div + div {
+    border-top: 1px solid var(--hair);
+  }
+  .finance-by .finance-quiet {
+    text-wrap: balance;
+  }
+  .finance-by-name {
+    appearance: none;
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .finance-by-name:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .finance-by dl {
+    grid-area: 1 / 2 / span 2;
+    display: grid;
+    grid-template-columns: 9rem 9rem;
+    gap: 0 24px;
+    margin: 0;
+    text-align: end;
+  }
+  .finance-by dt {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .finance-by dd {
+    margin: 0;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+  }
+
+  /* ---------- What kind of account it is ---------- */
+  .finance-hint {
+    margin: 6px 0 0;
+  }
+  .finance-account-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 14rem);
+    gap: 10px 18px;
+    margin-bottom: 6px;
+  }
+
+  @media (max-width: 700px) {
+    /* Every button reacts 4px beyond its edge, so two lines of them need twice that between them. */
+    .finance-which {
+      gap: 8px 4px;
+      margin-top: 8px;
+    }
+    /* A finger needs more height than the words have. */
+    .finance-by-name {
+      position: relative;
+    }
+    .finance-by-name::before {
+      content: '';
+      position: absolute;
+      inset: -9px 0;
+    }
+    .finance-by > div,
+    .finance-account-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .finance-by dl {
+      grid-area: auto;
+      grid-template-columns: 1fr 1fr;
+      margin-top: 2px;
+      text-align: start;
+    }
+    .finance-by dd {
+      text-align: start;
+    }
+  }
+}
