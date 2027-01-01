@@ -80,9 +80,12 @@ function between(first: Written, last: Written): Period | undefined {
   return from <= to ? { from, to } : first.year ? undefined : { from: dayOf(first, last.year - 1), to };
 }
 
+/** The end of one day and the beginning of another one, without a space between them. */
+const GLUED = /(\d)\s*([-\u2013\u2014])\s*(?=\d{1,2}\/|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)/gi;
+
 /** Every time that some words name. `10/03/26-11/02/26` is taken apart first. */
 function periodsIn(text: string): Period[] {
-  const words = text.replace(/(\d)\s*([-\u2013\u2014])\s*(?=\d{1,2}\/)/g, '$1 $2 ').split(/\s+/);
+  const words = text.replace(GLUED, '$1 $2 ').split(/\s+/);
   const found: Period[] = [];
   words.forEach((_, at) => {
     const first = dayAt(words, at);

@@ -1,33 +1,7 @@
 import { expect, it } from 'vitest';
-import { readPages, type Page } from './index';
+import { read, type Cell } from './pretendPage';
 
-/** Made-up papers in forms that banks use and that are easy to read wrong. All letters are 4 wide and 8 tall. */
-
-/** Words and where they begin. A place below zero is where they end, as with numbers. */
-type Cell = [x: number, text: string];
-
-function page(rows: ReadonlyArray<Cell[] | number>): Page {
-  const pieces: Page['pieces'] = [];
-  let y = 50;
-  for (const row of rows) {
-    if (typeof row === 'number') {
-      y += row;
-      continue;
-    }
-    for (const [at, text] of row) {
-      const x = at < 0 ? -at - text.length * 4 : at;
-      pieces.push({ text, x, right: x + text.length * 4, y, height: 8 });
-    }
-    y += 11;
-  }
-  return { width: 612, height: 792, pieces };
-}
-
-function read(...pages: Array<ReadonlyArray<Cell[] | number>>) {
-  const file = readPages(pages.map(page));
-  if ('problem' in file) throw new Error(file.problem);
-  return { fits: file.check.fits, lines: file.lines.map(({ date, description, amount }) => `${date} ${description} ${(amount / 100).toFixed(2)}`) };
-}
+/** Made-up papers in forms that banks use and that are easy to read wrong. */
 
 const ACCOUNT: Cell[][] = [[[40, 'Harbor Savings Bank'], [330, 'June 1, 2026 through June 30, 2026']], [[40, 'Your checking account, deposits and withdrawals']]];
 const CARD: Cell[][] = [[[40, 'Harbor Savings Bank'], [330, 'June 1, 2026 through June 30, 2026']], [[40, 'Credit limit $9,000.00. Minimum payment due $40.00']]];

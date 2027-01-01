@@ -10,8 +10,8 @@ export interface Named {
   row: number;
 }
 
-const START = /\b(?:beginning|opening|starting|previous|prior|last)\s+(?:statement\s+|account\s+|total\s+|month'?s\s+)?balance\b|\bbalance\s+(?:brought\s+)?forward\b|\bbalance\s+(?:on\s+|from\s+)?(?:your\s+)?(?:last|previous|prior)\s+statement\b/gi;
-const END = /\b(?:ending|closing|new|final)\s+(?:statement\s+|account\s+|total\s+)?balance\b|\bbalance\s+(?:on\s+)?this\s+statement\b|\b(?<!(?:last|previous|prior)\s)statement\s+balance\b/gi;
+const START = /\b(?:beginning|opening|starting|previous|prior|last)\s+(?:statement\s+|account\s+|total\s+|month(?:ly|'?s)\s+)?balance\b|\bbalance\s+(?:brought\s+)?forward\b|\bbalance\s+(?:on\s+|from\s+)?(?:your\s+)?(?:last|previous|prior)\s+statement\b/gi;
+const END = /\b(?:ending|closing|new|final|january|february|march|april|may|june|july|august|september|october|november|december)\s+(?:statement\s+|account\s+|total\s+)?balance\b|\bbalance\s+(?:on\s+)?this\s+statement\b|\b(?<!(?:last|previous|prior)\s)statement\s+balance\b/gi;
 /** Other things that have a balance: points, money back, an average. */
 const OTHER = /\b(?:average|daily|minimum|available|points?|rewards?|cash ?back|bonus|miles|escrow|principal|subject to)\b/i;
 
@@ -38,10 +38,15 @@ function below(rows: readonly PaperRow[], at: number, { x, right }: { x: number;
   return undefined;
 }
 
+const AMOUNT = /\$?[\d,]*\.\d{2}\b/;
+/** The words right before and behind a name, up to the next amount. What stands behind that one is about something else. */
+const aroundOf = (text: string, from: number, to: number) =>
+  `${text.slice(Math.max(0, from - 20), from).split(AMOUNT).at(-1)} ${text.slice(to, to + 20).split(AMOUNT)[0]}`;
+
 /** All amounts that stand beside or below such a name. The next name ends where it may be looked for. */
 function namedBy(rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount) => Cents): Named[] {
   return rows.flatMap((row, at) => [...row.text.matchAll(name)].flatMap(({ 0: words, index }) => {
-    if (OTHER.test(row.text.slice(Math.max(0, index - 20), index + words.length + 20))) return [];
+    if (OTHER.test(aroundOf(row.text, index, index + words.length))) return [];
     const place = placeOf(row, index, index + words.length);
     const beside = amountsIn(row.words).find(({ from }) => from > place.last);
     const between = beside && row.words.slice(place.last + 1, beside.from).map(({ text }) => text).join(' ').replace(/^total\b/i, '');
@@ -51,11 +56,11 @@ function namedBy(rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount)
   }));
 }
 
-/** The amounts below a name that goes over two rows: 'Beginning' above 'balance'. */
+/** The amounts below a name that goes over two or three rows: 'Beginning' above 'balance'. */
 const stackedBy = (rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount) => Cents): Named[] => rows.flatMap((row, at) =>
   cellsOf(row).flatMap((cell) => {
-    if (!/\bbalance\b/i.test(cell.text) || cell.text.search(name) >= 0) return [];
     const words = above(rows, at, cell);
+    if (cell.text.search(name) >= 0) return [];
     const amount = words.search(name) >= 0 && !OTHER.test(words) ? below(rows, at, cell) : undefined;
     return amount ? [{ cents: sign(amount), row: at }] : [];
   }));

@@ -30,10 +30,13 @@ export interface PaperRow {
 
 type Placed = Piece & { from: number };
 
+/** Dots that lead the eye from a name to its amount. */
+const DOTS = /\.{3,}|\u2026+|(?<=^|\s)\.(?=\s|$)/g;
+
 /** The words of one piece. Where each begins is counted by its letters, which is exact for the letters of a typewriter. */
 function wordsOf({ text, x, right, y, height }: Piece, from: number): Placed[] {
   const wide = (right - x) / Math.max(1, text.length);
-  return [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => (
+  return [...text.replace(DOTS, (dots) => ' '.repeat(dots.length)).matchAll(/\S+/g)].map(({ 0: word, index }) => (
     { text: word.replace(/[\u2010\u2011\u2212]/g, '-'), x: x + index * wide, right: x + (index + word.length) * wide, y, height, from }
   ));
 }

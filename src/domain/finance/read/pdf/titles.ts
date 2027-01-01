@@ -16,7 +16,7 @@ const LONGEST_TITLE = 12;
 export const BALANCE = /^(?:(?:beginning|opening|starting|previous|prior|last|ending|closing|new|current)\s+(?:statement\s+|account\s+|daily\s+)?)?balance(?:\s+(?:brought\s+|carried\s+)?forward)?(?:\s+(?:on|as of|at|for|from|this|last)\b.*)?[\s.:]*$/i;
 export const TOTAL = /^(?:grand |sub-?)?totals?\b|\b(?:sub-?)?totals?:?$/i;
 /** What the paper says about itself between its rows. */
-export const PAPER = /^\W*(?:continued\b|page \d+ ?(?:of|\/) ?\d+\b|page \d+\W*$)/i;
+export const PAPER = /^\W*(?:continued\b|indicates\b|denotes\b|page \d+ ?(?:of|\/) ?\d+\b|page \d+\W*$)/i;
 
 /** What a title says about the rows below it. Nothing when it names both ways, or none. */
 function wayOf(words: string): Way | undefined {

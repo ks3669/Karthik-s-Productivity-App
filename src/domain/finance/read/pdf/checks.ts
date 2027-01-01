@@ -10,9 +10,9 @@ export interface PaidCheck {
   amount: Amount;
 }
 
-/** A star says that some checks are missing in between. */
-const CHECK = /^#?\d{2,10}[*^]*$/;
-const MARK = /^[*^\u2020]+$/;
+/** A star says that some checks are missing in between, and a small letter how the bank keeps its picture. */
+const CHECK = /^[#*]?\d{2,10}[*^]*[a-z]?$/;
+const MARK = /^(?:[*^\u2020]+|[a-z])$/;
 /** The number the bank gave to the payment. It is longer than the one of a check. */
 const REFERENCE = /^\d{5,}$/;
 

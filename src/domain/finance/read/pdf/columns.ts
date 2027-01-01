@@ -1,5 +1,5 @@
 import { guessColumns } from '../columns';
-import { lastAmounts, type Amount } from './amounts';
+import { firstAmounts, lastAmounts, type Amount } from './amounts';
 import { dayAt } from './period';
 import { cellsOf, type Cell, type PaperRow, type Piece } from './rows';
 
@@ -19,8 +19,8 @@ const MONEY_ROLES: ReadonlySet<Role> = new Set(['amount', 'debit', 'credit', 'ba
 
 /** What the name of a column says. The first that fits counts. */
 const NAMES: ReadonlyArray<[Role, RegExp]> = [
-  ['extra', /^(?:ref(?:erence)?|account|acct|card|trace|serial|code)\b.*$|\btype$|\bcategory$/],
-  ['check', /\bche(?:ck|que)\b.*(?:number|no|num|#)|^(?:number|check|check or slip)$/],
+  ['extra', /^(?:ref(?:erence)?|account|acct|card|trace|code)\b.*$|\btype$|\bcategory$/],
+  ['check', /\b(?:check|cheque|serial)\b.*(?:number|no|num|#)|^(?:number|check|check or slip)$/],
   ['booked', /\bpost(?:ed|ing)?\b(?! amount)|\bsettle(?:d|ment)?\b/],
   ['day', /\bdate\b|^trans?$/],
   ['balance', /\bbalance\b|\bbal\b/],
@@ -148,6 +148,18 @@ export function singleColumns(rows: readonly PaperRow[]): Column[] {
   const { lines, places } = amountsOf(rows);
   const isSingle = lines.filter(({ amounts }) => amounts.length > 1).length <= lines.length / 5;
   return isSingle ? places.map(({ x, right }) => ({ role: 'amount', x, right, isPlaced: true })) : [];
+}
+
+/** The columns of a paper where most amounts stand in front of the words. `rows` are its lines without their days. */
+export function frontColumns(rows: ReadonlyArray<readonly Piece[]>): Column[] | undefined {
+  const lines = rows.flatMap((words) => {
+    const amounts = firstAmounts(words);
+    const said = words[amounts.at(-1)?.to ?? 0];
+    return amounts.length === 1 && said && /\p{L}/u.test(said.text) ? [{ amount: amounts[0]!, x: said.x }] : [];
+  });
+  if (!lines.length || lines.length < rows.length / 2) return undefined;
+  const [x, right] = [Math.min(...lines.map((line) => line.x)), Math.max(...lines.map(({ amount }) => amount.right))];
+  return right < x ? [{ role: 'amount', x: Math.min(...lines.map(({ amount }) => amount.x)), right, isPlaced: true }, { role: 'words', x, right: x + 1 }] : undefined;
 }
 
 /** The columns of a table without names, by what stands in them. `rows` are its lines: a day, some words, amounts. */

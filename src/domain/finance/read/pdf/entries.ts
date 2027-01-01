@@ -1,6 +1,6 @@
 import { amountsIn, firstAmounts, lastAmounts, type Amount } from './amounts';
 import { checksIn } from './checks';
-import { columnsIn, endOf, guessedColumns, holdsPayments, isMoneyFirst, placed, roleAt, singleColumns, type Column } from './columns';
+import { columnsIn, endOf, frontColumns, guessedColumns, holdsPayments, isMoneyFirst, placed, roleAt, singleColumns, type Column } from './columns';
 import { dayAt, startsPeriod, type Written } from './period';
 import { gapBefore, isWide, type PaperRow, type Piece } from './rows';
 import { BALANCE, PAPER, titleIn, TOTAL, type Title, type Way } from './titles';
@@ -194,9 +194,17 @@ function addTo(reading: Reading, open: Open, row: PaperRow, words: readonly Piec
  */
 function readTitle(reading: Reading, words: readonly Piece[]): boolean {
   const amounts = lastAmounts(words).length;
-  const title = hasRate(words) || amounts > 1 || (amounts && !reading.isOn) ? undefined : titleIn(textsOf(words));
-  if (title) Object.assign(reading, { way: undefined }, title);
-  return title !== undefined;
+  const title = hasRate(words) || amounts > 1 || (amounts && !reading.isOn) ? undefined : titleIn(textsOf(words)) ?? titleIn(beforeNote(words));
+  // 'Average daily balance' with its amount is a line of a summary, and no list begins there
+  if (!title || (amounts && !title.isOn)) return false;
+  Object.assign(reading, { way: undefined }, title);
+  return true;
+}
+
+/** The title in front of a long note: 'Checks paid', and behind a gap 'A star says that some are missing'. */
+function beforeNote(words: readonly Piece[]): string[] {
+  const end = words.findIndex((word, at) => at > 0 && isWide(gapBefore(words, at), word.height));
+  return end > 0 && end < 5 && /^\p{Lu}/u.test(words[0]?.text ?? '') ? textsOf(words.slice(0, end)) : [];
 }
 
 const hasRate = (words: readonly Piece[]) => words.some(({ text }) => text.includes('%'));
@@ -284,7 +292,8 @@ function readRow(reading: Reading, row: PaperRow, next: PaperRow | undefined, se
     return;
   }
   // the second row of a payment can begin with a day as well, but it stands below the words
-  const dated = goesOn(open, row) || cutBefore(reading, row, row.words) ? undefined : datedRow(row, columns, secondX);
+  const isMore = goesOn(open, row) ? !open.entry.isUndated : cutBefore(reading, row, row.words) !== undefined;
+  const dated = isMore ? undefined : datedRow(row, columns, secondX);
   if (!dated) {
     readUndated(reading, row, next);
     return;
@@ -302,15 +311,22 @@ export function entriesOf(rows: readonly PaperRow[], how: How): Entry[] {
   const tables = how === 'names' ? tablesOf(rows) : new Map<number, Column[]>();
   const first = tables.size ? Math.min(...tables.keys()) : 0;
   const dated = rows.filter((row) => datedRow(row, []));
-  const columns = tables.size ? [] : how === 'single' ? singleColumns(dated) : guessedColumns(dated);
+  const columns = tables.size ? [] : how === 'places' ? guessedColumns(dated)
+    : frontColumns(dated.map((row) => row.words.slice(datedRow(row, [])?.from))) ?? singleColumns(dated);
   const secondX = secondDayOf(rows);
   const reading: Reading = { columns, at: 0, found: [], isOn: true, isChecks: false, ahead: [] };
   rows.forEach((row, at) => {
     reading.at = at;
     const names = tables.get(at);
     if (names) {
-      const hasWords = names.some(({ role }) => role === 'words');
-      Object.assign(reading, { columns: names, open: undefined, ahead: [], isOn: holdsPayments(names) && (reading.isOn || hasWords) });
+      const has = (role: Column['role']) => names.some((one) => one.role === role);
+      Object.assign(reading, {
+        columns: names, open: undefined, ahead: [], isOn: holdsPayments(names) && (reading.isOn || has('words') || has('check')),
+        isChecks: reading.isChecks || (has('check') && !has('words'))
+      });
+    } else if (how !== 'names' && columnsIn(rows, at)) {
+      // the names of columns are no title, whatever they say
+      reading.open = undefined;
     // what stands above the first table is its title, and sums that are no payments
     } else if (at < first && !(reading.isChecks && checksIn(row.words).length)) readTitle(reading, row.words);
     else readRow(reading, row, rows[at + 1], secondX);
