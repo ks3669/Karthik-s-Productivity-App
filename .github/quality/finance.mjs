@@ -318,7 +318,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await isRead(app);
   assert.deepEqual(await exported(app), before, `${name}: after a new start nothing is missing`);
   assert.equal(await button('Add reminder: Netflix').count(), 0, `${name}: what has its reminder is not offered again`);
-  await press(page.getByRole('button', { name: /^What comes back in/ }));
+  await press(page.getByRole('button', { name: /^(Repeating charges|What comes back) in/ }));
   await press(page.getByRole('button', { name: 'Reminder set: Netflix' }));
   await onTop(page).getByText('Netflix payment').first().waitFor();
   await press(onTop(page).locator('.leaf-back'));

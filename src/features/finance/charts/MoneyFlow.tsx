@@ -62,8 +62,8 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
 
 /** What one end says beside its name and amount. */
 function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
-  if (kind === 'from before') return 'more went out than came in';
-  return kind === 'use' ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came in`;
+  const isOut = kind === 'use' || kind === 'from before';
+  return isOut ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came in`;
 }
 
 /** Money flow: where the money came from, all of it in the middle, where it went, and what is left. */

@@ -155,14 +155,14 @@ describe('Money flow', () => {
   it('when more went out than came in, the gap is filled from before', async () => {
     flow = {
       total: 300_000,
-      sources: [{ label: 'Brightwater Logistics', amount: 200_000, kind: 'source', key: 'B' }, { label: 'From before', amount: 100_000, kind: 'from before' }],
+      sources: [{ label: 'Brightwater Logistics', amount: 200_000, kind: 'source', key: 'B' }, { label: 'More than came in', amount: 100_000, kind: 'from before' }],
       uses: [{ label: 'Housing', amount: 300_000, kind: 'use', category: 'Housing' }]
     };
     sum = { in: 200_000, out: 300_000, left: -100_000 };
     await draw();
     expect(reading()).toBe('$2,000.00 came in $3,000.00 went out $1,000.00 more than came in');
-    expect(words(host.querySelector('ul'))).toContain('From before $1,000');
-    expect(end('From before')).toBeUndefined();
+    expect(words(host.querySelector('ul'))).toContain('More than came in $1,000');
+    expect(end('More than came in')).toBeUndefined();
   });
 
   it('an empty time says so and draws nothing', async () => {
