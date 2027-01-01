@@ -211,7 +211,7 @@ describe('money that arrives on a card', () => {
   const arrived = (words: string, category?: Category, more: Partial<Transaction> = {}) => data(...shopping(), card('2026-12-20', words, 5900, category, more));
   it('is never income', () => {
     for (const [words, category] of [
-      [THANKS, 'Transfer'], ['CAPITAL ONE MOBILE PYMT'], ['ONLINE PAYMENT'], ['MOBILE PAYMENT', 'Income'], ['PAYMENT', 'Loans & Debt'], ['CASHBACK BONUS REDEMPTION', 'Income'],
+      [THANKS, 'Transfer'], ['CAPITAL ONE MOBILE PYMT'], ['ONLINE PAYMENT'], ['MOBILE PAYMENT', 'Income'], ['PAYMENT', 'Loans & Debt'], ['ELECTRONIC PAYMENT', 'Income'], ['ACH PAYMENT RECEIVED', 'Income'], ['CASHBACK BONUS REDEMPTION', 'Income'],
       ['STATEMENT CREDIT'], ['CREDIT'], ['ZELLE FROM SAM SAMPLE'], ['HARBOR OUTFITTERS 0112'], ['HARBOR OUTFITTERS 0112', 'Income']
     ] as Array<[string, Category?]>) {
       const all = arrived(words, category);
@@ -296,14 +296,24 @@ describe('the words of the bank', () => {
       'CHASE CREDIT CRD AUTOPAY PPD ID: 0', 'CAPITAL ONE MOBILE PMT WEB ID: 0', 'CAPITAL ONE CRCARDPMT PPD ID: 0', 'AMERICAN EXPRESS ACH PMT M1234 WEB ID: 0',
       'AMEX EPAYMENT ACH PMT', 'DISCOVER E-PAYMENT 1234 WEB ID: 0', 'APPLECARD GSBANK PAYMENT 1234', 'BK OF AMER VISA ONLINE PMT', 'WELLS FARGO CARD CCPYMT',
       'BARCLAYCARD US CREDITCARD', 'SYNCHRONY BANK PAYMENT', 'CHASE CREDIT CRD EPAY', 'CITI CARD ONLINE PAYMENT WEB ID: 0', 'CITI AUTOPAY PAYMENT',
-      'Online Banking payment to CRD 9931 Confirmation# 1', 'Payment to Chase card ending in 9931'
-    ]) expect([words, pays(words)]).toEqual([words, true]);
+      'Online Banking payment to CRD 9931 Confirmation# 1', 'Payment to Chase card ending in 9931',
+      'WITHDRAWAL BREAD FINANCIAL - EPAY', 'ELECTRONIC WITHDRAWAL AMZ_STORECRD_PMT', 'AMAZON CORP SYF PAYMNT 604578', 'ACH PMT TARGET CARD PAYMENT', 'US BANK CARD AUTO PYMT',
+      'BK OF AMER VISA DES:ONLINE PMT ID:0937', 'CITICARDS AUTOPAY 261127', 'EFT DEBIT DISCOVER DC PYMNTS', 'WEB AUTHORIZED PMT COMENITY BANK', 'DSNB MACYS AUTO PYMT',
+      'KOHLS CARD PAYMENT', 'PREMIER BANKCARD EPAY 2332280', 'FIRST NATIONAL BANK OMAHA CC PAYMENT', 'ONLINE TRANSFER TO WELLS FARGO ACTIVE CASH CARD XXXXXX1234 REF #IB0ABC'
+    ]) {
+      expect([words, pays(words)]).toEqual([words, true]);
+      // the name of a bank that somebody found takes nothing away from what the line says
+      expect([words, paysCard(bank('2026-12-14', words, -50000, 'Transfer', { company: 'Capital One', categoryBy: 'model' }))]).toEqual([words, true]);
+    }
   });
   it('say nothing of a card', () => {
     for (const words of [
       'PAYMENT', 'GEICO *AUTO AUTOPAY', 'VERIZON WIRELESS PAYMENTS', 'CITI BIKE NYC APPLE PAY ENDING IN 1234', 'CAPITAL ONE AUTO CARPAY', 'DISCOVER STUDENT LOAN PAYMENT',
       'WELLS FARGO HOME MTG AUTO PAY', 'DEBIT CARD PURCHASE HARBOR OUTFITTERS', 'PURCHASE AUTHORIZED ON 12/12 CREDIT CARD SHOP', 'ZELLE PAYMENT TO SAM SAMPLE',
-      'ONLINE TRANSFER TO SAV ...1188', 'CHECK 1023', 'CREDIT CARD ANNUAL FEE', 'GIFT CARD SERVICES', 'HALLMARK CARD SHOP', 'DISCOVERY PLUS PAYMENT'
+      'ONLINE TRANSFER TO SAV ...1188', 'CHECK 1023', 'CREDIT CARD ANNUAL FEE', 'GIFT CARD SERVICES', 'HALLMARK CARD SHOP', 'DISCOVERY PLUS PAYMENT',
+      'CREDIT CARD CASH ADVANCE', 'FTB CREDIT CARD PMT', 'GREEN CARD PAYMENT', 'TARGET CARD 0000 APPLE PAY', 'TRANSFER TO PREPAID CARD XXXX1234', 'COMENITY DIRECT PAYMENT',
+      // these can as well be a loan or a shop, so they are left alone
+      'BANK OF AMERICA ONLINE PMT', 'HOME DEPOT AUTO PYMT', 'WEB AUTHORIZED PMT CAPITAL ONE', 'NAVY FEDERAL ONLINE PMT'
     ]) expect([words, pays(words)]).toEqual([words, false]);
     // money that comes is no payment that goes
     expect(paysCard(bank('2026-12-14', PAYS, 50000))).toBe(false);
