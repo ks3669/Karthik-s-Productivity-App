@@ -29,9 +29,11 @@ export interface FlowPlaces {
 /** A band thinner than the letters would run through its words like a line that crosses them out. */
 const THIN = 12;
 /** Air between two thick bars. */
-const AIR = 10;
+export const AIR = 10;
 /** An end with this much room has two lines for its name and one for its amount. */
 export const TALL = 48;
+/** One line of letters. */
+const LINE = 16;
 /** The smallest amount is still seen as a short line. */
 const LEAST = 2;
 /** What all names of a side leave over for thick bars. */
@@ -42,17 +44,20 @@ const ENDS = 9;
 /**
  * `low` is the least room for one end: a line of words for a mouse, more for a finger. The height depends on nothing else.
  * After an import the model finds one category after the other, and what stands below the drawing must not move by that.
+ * `linesOf` says how many lines the words of an end need. One with more of them than usual gets room for all.
  */
-export function flowPlaces({ total, sources, uses }: Flow, low: number): FlowPlaces {
+export function flowPlaces({ total, sources, uses }: Flow, low: number, linesOf: (end: FlowEnd) => number = () => 1): FlowPlaces {
   const height = Math.max(ENDS, sources.length, uses.length) * low + SPARE;
   const thickIn = (all: number) => (amount: number) => (total > 0 ? (amount / total) * all : 0);
-  // Where more went out than came in, the name of the gap is a few words of ours. It is never cut off, so a phone gives it three lines.
-  const leastOf = ({ kind }: FlowEnd) => (kind === 'from before' && low * 2 > TALL ? Math.max(low, TALL) : low);
-  const roomIn = (all: number) => (end: FlowEnd) => Math.max(leastOf(end), thickIn(all)(end.amount) + AIR);
+  // Where more went out than came in, the name of the gap is a few words of ours. A phone gives it three lines from the beginning.
+  const leastOf = (end: FlowEnd) => Math.max(low, linesOf(end) * LINE, end.kind === 'from before' && low * 2 > TALL ? TALL : 0);
+  // To count lines means to measure letters, so each name is asked once.
+  const least = new Map([...sources, ...uses].map((end) => [end, leastOf(end)]));
+  const roomIn = (all: number) => (end: FlowEnd) => Math.max(least.get(end) ?? low, thickIn(all)(end.amount) + AIR);
   const tall = (ends: readonly FlowEnd[], all: number) => ends.reduce((sum, end) => sum + roomIn(all)(end), 0);
   // The thickest bars with which both sides fit. So a few ends fill the drawing as well as many do.
   let all = height;
-  while (Math.max(tall(sources, all), tall(uses, all)) > height) all -= 1;
+  while (all > 0 && Math.max(tall(sources, all), tall(uses, all)) > height) all -= 1;
   const [thick, roomOf] = [thickIn(all), roomIn(all)];
   const start = (height - all) / 2;
 
@@ -78,6 +83,8 @@ export interface Words {
   lines: number;
   /** The name alone is too long for a line, so name and amount are one text that breaks by itself. */
   isText?: boolean;
+  /** A single word of it is wider than its side, so its letters are smaller and the air beside it is used as well. */
+  isSmall?: boolean;
 }
 /** From the end of a band to its words, and the air at their other side, in pixels. */
 const [TO_WORDS, AFTER] = [8, 5];
