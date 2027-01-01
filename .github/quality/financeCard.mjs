@@ -380,7 +380,7 @@ async function ring(app, where, out, isWhole) {
     before += amount;
     return { label, amount, x: width / 2 + width * 0.4 * Math.sin(turn), y: width / 2 - width * 0.4 * Math.cos(turn), wide: (amount / out) * width * 0.8 * Math.PI };
   });
-  for (const { label, amount, x, y } of middles.filter(({ wide }, at) => wide > 3 && (isWhole || at === 1))) {
+  for (const { label, amount, x, y } of middles.filter(({ wide }, at) => wide > 12 && (isWhole || at === 1))) {
     await settled(page);
     if (await isChosen(label)) continue;
     await (screen.hasTouch ? svg.tap({ position: { x, y } }) : svg.click({ position: { x, y } }));

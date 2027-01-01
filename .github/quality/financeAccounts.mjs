@@ -93,8 +93,11 @@ const pick = async ({ page, press, name }, which) => {
   await press(button);
   await until(async () => await button.getAttribute('aria-pressed') === 'true', `${name}: ${which} is chosen`);
 };
-const isStillPicked = async ({ page }, which, where) =>
-  assert.equal(await row(page).locator('[aria-pressed="true"]').innerText(), which, `${where}: the same account is still chosen`);
+const isStillPicked = async ({ page }, which, where) => {
+  const chosen = row(page).getByRole('button', { pressed: true });
+  assert.equal(await chosen.count(), 1, `${where}: one account is chosen, or all`);
+  assert.equal(await chosen.and(row(page).getByRole('button', { name: which, exact: true })).count(), 1, `${where}: it is still ${which}`);
+};
 
 /** What came in and went out on each of them. Together they are the numbers of the whole. */
 async function eachOnItsOwn({ page, name, words }, sums, where) {
@@ -157,8 +160,9 @@ export async function twoAccounts(app, { canUse, isRead }) {
   await onlyACard(app, canUse);
   await takeIn(app, BANK, isRead);
 
-  const all = screen.hasTouch ? 'All' : 'All accounts';
-  assert.deepEqual((await row(page).getByRole('button').allInnerTexts()).map(one => one.trim()).sort(), [all, NAMES.bank, NAMES.card].sort(), `${name}: the row has every account`);
+  const all = 'All accounts';
+  for (const which of [all, NAMES.bank, NAMES.card]) assert.equal(await row(page).getByRole('button', { name: which, exact: true }).count(), 1, `${name}: the row has ${which}`);
+  assert.equal(await row(page).getByRole('button').count(), 3, `${name}: and nothing else`);
   for (const time of [TIMES[0], TIMES[1]]) {
     await show(app, time);
     await isStillPicked(app, all, `${name}, after the second file`);
