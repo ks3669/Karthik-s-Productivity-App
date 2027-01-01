@@ -1,5 +1,4 @@
 import type { Category } from '../../domain/finance/types';
-import './colours.css';
 
 type Hue = 'green' | 'orange' | 'teal' | 'pink' | 'purple' | 'yellow' | 'blue' | 'gray';
 
@@ -18,7 +17,7 @@ export const FAMILIES: ReadonlyArray<readonly [Hue, readonly Category[]]> = [
   ['gray', ['Cash & ATM', 'Transfer', 'Unclear']]
 ];
 
-/** What `colours.css` makes a colour from. */
+/** What `finance.css` makes a colour from. */
 export interface Ink {
   'data-hue': Hue;
   'data-step': number;

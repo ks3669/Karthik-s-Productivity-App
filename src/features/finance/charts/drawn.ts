@@ -40,7 +40,7 @@ export function colourOf(one: One, place: number, split?: Part): Ink & { style: 
     '--strength': `${at(INK, place)}%`,
     '--strength-dark': `${at(INK_DARK, place)}%`,
     '--strength-ring': `${at(INK_RING, place)}%`,
-    ...(split ? { '--part': `${at(INSIDE, place)}%` } : {})
+    ...(split ? { '--of-hue': `${at(INSIDE, place)}%` } : {})
   };
   return { ...inkOf(split ? split.category : own), style: style as CSSProperties };
 }

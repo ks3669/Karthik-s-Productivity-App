@@ -267,7 +267,7 @@ it('has every box in the colour of its category, and all companies inside one in
   await press(box('Groceries'));
   await press(button('Split by company'));
   expect(boxes().map(inkOn)).toEqual(['orange 0', 'orange 0']);
-  const parts = boxes().map((one) => Number.parseFloat(one.style.getPropertyValue('--part')));
+  const parts = boxes().map((one) => Number.parseFloat(one.style.getPropertyValue('--of-hue')));
   expect(parts[0]).toBeGreaterThan(parts[1]!);
 });
 
