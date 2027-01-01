@@ -37,22 +37,121 @@ const cutAmounts = page => card(page).evaluate(part => {
 });
 
 /**
- * What is wrong with the names of the money flow: one that is cut off, or a band that runs behind its own words and is thinner
- * than the letters. That looks like a line that crosses them out. Only the name of a company may end in "…". It can be pressed.
+ * What is wrong with the names of the money flow: one that is cut off, one that leaves its own room or runs over a bar, a word
+ * broken in two that is not wider than its whole side, or a band that runs behind its own words and is thinner than the letters. That looks like a line that crosses
+ * them out. Only the name of a company may end in "…" or break. It can be pressed. This runs in the page and measures the drawn
+ * letters. `scrollWidth` is no help: for a name that is a part of a text Firefox says how wide it is, and the other two say 0.
  */
-const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll('.finance-flow-ends > ul')].flatMap(side => {
-  const bands = part.querySelectorAll(`.finance-flow-bands[data-side="${side.dataset.side}"] > path`);
-  return [...side.children].flatMap((end, at) => {
-    const name = end.querySelector('.finance-flow-name');
-    name.scrollIntoView({ block: 'center' });
-    const [bar, words] = [end.querySelector('i'), name].map(one => one.getBoundingClientRect());
-    const isCrossed = bar.height < 11 && document.elementsFromPoint(words.left + words.width / 2, bar.top + bar.height / 2).includes(bands[at]);
-    const isCompany = side.dataset.side === 'from' && end.querySelector('button');
-    const isOut = words.left < end.firstElementChild.getBoundingClientRect().left;
-    const isCut = !isCompany && (isOut || name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
-    return [isCut && `"${name.textContent}" is cut off`, isCrossed && `"${name.textContent}" is crossed out by its band`].filter(Boolean);
+export function wrongNames(part) {
+  const px = number => Math.round(number * 10) / 10;
+  const lettersOf = (node, from = 0, to = node.length) => {
+    const range = document.createRange();
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    return [...range.getClientRects()].filter(({ width }) => width > 0);
+  };
+  const around = all => ({ left: Math.min(...all.map(one => one.left)), right: Math.max(...all.map(one => one.right)), top: Math.min(...all.map(one => one.top)), bottom: Math.max(...all.map(one => one.bottom)) });
+  /** The first box around these words that hides what stands outside of it, if some of them do. A part of a line never hides anything. */
+  const hiddenBy = (node, { left, right, top, bottom }) => {
+    for (let box = node.parentElement; box !== part.parentElement; box = box.parentElement) {
+      const { display, overflowX, overflowY } = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (display === 'inline') continue;
+      if (overflowX !== 'visible' && (left < edge.left - 1 || right > edge.right + 1)) return box;
+      if (overflowY !== 'visible' && (top < edge.top - 4 || bottom > edge.bottom + 4)) return box;
+    }
+  };
+  /** How wide these words would be in one line, in the strong letters of a pressed name. */
+  const wideIn = (name, words) => {
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `600 ${getComputedStyle(name).fontSize} ${getComputedStyle(document.body).fontFamily}`;
+    return pen.measureText(words).width;
+  };
+  /** As much as somebody needs who cannot open this browser. */
+  const numbers = (row, name, letters) => {
+    const { font, display } = getComputedStyle(name);
+    const size = one => { const { width, height } = one.getBoundingClientRect(); return `${px(width)} x ${px(height)}`; };
+    return `letters ${px(letters.right - letters.left)} x ${px(letters.bottom - letters.top)}, name ${size(name)}, row ${size(row)}, drawing ${size(row.closest('.finance-flow-drawing'))}, `
+      + `scroll ${name.scrollWidth} x ${name.scrollHeight}, client ${name.clientWidth} x ${name.clientHeight}, ${display}, stacked ${row.dataset.stacked}, tall ${row.dataset.tall}, small ${row.dataset.small}, `
+      + `text ${name.parentElement !== row}, in one line and strong ${px(wideIn(name, name.textContent))}, ${font.slice(0, 60)}`;
+  };
+  return [...part.querySelectorAll('.finance-flow-ends > ul')].flatMap(side => {
+    const bands = [...part.querySelectorAll(`.finance-flow-bands[data-side="${side.dataset.side}"] > path`)];
+    return [...side.children].flatMap(({ firstElementChild: row }, at) => {
+      const isThin = row.querySelector('i').getBoundingClientRect().height < 11;
+      // Only what is on the screen can be asked what lies there.
+      if (isThin) row.scrollIntoView({ block: 'center' });
+      const [name, sum] = ['name', 'sum'].map(one => row.querySelector(`.finance-flow-${one}`));
+      const isCompany = side.dataset.side === 'from' && row.dataset.company === 'true';
+      const [words, amount] = [name, sum].map(one => lettersOf(one.firstChild));
+      const [ofName, all] = [around(words), around([...words, ...amount])];
+      const [room, bar] = [row, row.querySelector('i')].map(one => one.getBoundingClientRect());
+      const found = [];
+      if (!isCompany) {
+        if (hiddenBy(name.firstChild, ofName)) found.push('is cut off');
+        if (side.dataset.side === 'to' ? all.left < room.left - 1 || all.right > bar.left + 1 : all.right > room.right + 1 || all.left < bar.right - 1) found.push('runs over a bar');
+        if (all.top < room.top - 2 || all.bottom > room.bottom + 2) found.push('is higher than its room');
+        const broken = [...name.textContent.matchAll(/\S+/g)].find(({ 0: word, index }) => wideIn(name, word) < room.width - 15
+          && new Set(lettersOf(name.firstChild, index, index + word.length).map(({ top }) => Math.round(top))).size > 1);
+        if (broken) found.push(`has "${broken[0]}" in two lines`);
+      }
+      // What "…" stands for is not drawn, so nothing can cross it out.
+      const edge = name.getBoundingClientRect();
+      const drawn = isCompany ? words.filter(({ bottom }) => bottom < edge.bottom + 4).map(({ left, right, top, bottom }) => ({ left, right: Math.min(right, edge.right), top, bottom })) : words;
+      const isCrossed = isThin && [...drawn, ...amount].some(({ left, right, top, bottom }) => [0.02, 0.25, 0.5, 0.75, 0.98].some(across => [0.3, 0.5, 0.7].some(down =>
+        document.elementsFromPoint(left + (right - left) * across, top + (bottom - top) * down).includes(bands[at]))));
+      if (isCrossed) found.push('is crossed out by its band');
+      return found.map(one => `"${name.textContent}" ${one} (${numbers(row, name, ofName)})`);
+    });
   });
-}));
+}
+const flowFaults = page => card(page).evaluate(wrongNames);
+
+/**
+ * The names of the money flow at every width from the smallest phone to a large one, in steps of four pixels, with letters up to
+ * 130 %. A name that is cut only at a few widths hides from a walk that looks at one or two of them, and each browser draws the
+ * same words a little wider or narrower. Gives everything that is wrong, each name once, with how often that was so.
+ */
+async function wrongAtAnyWidth({ page }, where) {
+  const began = Date.now();
+  const before = page.viewportSize();
+  const flow = card(page).locator('.finance-flow');
+  const wide = [];
+  for (const width of [320, 400]) {
+    await page.setViewportSize({ ...before, width });
+    wide.push(Math.floor(await flow.evaluate(one => one.getBoundingClientRect().width)));
+  }
+  /** The page hears of a new width with one picture and draws it with the next. */
+  const draw = (width, letters) => flow.evaluate(async (one, [width, letters]) => {
+    one.style.width = `${width}px`;
+    document.documentElement.style.fontSize = letters;
+    for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+  }, [width, letters]);
+  const found = new Map();
+  let many = 0;
+  for (const letters of ['100%', '110%', '120%', '130%']) {
+    await draw(wide[0] - 20, letters);
+    for (let width = wide[0]; width <= wide[1]; width += 4) {
+      await draw(width, letters);
+      many += 1;
+      if (!(await flowFaults(page)).length) continue;
+      // On a busy machine a picture can be late. What is really wrong is still wrong a moment later.
+      await page.waitForTimeout(150);
+      for (const one of await flowFaults(page)) {
+        const what = one.slice(0, one.indexOf(' ('));
+        const { times = 0, first = `${width} px, letters ${letters}: ${one}` } = found.get(what) ?? {};
+        found.set(what, { times: times + 1, first });
+      }
+    }
+  }
+  await flow.evaluate(one => { one.style.width = ''; document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize(before);
+  console.log(`${where}: the names of the money flow at ${wide.join(' to ')} px, ${many} times in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  return [...found.values()].map(({ times, first }) => `${where}, ${times} of ${many} times, first at ${first}`);
+}
+
+/** Says everything that was found at once, so that one round on a machine that nobody can look into shows all of it. */
+const nothingWrong = (wrong, words) => assert.equal(wrong.length, 0, `${words}. This is not so:\n  ${wrong.join('\n  ')}`);
 
 /** A little more went out than came in. The money flow says so in whole words, also where the gap and the phone are small. */
 export async function gapInWords(app) {
@@ -67,6 +166,7 @@ export async function gapInWords(app) {
     assert.deepEqual(await cutAmounts(page), [], `${name}, ${width} wide: no amount beside a small gap is cut off`);
   }
   await page.setViewportSize(screen.viewport);
+  nothingWrong(await wrongAtAnyWidth(app, 'with a small gap'), `${name}: every name of the money flow can be read at any width`);
 }
 
 /** What came in and went out in the time that begins with this month. What a shop gives back was not spent, so it is no money in. */
@@ -380,22 +480,27 @@ export async function withLessMotion({ page, name }) {
 
 /**
  * Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger. Also on the smallest
- * phones, and with larger letters, where the words need one line more.
+ * phones, and with larger letters, where the words need one line more. Every size, time and chart is looked at before it fails.
  */
 export async function staysPut(app, statement) {
   const { page, name } = app;
   const { width, height } = page.viewportSize();
+  const wrong = [];
   for (const [size, letters] of [[{ width, height }, ''], [{ width: 320, height: 640 }, '130%']]) {
     await page.setViewportSize(size);
     await page.evaluate(letters => { document.documentElement.style.fontSize = letters; }, letters);
     for (const time of [TIMES[0], TIMES[3]]) {
       await show(app, time);
-      await sumsAre(app, countedFrom(statement, time[2]), time[1]);
+      await sumsAre(app, countedFrom(statement, time[2]), time[1]).catch(error => {
+        if (error.code !== 'ERR_ASSERTION') throw error;
+        wrong.push(error.message);
+      });
       for (const chart of CHARTS) {
         await choose(app, chart);
         await settled(page);
         const where = `${name}, ${size.width} wide, letters ${letters || '100%'}, ${chart}, ${time[0]}`;
-        if (chart === 'Money flow') assert.deepEqual(await flowFaults(page), [], `${where}: every name can be read`);
+        if (chart === 'Money flow') wrong.push(...(await flowFaults(page)).map(one => `${where}: ${one}`));
+        if (chart === 'Money flow' && !letters) wrong.push(...await wrongAtAnyWidth(app, `${name}, ${time[0]}`));
         const high = () => card(page).evaluate(part => Math.round(part.getBoundingClientRect().height));
         const all = [await high()];
         await card(page).getByRole('slider').or(card(page).locator('button[aria-pressed][tabindex="0"]:not(.finance-beside *)')).first().focus();
@@ -403,12 +508,13 @@ export async function staysPut(app, statement) {
           await page.keyboard.press(key);
           all.push(await high());
         }
-        assert.deepEqual([...new Set(all)], [all[0]], `${where}: the card keeps its height`);
+        if (new Set(all).size > 1) wrong.push(`${where}: the card does not keep its height: ${all.join(', ')}`);
       }
     }
   }
   await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await page.setViewportSize({ width, height });
+  nothingWrong(wrong, `${name}: every chart keeps its height, and every name and number has room`);
 }
 
 /** Without a mouse: the switch, the name of the chart, and each chart with one stop, the arrow keys and Enter. */
