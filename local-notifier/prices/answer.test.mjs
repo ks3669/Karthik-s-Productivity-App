@@ -14,7 +14,7 @@ describe('what a look at price pages may answer', () => {
   });
 
   it('has an example of every kind of answer', () => {
-    expect([...new Set(examples.good.map(({ state }) => state))].sort()).toEqual(['found', 'later', 'no-site', 'nothing', 'refuses']);
+    expect([...new Set(examples.good.map(({ state }) => state))].sort()).toEqual(['found', 'later', 'no-site', 'nothing', 'refuses', 'unreadable']);
   });
 
   it('takes every group, and a sentence and a count at their limits', () => {
@@ -27,7 +27,7 @@ describe('what a look at price pages may answer', () => {
   it.each(examples.looked.good.map((looked) => [looked.state, looked]))('takes from the reader a made-up %s', (_, looked) => {
     expect(isLooked(looked)).toBe(true);
     // The server adds the moment. Without it, what was found or not found may not leave.
-    expect(isAnswer(looked)).toBe(looked.state === 'refuses' || looked.state === 'no-site');
+    expect(isAnswer(looked)).toBe(['refuses', 'unreadable', 'no-site'].includes(looked.state));
   });
 
   it.each(examples.looked.bad.map(({ why, looked }) => [why, looked]))('refuses from the reader: %s', (_, looked) => {
