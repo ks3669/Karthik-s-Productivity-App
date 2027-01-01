@@ -79,6 +79,20 @@
   }
 
   @media (max-width: 700px) {
+    /* Every button reacts 4px beyond its edge, so two lines of them need twice that between them. */
+    .finance-which {
+      gap: 8px 4px;
+      margin-top: 8px;
+    }
+    /* A finger needs more height than the words have. */
+    .finance-by-name {
+      position: relative;
+    }
+    .finance-by-name::before {
+      content: '';
+      position: absolute;
+      inset: -9px 0;
+    }
     .finance-by > div,
     .finance-account-fields {
       grid-template-columns: minmax(0, 1fr);

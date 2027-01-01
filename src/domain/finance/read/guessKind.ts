@@ -13,6 +13,11 @@ const COMES_TO_ACCOUNT =
 /** Money that only an account sends: checks, cash, people, and the bills of cards. */
 const LEAVES_ACCOUNT =
   /\b(?:ATM|(?:TRANSFER|XFER|ZELLE|VENMO)\b.*\bTO|OVERDRAFT|(?:MONTHLY|MAINTENANCE) (?:SERVICE |MAINTENANCE )*(?:FEE|CHARGE)|(?:PPD|WEB|CCD|TEL) ID|BILL ?PAY|BILLPMT|BILL PMT|(?:CARD|CRD)\b.*\b(?:AUTOPAY|E?PAYMENT|EPAY|PYMT|PMT)|(?:AUTOPAY|E?PAYMENT|EPAY|PYMT|PMT)\b.*\b(?:CARD|CRD))\b|^(?:CASHED )?(?:CHECK|CHK)(?: PAID)?\b[\s#\d]*$/;
+/** The bill of a card that an account pays, in the words of the card, and the marks of money that went from bank to bank. */
+const PAYS_CARD = new RegExp('\\b(?:AMERICAN EXPRESS|AMEX|DISCOVER|CAPITAL ONE|BARCLAY\\w*|SYNCHRONY|SYNCB|COMENITY|CBNA|BREAD FINANCIAL|CREDIT ONE|BILT ?CARD|WF|WELLS FARGO|' +
+  'BK OF AMER|CARDMEMBER SE?RV|CC|CREDIT CARD)\\b.*\\b(?:E?-?PAYMENT|E?PAY|PMT|(?:CC)?PYMT|CRCARDPMT|AUTO ?PAY)\\b|\\bCRCARDPMT\\b|\\b(?:INDN|CO ID|DES):');
+/** No card pays a loan, and none sends money away. */
+const NEVER_ON_CARD = /\b(?:MORTGAGE|MTG|LOAN|LENDING|AUTO FINANCE)\b.*\b(?:PAYMENT|PMT|PYMT|PAY)\b|(?<!\bBALANCE )\b(?:TRANSFER|TRNSFR|XFER)\b/;
 /** A purchase with the card of an account. A credit card only writes the shop, because all its lines are purchases. */
 const BOUGHT_FROM_ACCOUNT = /\b(?:DEBIT CARD|CHECK ?CARD|CARD PURCHASE|DBT CRD|DEBIT PURCHASE|POS (?:DEB(?:IT)?|PUR(?:CHASE)?)|PURCHASE AUTHORI[ZS]ED|VISA DDA)\b/;
 /** The bill of a card that was paid, as the card writes it. Apple calls it a deposit. */
@@ -44,7 +49,7 @@ export function guessKind(lines: ReadonlyArray<Pick<StatementLine, 'amount' | 'd
       else if (COMES_TO_ACCOUNT.test(words)) account += 1;
       else otherIn += 1;
     } else if (COSTS_ON_CARD.test(words)) card += 1;
-    else if (LEAVES_ACCOUNT.test(words) || BOUGHT_FROM_ACCOUNT.test(words)) account += 1;
+    else if ([LEAVES_ACCOUNT, PAYS_CARD, NEVER_ON_CARD, BOUGHT_FROM_ACCOUNT].some((one) => one.test(words))) account += 1;
   }
   if (lines.length && saved === lines.length) return 'savings';
   if (card || account) return card > account ? 'card' : 'checking';

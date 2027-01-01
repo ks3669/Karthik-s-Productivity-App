@@ -38,6 +38,17 @@ it('tells a card by the bill that arrives on it, and an account by the bill that
   expect(guessKind(lines(...SHOPS, '412.36 PAYMENT - THANK YOU', '-29.00 ANNUAL FEE', '-10.00 ATM WITHDRAWAL'))).toBe('card');
 });
 
+it('knows an account by what no card ever pays', () => {
+  for (const one of ['AMERICAN EXPRESS ACH PMT 261215 A1234', 'DISCOVER DES:E-PAYMENT ID:5480 INDN:SAMPLE SAM', 'CAPITAL ONE ONLINE PMT 261215', 'CARDMEMBER SERV WEB PYMT', 'WF Credit Card AUTO PAY',
+    'CHASE MORTGAGE PAYMENT', 'US BANK LOAN PAYMENT', 'DISCOVER BANK ONLINE SAVINGS TRANSFER', 'JPMORGAN CHASE EXT TRNSFR']) {
+    expect(guessKind(lines(...SHOPS, `-250.00 ${one}`)), one).toBe('checking');
+  }
+  // shops of the same names, and what a card takes for a balance that moved
+  for (const one of ['DISCOVER MAGAZINE', 'CAPITAL ONE CAFE 4410 CHICAGO IL', 'TARGET 00012345 AUSTIN TX', 'GREETING CARD SHOP AUSTIN TX', 'BALANCE TRANSFER']) {
+    expect(guessKind(lines(...SHOPS, `-25.00 ${one}`)), one).toBe('card');
+  }
+});
+
 it('takes purchases alone for a card, but not when they were paid from an account', () => {
   expect(guessKind(lines(...SHOPS))).toBe('card');
   // a shop sends money back to a card as well
