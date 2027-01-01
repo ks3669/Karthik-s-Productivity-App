@@ -315,9 +315,9 @@ export interface FlowEnd {
    * 'from before' fills the gap when more went out than came in.
    */
   kind: 'source' | 'use' | 'left' | 'from before';
-  /** For a use: its category, as in `Part`. */
+  /** For a use: its category, as in `Part`. For a source only when a whole category is one: more came back in it than was spent. */
   category?: Category;
-  /** For a source: the merchant key that `keyOf` gives. */
+  /** For a source: what tells it from the others. Mostly the merchant key that `keyOf` gives. */
   key?: string;
 }
 

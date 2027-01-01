@@ -3,7 +3,7 @@ import type {
 } from '../types';
 import { dayOf, daysIn, monthPlus, numberOf } from './days';
 import { keyOf, plainName } from './merchant';
-import { Purse, REST, sidesOf, slicesOf, type Counted } from './sums';
+import { Purse, REST, countedAs, labelOf, sidesOf, slicesOf, type Counted } from './sums';
 
 /**
  * The numbers for the time the page shows: one month, or the 3, 6 or 12 months that end with it. A chart only draws
@@ -75,6 +75,8 @@ export function stretchSum(rows: readonly Transaction[], stretch: Stretch): Stre
 
 interface Group { key: string; label: string; amount: Cents; count: number }
 
+const biggestFirst = (a: Group, b: Group): number => b.amount - a.amount || (a.key < b.key ? -1 : 1);
+
 /** What was paid at each company, or what each one paid. `way` is -1 for money out and 1 for money in, so amounts are positive. */
 function byCompany(rows: Iterable<Transaction>, way: 1 | -1): Group[] {
   const groups = new Map<string, Transaction[]>();
@@ -93,14 +95,14 @@ function byCompany(rows: Iterable<Transaction>, way: 1 | -1): Group[] {
       amount: lines.reduce((sum, { amount }) => sum + amount * way, 0),
       count: lines.filter(({ amount }) => amount * way > 0).length
     };
-  }).sort((a, b) => b.amount - a.amount || (a.key < b.key ? -1 : 1));
+  }).sort(biggestFirst);
 }
 
 /**
  * The biggest `most` and one for all the others. All amounts are above zero and add up to the whole. When more came back
  * from a small company than all the others took, the smallest named ones go to the others as well, until it fits.
  */
-function biggest(groups: Group[], most: number): { named: Group[]; rest: Pick<Group, 'amount' | 'count'> } {
+function biggest<G extends Group>(groups: G[], most: number): { named: G[]; rest: Pick<Group, 'amount' | 'count'> } {
   const sum = (some: Group[]) => some.reduce((all, { amount, count }) => ({ amount: all.amount + amount, count: all.count + count }), { amount: 0, count: 0 });
   // one that is left over alone keeps its name
   let end = groups.length === most + 1 && (groups[most]?.amount ?? 0) > 0 ? most + 1 : most;
@@ -246,13 +248,65 @@ export function runningOf(rows: readonly Transaction[], stretch: Stretch, follow
 /** So many sources of money have a name of their own. Nearly everybody has one or two. */
 const SOURCES = 5;
 
-/** Where the money came from and where it went: at most `most` uses and then 'Everything else'. */
+/** The key of a source that is a whole category. No merchant has small letters in its key. */
+const keyOfTurned = (category: Category): string => `CATEGORY ${category}`;
+
+/**
+ * Which source each line of money in belongs to, by its key. Nothing for all other lines. Mostly it is the one who paid. But when
+ * more came back in a category than was spent on it, its purchases stand on this side as well, and only the category as a
+ * whole says what came in. With one company in it, the company is the better name.
+ */
+function sourcesIn(here: readonly Transaction[]): (row: Transaction) => string | undefined {
+  const purse = purseOf(here);
+  const turned = new Map<Category, Set<string>>();
+  const turnedOf = (row: Transaction): Category | undefined => {
+    const counted = countedAs(row);
+    return counted.as === 'out' ? counted.category : undefined;
+  };
+  const isIn = (row: Transaction): boolean => purse.sideOf(row).as === 'in';
+  for (const row of here) {
+    const category = isIn(row) ? turnedOf(row) : undefined;
+    if (category) turned.set(category, (turned.get(category) ?? new Set()).add(keyOf(row)));
+  }
+  return row => {
+    if (!isIn(row)) return undefined;
+    const category = turnedOf(row);
+    return category && (turned.get(category)?.size ?? 0) > 1 ? keyOfTurned(category) : keyOf(row);
+  };
+}
+
+/** The same for a list: the source of each line in a stretch, as `flowOf` has counted it. */
+export const sourcesOf = (rows: readonly Transaction[], stretch: Time): (row: Transaction) => string | undefined => sourcesIn(within(rows, stretch));
+
+/** All sources, the biggest first. */
+function sourceGroups(here: readonly Transaction[]): Array<Group & { category?: Category }> {
+  const sourceOf = sourcesIn(here);
+  const turned = new Map<Category, Group & { category: Category }>();
+  const others: Transaction[] = [];
+  for (const row of here) {
+    const key = sourceOf(row);
+    if (key === undefined) continue;
+    const counted = countedAs(row);
+    if (counted.as !== 'out' || key !== keyOfTurned(counted.category)) {
+      others.push(row);
+      continue;
+    }
+    const { category } = counted;
+    const group = turned.get(category) ?? { key, category, label: labelOf(category), amount: 0, count: 0 };
+    group.amount += row.amount;
+    if (row.amount > 0) group.count++;
+    turned.set(category, group);
+  }
+  return [...byCompany(others, 1), ...turned.values()].sort(biggestFirst);
+}
+
+/** Where the money came from and where it went: at most `most` uses and then 'Everything else', and the same for the sources. */
 export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7): Flow {
   const here = within(rows, stretch);
   const purse = purseOf(here);
   const [into, out] = [purse.in, purse.out];
-  const { named, rest } = biggest(byCompany(here.filter(row => purse.sideOf(row).as === 'in'), 1), SOURCES);
-  const sources: FlowEnd[] = named.map(({ label, amount, key }) => ({ label, amount, kind: 'source', key }));
+  const { named, rest } = biggest(sourceGroups(here), SOURCES);
+  const sources: FlowEnd[] = named.map(({ label, amount, key, category }) => ({ label, amount, kind: 'source', key, ...(category ? { category } : {}) }));
   if (rest.amount > 0) sources.push({ label: REST, amount: rest.amount, kind: 'source' });
   const uses: FlowEnd[] = slicesOf(purse, most).map(({ label, amount, category }) => ({ label, amount, kind: 'use', ...(category ? { category } : {}) }));
   if (out > into) sources.push({ label: 'From before', amount: out - into, kind: 'from before' });

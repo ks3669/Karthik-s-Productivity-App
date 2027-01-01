@@ -162,6 +162,40 @@ describe('where it went', () => {
   });
 });
 
+describe('money flow', () => {
+  const stretch = stretchOf('2026-12', 'month');
+  const ends = (rows: Transaction[]) => flowOf(rows, stretch).sources.map(({ label, amount }) => [label, amount]);
+  const pay = (category: 'Income' | 'Bills & Utilities') => line('2026-12-11', 'BRIGHTWATER LOGISTICS PAYROLL PPD ID: 1', 214836, category);
+  const power = line('2026-12-15', 'CEDAR VALLEY ELECTRIC BILL PMT', -9745, 'Bills & Utilities');
+
+  it('names a whole category when more came back in it than was spent', () => {
+    // a salary that was read as a bill, next to a real bill
+    const rows = [pay('Bills & Utilities'), power, line('2026-12-20', 'Zelle payment from JORDAN SAMPLE 1', 4200, 'Transfer')];
+    expect(flowOf(rows, stretch)).toEqual({
+      total: 209291,
+      sources: [
+        { label: 'Bills & Utilities', amount: 205091, kind: 'source', key: 'CATEGORY Bills & Utilities', category: 'Bills & Utilities' },
+        { label: 'Jordan Sample', amount: 4200, kind: 'source', key: 'PERSON JORDAN SAMPLE' }
+      ],
+      uses: [{ label: 'Left', amount: 209291, kind: 'left' }]
+    });
+    // once the person puts it right, the one who pays has its name
+    expect(ends([pay('Income'), power])).toEqual([['Brightwater Logistics', 214836]]);
+  });
+  it('names the company when it is the only one in that category', () => {
+    expect(ends([pay('Bills & Utilities')])).toEqual([['Brightwater Logistics', 214836]]);
+    expect(ends([line('2026-12-02', 'TARGET 1', -2000, 'Shopping'), line('2026-12-09', 'TARGET 1', 10000, 'Shopping')])).toEqual([['Target', 8000]]);
+  });
+  it('has at most 5 sources with a name and one for all the others', () => {
+    const names = ['ANNA', 'BEN', 'CARA', 'DAN', 'EVA', 'FINN', 'GINA', 'HUGO'];
+    const from = (many: number) => ends(names.slice(0, many).map((name, index) => line('2026-12-02', `Zelle payment from ${name} SAMPLE 1`, 9000 - index, 'Transfer')));
+    expect(from(8).map(([label]) => label)).toEqual(['Anna Sample', 'Ben Sample', 'Cara Sample', 'Dan Sample', 'Eva Sample', REST]);
+    expect(from(8).at(-1)?.[1]).toBe(8995 + 8994 + 8993);
+    // the only one of the others keeps its name
+    expect(from(6).map(([label]) => label)).not.toContain(REST);
+  });
+});
+
 describe('in and out', () => {
   it('has weeks from Monday to Sunday for a month and for 3 months, and no day outside of them', () => {
     const steps = stepsOf([], stretchOf('2026-12', '3m'));

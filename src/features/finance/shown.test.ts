@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { daysOf, flowOf, keyOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum, thisMonth, whereItWent } from '../../domain/finance/find';
 import { dice, madeUpAccount } from '../../domain/finance/find/madeUp.test.help';
 import type { Period, Transaction } from '../../domain/finance/types';
-import { ALL, forNewMonth, isAll, linesInside, linesOfDay, linesOfEnd, linesOfPart, linesOfStep, pick, shownWords, type Only, type Shown } from './shown';
+import { ALL, forNewMonth, forNewStretch, isAll, isLedFrom, linesInside, linesOfDay, linesOfEnd, linesOfPart, linesOfStep, pick, shownWords, type Only, type Shown } from './shown';
 
 const row = (id: string, date: string, amount: number, more: Partial<Transaction> = {}): Transaction =>
   ({ id, accountId: 'a', importId: 'i', date, description: `SHOP ${id}`, amount, ...more });
@@ -131,6 +131,9 @@ it('says above the list which part of a chart it shows', () => {
   const words = (only: Only | null) => shownWords({ ...ALL, only }, []);
   const week = { from: '2026-12-07', to: '2026-12-13', isMonth: false, in: 1, out: 1, left: 0 };
   expect(words(linesOfStep(week))).toBe('Week of Dec 7');
+  // a week that the stretch has cut says its days
+  expect(words(linesOfStep({ ...week, from: '2026-10-01', to: '2026-10-04' }))).toBe('Oct 1 to 4');
+  expect(words(linesOfStep({ ...week, from: '2026-03-01', to: '2026-03-01' }))).toBe('Mar 1');
   expect(words(linesOfStep({ ...week, from: '2026-12-01', to: '2026-12-31', isMonth: true }, 'in'))).toBe('December 2026, money in');
   expect(words(linesOfDay({ day: '2026-12-09' }))).toBe('Spent on Dec 9');
   expect(words(linesOfDay({ day: '2026-12-09' }, 'in'))).toBe('Came in on Dec 9');
@@ -140,11 +143,38 @@ it('says above the list which part of a chart it shows', () => {
   const part = { label: 'Shopping', category: 'Shopping' as const, amount: 1, share: 1, count: 1, inside: [inside] };
   expect(words(linesInside(inside, part, [part]))).toBe('Target, Shopping');
   // one part belongs to the time that was open
-  expect(forNewMonth({ ...ALL, only: linesOfPart(part, [part]) }).only).toBeNull();
+  expect(forNewStretch({ ...ALL, only: linesOfPart(part, [part]) }).only).toBeNull();
 });
 
 it('takes a stretch or one month, and then only its own lines', () => {
   const all = pick(rows, stretchOf('2026-12', 'year'), ALL).map(({ id }) => id);
   expect(all).toEqual(['blank', 'riddle', 'move', 'pay', 'coffee', 'rent', 'early']);
   expect(pick(rows, stretchOf('2026-12', 'month'), ALL)).toEqual(pick(rows, '2026-12', ALL));
+});
+
+it('leads from a whole category on the left of the flow to all its lines', () => {
+  const all = [
+    row('pay', '2026-12-11', 214836, { description: 'BRIGHTWATER LOGISTICS PAYROLL', category: 'Bills & Utilities' }),
+    row('power', '2026-12-15', -9745, { description: 'CEDAR VALLEY ELECTRIC', category: 'Bills & Utilities' }),
+    row('bonus', '2026-12-16', 5000, { description: 'BRIGHTWATER LOGISTICS PAYROLL', category: 'Income' })
+  ];
+  const stretch = stretchOf('2026-12', 'month');
+  const flow = flowOf(all, stretch);
+  const lists = flow.sources.map((end) => [end.label, pick(all, stretch, { ...ALL, only: linesOfEnd(end, flow) }).map(({ id }) => id)]);
+  expect(lists).toEqual([['Bills & Utilities', ['power', 'pay']], ['Brightwater Logistics', ['bonus']]]);
+});
+
+it('knows whether the lines that are shown belong to a part', () => {
+  const all = madeUp(2, 0);
+  const stretch = stretchOf('2026-12', '3m');
+  const parts = partsOf(all, stretch);
+  const places = parts.flatMap((part) => [linesOfPart(part, parts), ...part.inside.map((inside) => linesInside(inside, part, parts))]);
+  places.forEach((one, index) => places.forEach((other, at) => expect(isLedFrom(one, other)).toBe(index === at)));
+  // a category that was put right changes what 'Everything else' leaves out, and it still is the same place
+  const rest = parts.at(-1)!;
+  expect(rest.label).toBe('Everything else');
+  expect(isLedFrom(linesOfPart(rest, parts), linesOfPart(rest, [...parts.slice(1)]))).toBe(true);
+  expect(isLedFrom(linesOfDay({ day: '2026-12-09' }), { by: 'day', day: '2026-12-09' })).toBe(true);
+  expect(isLedFrom(null, null)).toBe(false);
+  expect(isLedFrom({ by: 'in' }, null)).toBe(false);
 });
