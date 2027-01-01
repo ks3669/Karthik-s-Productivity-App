@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { EMPTY_FINANCE, type FinanceData, type Transaction } from '../../../domain/finance/types';
+import { readBackup } from '../../../domain/finance/read';
+import { EMPTY_FINANCE, type FinanceData, type Fine, type Transaction } from '../../../domain/finance/types';
 import { linesAsCsv, newestFirst, saveBackup, saveCsv } from './export';
 
 const saveFile = vi.hoisted(() => vi.fn<(blob: Blob, name: string) => void>());
@@ -69,4 +70,24 @@ it('names the files after the day here, not the day in London', async () => {
   expect(JSON.parse(await textOf(json))).toEqual(data);
   // Somebody with many years of lines has to be able to take it in again. So nothing in it is there for the eye.
   expect(await textOf(json)).toBe(JSON.stringify(data));
+});
+
+it('says in a backup which reader it needs, and comes back the same', async () => {
+  const imports = [{ id: 'i', accountId: 'a', fileName: 'a.csv', at: 1, lines: 2, from: '2026-12-12', to: '2026-12-13' }];
+  const withFine = (...fine: Fine[]): FinanceData =>
+    ({ ...EMPTY_FINANCE, accounts, imports, rows: [row({}), row({ id: '2', date: '2026-12-13', ...(fine.length ? { fine } : {}) })] });
+  const written = async (data: FinanceData) => {
+    saveBackup(data);
+    return textOf(saveFile.mock.lastCall![0]);
+  };
+  // Without one of the newer words it is, letter for letter, what every app before this one wrote and can read.
+  for (const data of [withFine(), withFine('duplicate'), withFine('duplicate', 'unusual')]) {
+    expect(await written(data)).toBe(JSON.stringify(data));
+    expect(readBackup(await written(data))).toEqual(data);
+  }
+  for (const data of [withFine('price'), withFine('new'), withFine('fee'), withFine('unusual', 'price')]) {
+    expect(await written(data)).toBe(JSON.stringify(data).replace('"version":1', '"version":2'));
+    expect(readBackup(await written(data))).toEqual(data);
+    expect(data.version).toBe(1);
+  }
 });

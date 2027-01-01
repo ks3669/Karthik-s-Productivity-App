@@ -174,6 +174,12 @@ function dataOf(value: unknown): FinanceData {
   return { version: 1, accounts, imports, rows, rules: list(data, 'rules', ruleOf), series: list(data, 'series', markOf) };
 }
 
+/**
+ * The version of this reader. The number in a backup is the lowest version that can read it, and `saveBackup` writes it: 2 when a
+ * line carries 'price', 'new' or 'fee', and otherwise 1. Whatever the file says, the data that comes out is version 1.
+ */
+const READER = 2;
+
 const NO_BACKUP = 'This is not a backup of Finance. Choose the file that you saved here with a full backup.';
 
 /** Reads our own full backup. It either is right in every field, or there are words that say what is wrong with it. */
@@ -186,10 +192,10 @@ export function readBackup(written: string): FinanceData | FileProblem {
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { problem: NO_BACKUP };
   const version = field(value as Fields, 'version');
-  if (typeof version === 'number' && version > 1) {
+  if (typeof version === 'number' && version > READER) {
     return { problem: 'This backup was made with a newer version of the app. Load this page again and then try it once more.' };
   }
-  if (version !== 1) return { problem: NO_BACKUP };
+  if (version !== 1 && version !== READER) return { problem: NO_BACKUP };
   try {
     return dataOf(value);
   } catch (error) {

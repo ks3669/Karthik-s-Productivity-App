@@ -1,6 +1,6 @@
 import { saveFile } from '../../../core/export/saveFile';
 import { toIsoDate } from '../../../domain/reminders/schedule';
-import type { Account, Cents, FinanceData, Transaction } from '../../../domain/finance/types';
+import type { Account, Cents, FinanceData, Fine, Transaction } from '../../../domain/finance/types';
 import { accountWords } from '../accountNames';
 
 /** The first line of the file. Our own reader knows it by these words, so they never change. */
@@ -51,12 +51,22 @@ export function saveCsv(rows: readonly Transaction[], accounts: readonly Account
   return name;
 }
 
+/** What the first reader of a backup already knew. It calls a file with any other word damaged. */
+const FIRST_WORDS: readonly Fine[] = ['duplicate', 'unusual'];
+
+/**
+ * The number in front of a backup is the lowest version of the reader that can read this file (`readBackup`). A device that still
+ * runs an older app then asks for the newest one. What is saved on the device has a number of its own, and that stays 1.
+ */
+const readerFor = (rows: readonly Transaction[]): number =>
+  rows.some(({ fine }) => fine?.some((word) => !FIRST_WORDS.includes(word))) ? 2 : 1;
+
 /**
  * Downloads everything Finance has, to be taken in again on any device, and gives back the name of the file. Without line
  * breaks and spaces for the eye: with them it is about 30 % bigger, and sooner too big to be taken in.
  */
 export function saveBackup(data: FinanceData, now = new Date()): string {
   const name = `finance-backup-${toIsoDate(now)}.json`;
-  saveFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
+  saveFile(new Blob([JSON.stringify({ ...data, version: readerFor(data.rows) })], { type: 'application/json' }), name);
   return name;
 }

@@ -113,6 +113,15 @@ describe('a price that went up', () => {
     expect(later(-1799)).toEqual([]);
     expect(later(-1999)).toMatchObject([{ now: 1999, was: 1799, wasOn: '2026-12-12', since: '2027-01-12' }]);
   });
+
+  it('needs the mark on its first line only, also when a statement from before is taken in later', () => {
+    const rows = [...around('2026-01-01'), ...netflix(-1549, -1549, -1549, -1799, -1799, -1799)];
+    const { newIds } = prices(rows)[0]!;
+    expect(newIds).toHaveLength(3);
+    expect(prices(fine(rows, newIds.slice(0, 1), 'price'))).toEqual([]);
+    // October was missing when it was marked, so the first line with the new price was the one of November.
+    expect(prices(fine(rows, newIds.slice(1, 2), 'price'))).toEqual([]);
+  });
 });
 
 describe('the full price after a cheap start', () => {
@@ -237,6 +246,14 @@ describe('a new charge that comes back', () => {
     none(monthly('SQ *CORNER BARBER AUSTIN TX', 9, [-3500, -3500, -3500], 'Personal Care & Fitness'));
   });
 
+  it('is new for a hundred days after its first payment, so a monthly one comes three or four times', () => {
+    const gymUntil = (end: string, count: number) => fresh([...around('2026-01-01', end), ...gym(...Array.from({ length: count }, () => -3499))], end).map(one => one.times);
+    expect([2, 3, 4].map(count => gymUntil('2026-12-31', count))).toEqual([[2], [3], []]);
+    // The fourth one comes on the ninety-first day.
+    expect([4, 5].map(count => gymUntil('2026-12-14', count))).toEqual([[4], []]);
+    expect(gymUntil('2026-12-15', 4)).toEqual([]);
+  });
+
   it('stays quiet once it is fine, also when it comes again', () => {
     const rows = [...around(), ...gym(-3499, -3499)];
     const said = fine(rows, fresh(rows)[0]!.rowIds, 'new');
@@ -314,6 +331,9 @@ describe('the fees of the bank', () => {
     const more = (amount: number) => [...said, line('2027-01-29', 'MONTHLY SERVICE FEE', amount), line('2027-02-26', 'MONTHLY SERVICE FEE', amount)];
     expect(findFees(more(-1200))).toBeUndefined();
     expect(findFees(more(-1500))).toMatchObject({ total: 3000, months: 2 });
+    // Another kind is counted alone, without the ones that are fine.
+    const late = ['2026-11-20', '2026-12-20'].map(day => line(day, 'LATE FEE', -2900));
+    expect(findFees([...said, ...late])).toEqual({ total: 5800, months: 2, kinds: [{ name: 'late fee', times: 2, total: 5800, each: 2900 }], last: '2026-12-20', rowIds: ids(late) });
   });
 });
 

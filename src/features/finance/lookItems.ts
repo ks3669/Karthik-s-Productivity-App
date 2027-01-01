@@ -64,7 +64,7 @@ function feeWords(kinds: readonly FeeKind[]): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const marked = (ids: readonly string[], ...whats: Fine[]) => (now: FinanceData): FinanceData => whats.reduce((data, what) => markFine(data, ids, what), now);
+const marked = (ids: readonly string[], what: Fine) => (now: FinanceData): FinanceData => markFine(now, ids, what);
 
 /**
  * All of it as rows. At first only the first three are shown, so the order counts. In front is what can still be asked back:
@@ -85,7 +85,8 @@ export function itemsOf({ doubles, highs, prices, charges, fees }: Flags, rows: 
   const isPrice = new Set(prices.flatMap(({ newIds }) => newIds));
   const ofPrice = (price: NewPrice): Item[] => named(price.rowIds, (name) => ({
     key: `price ${price.newIds[0]}`, title: `${name}, now ${dollars(price.now)}`, why: priceWords(price, today),
-    fine: marked(price.newIds, 'price', ...(price.newIds.some((id) => isHigh.has(id)) ? ['unusual' as const] : []))
+    // The first line with the new price says it for all that follow. The next rise has a first line of its own, so it is asked again.
+    fine: (now) => markFine(marked(price.newIds.slice(0, 1), 'price')(now), price.newIds.filter((id) => isHigh.has(id)), 'unusual')
   }));
   return [
     ...doubles.flatMap(({ rowIds, why }) => named(rowIds, (name, row) => ({

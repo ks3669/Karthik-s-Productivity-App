@@ -66,6 +66,7 @@ describe('what a row does', () => {
     expect(items({ prices: [price()] })[0]).toMatchObject({ ids: ['n1', 'n2'], name: 'Netflix', said: 'Netflix is fine' });
     expect(items({ fees: fees() })[0]).toMatchObject({ ids: ['f1', 'f2'], name: 'Bank fees', said: 'Bank fees are fine' });
     expect(fineIn({ prices: [price()] })).toEqual(['n2 price']);
+    expect(fineIn({ prices: [price({ newIds: ['n1', 'n2'] })] })).toEqual(['n1 price']);
     expect(fineIn({ charges: [charge()] })).toEqual(['g1 new', 'g2 new']);
     expect(fineIn({ fees: fees() })).toEqual(['f1 fee', 'f2 fee']);
   });

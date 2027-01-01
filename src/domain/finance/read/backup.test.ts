@@ -84,7 +84,16 @@ describe('our own backup', () => {
   });
 
   it('asks for the newest app when the backup is newer', () => {
-    expect(readBackup(changed('version', 2))).toEqual({ problem: expect.stringContaining('newer version of the app') });
+    expect(readBackup(changed('version', 3))).toEqual({ problem: expect.stringContaining('newer version of the app') });
+  });
+
+  it('reads the versions it knows, whatever words are in them, and gives back the same data', () => {
+    const plain = { ...full, rows: data.rows };
+    for (const version of [1, 2]) {
+      expect(readBackup(changed('version', version))).toEqual(full);
+      expect(readBackup(JSON.stringify({ ...plain, version }))).toEqual(plain);
+    }
+    for (const version of [0, 1.5, -1, '2', null]) expect(readBackup(changed('version', version))).toEqual({ problem: expect.stringContaining('This is not a backup of Finance.') });
   });
 
   it('never throws, however deep the file is', () => {

@@ -124,7 +124,14 @@ const small: FinanceData = {
   ]
 };
 
+/** Every test begins long after the last one, or the guard against a double tap takes its first press for the second half of one. */
+const clock = performance.now.bind(performance);
+let later = 0;
+let time: { mockRestore: () => void };
+
 beforeEach(() => {
+  later += 5000;
+  time = vi.spyOn(performance, 'now').mockImplementation(() => clock() + later);
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   saved.clear();
@@ -144,6 +151,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = '';
+  time.mockRestore();
   vi.unstubAllGlobals();
 });
 
