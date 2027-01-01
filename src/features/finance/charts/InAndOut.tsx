@@ -61,9 +61,10 @@ const Sums = ({ into, out, left }: { into: Cents; out: Cents; left: Cents }) => 
 );
 
 /** In and out: two columns for every week or month, money in beside money out. */
-export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
+export function InAndOut({ rows, stretch, today, onLead, card }: ChartProps) {
   const steps = useMemo(() => stepsOf(rows, stretch), [rows, stretch]);
-  const [on, setOn] = useState<Record<Side, boolean>>({ in: true, out: true });
+  const [chosen, setOn] = useState<Record<Side, boolean>>({ in: true, out: true });
+  const on = card ? { in: false, out: true } : chosen;
   const lead = (step: Step | undefined) => {
     if (step && !isEmpty(step)) onLead(linesOfStep(step));
   };
@@ -91,17 +92,17 @@ export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
   return (
     <>
       <InHead>
-        <div className="finance-sides" role="group" aria-label="What the columns show">
+        {!card && <div className="finance-sides" role="group" aria-label="What the columns show">
           {SIDES.map(({ side, words }) => (
             <button key={side} type="button" data-side={side} aria-pressed={on[side]} onClick={() => press(side)}>{words}</button>
           ))}
-        </div>
+        </div>}
       </InHead>
       <Reading
         words={(
           <>
             <span className="finance-own-row">{before}<strong>{name}</strong></span>
-            {isEmpty(step) ? <span>{nothing(step, today)}</span> : <Sums into={step.in} out={step.out} left={step.left} />}
+            {isEmpty(step) ? <span>{nothing(step, today)}</span> : card ? <span>Spent <strong>{dollars(step.out)}</strong></span> : <Sums into={step.in} out={step.out} left={step.left} />}
           </>
         )}
         longest={(
@@ -122,7 +123,7 @@ export function InAndOut({ rows, stretch, today, onLead }: ChartProps) {
         >
           {steps.map((one, index) => (
             <div key={`${one.from}${one.isMonth}`} className="finance-step" data-here={index === at}>
-              {SIDES.map(({ side }) => (
+              {SIDES.filter(({ side }) => !card || side === 'out').map(({ side }) => (
                 <span key={side} className="finance-column" data-side={side}>
                   <i style={{ transform: `translateY(${downOf(on[side] ? one[side] : 0, ends)}%)` }} />
                 </span>

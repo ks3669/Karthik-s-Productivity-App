@@ -7,6 +7,8 @@ export interface ChartProps {
   /** The time the page shows. */
   stretch: Stretch;
   today: Day;
+  /** When only credit cards are shown: what they are called. Nothing comes in on them, and nobody knows what was earned. */
+  card?: string;
   /** What the list of lines shows right now, so a chart can mark the part that was chosen. */
   shown: Shown;
   /** Leads down to the lines of one part. Null brings all lines back. */

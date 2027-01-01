@@ -1,8 +1,11 @@
+import type { ReactNode } from 'react';
 import { dollars, shareWords } from '../../words';
 
 export interface BesideRow {
   key: string;
   name: string;
+  /** The dot with its colour, where the drawing has one. */
+  dot?: ReactNode;
   amount: number;
   /** From 0 to 1. Left out where a share says nothing. */
   share?: number;
@@ -29,7 +32,7 @@ export function Beside({ rows, chosen, heading, onPress, onPoint }: BesideProps)
     <div className="finance-beside" aria-hidden="true">
       {heading && <p>{heading}</p>}
       <ul>
-        {rows.map(({ key, name, amount, share }) => (
+        {rows.map(({ key, name, dot, amount, share }) => (
           <li key={key}>
             <button
               type="button"
@@ -39,7 +42,7 @@ export function Beside({ rows, chosen, heading, onPress, onPoint }: BesideProps)
               onPointerMove={() => onPoint?.(key)}
               onPointerLeave={() => onPoint?.(null)}
             >
-              <span>{name}</span>
+              <span>{dot}{name}</span>
               <span className="finance-number">{dollars(amount)}</span>
               {share !== undefined && <span className="finance-number">{shareWords(share)}</span>}
             </button>

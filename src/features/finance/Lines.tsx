@@ -96,7 +96,8 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
           options={categories.map((one) => [one, one === NO_CATEGORY ? 'No category' : one])}
           onChange={(category) => onShown({ ...shown, only: null, category: category as Category })}
         />
-        {accounts.length > 1 && (
+        {/* The row at the top of the page chooses the account. */}
+        {accounts.length > 99 && (
           <Choice
             label="Account"
             all="All accounts"

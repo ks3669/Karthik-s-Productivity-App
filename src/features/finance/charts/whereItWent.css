@@ -22,7 +22,7 @@
     overflow: hidden;
     border: 0;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
+    background: color-mix(in srgb, var(--hue) calc(var(--fill) * var(--part)), var(--pal-card));
     color: var(--pal-text);
     font: inherit;
     font-size: var(--text-ui);
@@ -31,8 +31,58 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  body[data-active-mode='dark'] .finance-boxes > button {
+  body[data-theme-palette='monochrome'] .finance-boxes > button {
+    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
+  }
+  body[data-theme-palette='monochrome'][data-active-mode='dark'] .finance-boxes > button {
     background: color-mix(in srgb, var(--pal-text) var(--strength-dark), var(--pal-card));
+  }
+  .finance-pie {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .finance-pie path {
+    fill: color-mix(in srgb, var(--hue) calc(var(--fill-pie) * var(--part)), var(--pal-card));
+    stroke: var(--pal-card);
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    cursor: pointer;
+  }
+  body[data-theme-palette='monochrome'] .finance-pie path {
+    fill: color-mix(in srgb, var(--pal-text) calc(var(--strength) * 2.2), var(--pal-card));
+  }
+  body[data-theme-palette='monochrome'][data-active-mode='dark'] .finance-pie path {
+    fill: color-mix(in srgb, var(--pal-text) calc(var(--strength-dark) * 1.8), var(--pal-card));
+  }
+  /* A coloured dot is no key to a grey drawing. */
+  body[data-theme-palette='monochrome'] .finance-where .dot {
+    display: none;
+  }
+  .finance-pie path[data-on] {
+    stroke: var(--ink-chosen);
+    stroke-width: 1.5px;
+  }
+  .finance-pie > p {
+    position: absolute;
+    display: grid;
+    justify-items: center;
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    pointer-events: none;
+  }
+  .finance-pie > p > strong {
+    color: var(--pal-text);
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .finance-where:not([data-wide]) > .finance-beside {
+    margin-top: 14px;
   }
   .finance-boxes > button[data-words='none'] {
     padding: 0;

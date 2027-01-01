@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react';
 import { flowOf, REST, stretchSum } from '../../../domain/finance/find';
 import type { Flow, FlowEnd, StretchSum } from '../../../domain/finance/types';
+import { inkOf } from '../colours';
 import { linesOfEnd, type Only } from '../shown';
 import { dollars, inTime, shareWords, wholeDollars } from '../words';
 import { Named, Reading } from './card/Reading';
@@ -123,8 +124,12 @@ function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
 }
 
 /** Money flow: where the money came from, all of it in the middle, where it went, and what is left. */
-export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
-  const flow = useMemo(() => flowOf(rows, stretch), [rows, stretch]);
+export function MoneyFlow({ rows, stretch, shown, onLead, card }: ChartProps) {
+  const flow = useMemo(() => {
+    const all = flowOf(rows, stretch);
+    // On a card all of it was paid with the card.
+    return card ? { ...all, sources: all.sources.map((end) => (end.kind === 'from before' ? { ...end, label: card } : end)) } : all;
+  }, [rows, stretch, card]);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
   const isRoomy = useSyncExternalStore(listen, needsRoom);
   const [drawing, width] = useWidth();
@@ -139,9 +144,9 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
   return (
     <div className="finance-flow" style={{ '--flow-middle': `${middle * 100}%` } as CSSProperties}>
       {/* Three large amounts can need three lines on a phone. That room is kept while only one end is read out. */}
-      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} />} longest={<AllWords sum={sum} />} />
+      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} isCard={Boolean(card)} />} longest={<AllWords sum={sum} isCard={Boolean(card)} />} />
       <div className="finance-flow-heads" aria-hidden="true">
-        <span>Came from</span>
+        <span>{card ? 'Paid with' : 'Came from'}</span>
         <span>Went to</span>
       </div>
       <div ref={drawing} className="finance-flow-drawing" style={{ height: `${places.height / 16}rem` }}>
@@ -166,12 +171,12 @@ const EndWords = ({ end, sum }: { end: FlowEnd; sum: StretchSum }) => (
 );
 
 /** And otherwise all three sums. */
-const AllWords = ({ sum }: { sum: StretchSum }) => (
+const AllWords = ({ sum, isCard }: { sum: StretchSum; isCard: boolean }) => (
   <>
-    <span><strong>{dollars(sum.in)}</strong> came in</span>{' '}
+    {!isCard && <span><strong>{dollars(sum.in)}</strong> came in</span>}{' '}
     <span><strong>{dollars(sum.out)}</strong> went out</span>{' '}
     {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> is left</span>}
-    {sum.left < 0 && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
+    {sum.left < 0 && !isCard && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
   </>
 );
 
@@ -199,6 +204,7 @@ function Bands({ places, height, width, side, at, wordsOf }: BandsProps) {
           key={keyOfEnd(end)}
           clipPath={seen[index] && `url(#${id}${index})`}
           data-in={isIn(end)}
+          {...(end.kind === 'use' ? inkOf(end.category) : {})}
           data-on={keyOfEnd(end) === at}
           d={side === 'from' ? band([from, to], [midFrom, midTo]) : band([midFrom, midTo], [from, to])}
         />
@@ -266,7 +272,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
     );
     const inside = (
       <>
-        <i data-in={isIn(end)} style={bar} />
+        <i data-in={isIn(end)} {...(end.kind === 'use' ? inkOf(end.category) : {})} style={bar} />
         {isText ? <span className="finance-flow-text">{words}</span> : words}
       </>
     );

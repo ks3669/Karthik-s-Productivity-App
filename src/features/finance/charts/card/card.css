@@ -4,6 +4,9 @@
   /* Two inks have a meaning: green came in, grey went out. Parts of a whole are tints of the ink of the words.
      They are mixed with the card and not see-through, so they stay the same on top of each other. */
   .finance-card {
+    --fill: 18%;
+    --fill-pie: 44%;
+    --fill-flow: 18%;
     --ink-in: var(--area);
     --ink-out: color-mix(in srgb, var(--pal-text) 54%, var(--pal-card));
     --ink-line: var(--pal-text);
@@ -254,6 +257,10 @@
   }
   .finance-beside button:is(:hover, [data-on]) {
     background: var(--faint);
+  }
+  .finance-beside .dot {
+    margin-inline-end: 9px;
+    vertical-align: 0.08em;
   }
   .finance-beside button > span:first-child {
     flex: 1;
