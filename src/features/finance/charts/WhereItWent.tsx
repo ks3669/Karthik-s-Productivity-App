@@ -19,18 +19,18 @@ import { manyForFingers } from './forFingers';
 import { Pie } from './Pie';
 import './whereItWent.css';
 
-/** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
-const WIDE = 560;
-/** So much of the width the drawing has then. */
-const MAP = 0.6;
-/** The height of the drawing. It never depends on the amounts, so nothing below it moves. */
-const HEIGHT = { wide: 250, narrow: 260 };
-/** On the smallest phones it is never higher than wide. So a small box stands upright there, and does not lie flat at the bottom. */
-const sizeOf = (width: number): [number, number] => (width >= WIDE ? [Math.round(width * MAP), HEIGHT.wide] : [width, Math.min(HEIGHT.narrow, width)]);
-
 const SHAPES = ['boxes', 'pie'] as const;
 type Shape = (typeof SHAPES)[number];
 const SHAPE_WORDS: Record<Shape, string> = { boxes: 'Boxes', pie: 'Pie' };
+
+/** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
+const WIDE = 560;
+/** So much of the width the boxes have then. The ring needs less, and its names stand only in the list. */
+const MAP = { boxes: 0.6, pie: 0.48 };
+/** The height of the drawing. It never depends on the amounts, so nothing below it moves. */
+const HEIGHT = { wide: 250, narrow: 260 };
+/** On the smallest phones it is never higher than wide. So a small box stands upright there, and does not lie flat at the bottom. */
+const sizeOf = (width: number, shape: Shape = 'boxes'): [number, number] => (width >= WIDE ? [Math.round(width * MAP[shape]), HEIGHT.wide] : [width, Math.min(HEIGHT.narrow, width)]);
 
 /** '21% of what went out', and inside a category '30% of Groceries'. */
 const shareOf = (one: One, whole?: string) => `${shareWords(one.share)} of ${whole ?? 'what went out'}`;
@@ -143,7 +143,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
         {isNarrow && turning}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
-        <Drawing key={`${shape} ${splitBy}`} shape={shape} drawn={drawn} size={sizeOf(width)} isWide={isWide} inRest={inRest} />
+        <Drawing key={`${shape} ${splitBy}`} shape={shape} drawn={drawn} size={sizeOf(width, shape)} isWide={isWide} inRest={inRest} />
       </div>
     </div>
   );

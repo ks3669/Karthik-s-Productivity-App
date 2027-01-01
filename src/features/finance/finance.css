@@ -112,6 +112,10 @@
     overflow-wrap: anywhere;
     scroll-margin-top: 10px;
   }
+  .finance-head .dot {
+    margin-inline-end: 9px;
+    vertical-align: 0.14em;
+  }
   /* The keyboard comes to these from a chart or from a button that is gone. They cannot be pressed, so they have no frame. */
   .finance:focus,
   .finance-accounts:focus,

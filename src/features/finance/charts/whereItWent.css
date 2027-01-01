@@ -98,6 +98,10 @@
     display: grid;
     place-items: center;
   }
+  .finance-pie > svg {
+    max-width: 100%;
+    height: auto;
+  }
   .finance-pie path {
     fill: color-mix(in srgb, var(--kind) var(--fill-ring), var(--pal-card));
     stroke: var(--pal-card);
