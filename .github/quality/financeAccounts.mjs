@@ -75,8 +75,11 @@ async function onlyACard(app, canUse) {
     assert(!/came in|left\b/i.test(said.replace(missing, '')), `${where}: nobody knows what came in: ${said}`);
     for (const chart of CHARTS) {
       await choose(app, chart);
+      // A mouse that rests on the drawing has one part of it read out, and the sentence about all of it is gone.
+      if (!screen.hasTouch) await page.mouse.move(0, 0);
       await settled(page);
       const about = await words(card(page));
+      if (chart === 'Money flow') assert.match(about, /\$[\d,.]+ went out/, `${where}: the money flow says what went out: ${about.slice(0, 200)}`);
       if (/came in|\bleft\b|earned/i.test(about)) wrong.push(`${chart}, ${time[0]}: it speaks of money that came in: ${about.slice(0, 200)}`);
       wrong.push(...[...await canUse(app, '.finance-card'), ...(await cutAmounts(page)).map(one => `${one} is cut off`)].map(one => `${chart}, ${time[0]}: ${one}`));
       if (chart !== 'Money flow') continue;
