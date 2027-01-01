@@ -76,8 +76,12 @@ function rowsOnPage({ width, height, pieces }: Page, page: number): PaperRow[] {
   });
 }
 
-/** What a row says apart from its numbers, and about where: 'Page 2 of 5' is the same as 'Page 3 of 5'. */
-const placeOf = ({ text, y }: PaperRow) => `${Math.round(y / 3)}|${text.replace(/\d+/g, '0').toLowerCase()}`;
+/**
+ * What a row says apart from its numbers, and about where: 'Page 2 of 5' is the same as 'Page 3 of 5'. The numbers count
+ * in a row that begins with a day, because two pages can end with a payment of the same kind.
+ */
+const placeOf = ({ text, y }: PaperRow) =>
+  `${Math.round(y / 3)}|${text.replace(/^\d{1,2}[/-]\d/.test(text) ? /(?<=\bpage )\d+/gi : /\d+/g, '0').toLowerCase()}`;
 
 /** All rows of all pages, from the top of the first to the end of the last. */
 export function rowsOf(pages: readonly Page[]): PaperRow[] {

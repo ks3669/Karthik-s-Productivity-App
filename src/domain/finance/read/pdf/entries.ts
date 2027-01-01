@@ -1,4 +1,4 @@
-import { firstAmounts, lastAmounts, type Amount } from './amounts';
+import { amountsIn, firstAmounts, lastAmounts, type Amount } from './amounts';
 import { checksIn } from './checks';
 import { columnsIn, endOf, guessedColumns, holdsPayments, isMoneyFirst, placed, roleAt, singleColumns, type Column } from './columns';
 import { dayAt, startsPeriod, type Written } from './period';
@@ -104,6 +104,8 @@ interface Reading extends Title {
   at: number;
   found: Entry[];
   open?: Open;
+  /** The last payment, also when it is not open any more. */
+  latest?: Open;
   /** Words that stand above the row with their day, because that one is in the middle of them. And where they begin. */
   ahead: string[];
   aheadX?: number;
@@ -156,12 +158,20 @@ function take(reading: Reading, row: PaperRow, words: readonly Piece[], about: P
   };
   reading.found.push(entry);
   reading.open = { entry, x: texts[0]?.x ?? aheadX ?? words[0]?.x ?? 0, y: row.y, page: row.page };
+  reading.latest = reading.open;
   return true;
 }
 
 /** A row below a payment that says more about it: nearly below its words, and no further away than the next row of a text. */
 const goesOn = (open: Open | undefined, row: PaperRow): open is Open =>
   open !== undefined && row.page === open.page && row.y - open.y < 1.8 * row.height && (row.words[0]?.x ?? 0) > open.x - 0.6 * row.height;
+
+/** The payment that was cut by the end of the page before its amount came, when this row can be the rest of it. */
+function cutBefore({ latest }: Reading, row: PaperRow, words: readonly Piece[]): Open | undefined {
+  const isRest = latest && !latest.entry.amount && row.page === latest.page + 1
+    && Math.abs((words[0]?.x ?? Infinity) - latest.x) < 0.6 * row.height && !titleIn(textsOf(words));
+  return isRest ? { ...latest, page: row.page, y: row.y } : undefined;
+}
 
 /** Puts a row to the payment above it. The amount can come only here, and a second amount is a payment of the same day. */
 function addTo(reading: Reading, open: Open, row: PaperRow, words: readonly Piece[]) {
@@ -199,14 +209,20 @@ function isAhead({ open, columns }: Reading, row: PaperRow, next: PaperRow | und
   return down < 1.5 * row.height && down < 0.85 * up && !lastAmounts(row.words).length;
 }
 
+/** A balance or a total, with its amount. That can stand in a column of its own, behind the table. */
+const isSum = ({ words }: PaperRow, said: string) => (BALANCE.test(said) || TOTAL.test(said)) && amountsIn(words).length > 0;
+
+/** Reads a row without a day: a sum, a title, more about the payment above or below it, or a payment of its own. */
 function readUndated(reading: Reading, row: PaperRow, next: PaperRow | undefined) {
   if (row.isRepeated || PAPER.test(row.text)) return;
   const words = inTable(row.words, reading.columns, row.height);
   if (!words.length) return;
   const { amounts, texts } = partsOf(words, reading.columns);
   const said = textsOf(texts).join(' ');
-  // a total can stand in a column of its own, behind the table
-  if ((amounts.length || lastAmounts(row.words).length) && (BALANCE.test(said) || TOTAL.test(said))) {
+  const open = goesOn(reading.open, row) ? reading.open : cutBefore(reading, row, words);
+  // the amount that a payment still waits for is no total, whatever the words: a shop can be called Total Wine
+  const isAwaited = open !== undefined && !open.entry.amount && amounts.length > 0;
+  if (!isAwaited && isSum(row, said)) {
     reading.open = undefined;
     return;
   }
@@ -215,8 +231,8 @@ function readUndated(reading: Reading, row: PaperRow, next: PaperRow | undefined
     reading.aheadX = words[0]?.x;
     return;
   }
-  const { open } = reading;
-  if (goesOn(open, row)) {
+  if (open) {
+    reading.open = open;
     addTo(reading, open, row, words);
     return;
   }
@@ -235,14 +251,18 @@ function tablesOf(rows: readonly PaperRow[]): Map<number, Column[]> {
   const amounts = new Map<string, Amount[]>();
   const keyOf = (columns: readonly Column[]) => columns.map(({ role, x }) => `${role}${Math.round(x / 4)}`).join();
   let columns: Column[] | undefined;
+  let above: PaperRow | undefined;
   rows.forEach((row, at) => {
     const found = columnsIn(rows, at);
     if (found) named.set(at, found);
     columns = found ?? columns;
     const dated = found || !columns ? undefined : datedRow(row, columns);
-    if (!dated || !columns) return;
+    // the amount can stand in the last row of a payment, and its day in the first one
+    const isMore = columns && !isMoneyFirst(columns) && above?.page === row.page && row.y - above.y < 1.8 * row.height && !TOTAL.test(row.text.replace(/[\s$\d.,-]+$/, ''));
+    above = !found && (dated ?? isMore) ? row : undefined;
+    if (!above || !columns) return;
     const list = amounts.get(keyOf(columns)) ?? [];
-    list.push(...partsOf(inTable(row.words.slice(dated.from), columns, row.height), columns).amounts);
+    list.push(...partsOf(inTable(row.words.slice(dated?.from ?? 0), columns, row.height), columns).amounts);
     amounts.set(keyOf(columns), list);
   });
   const height = rows[0]?.height ?? 0;

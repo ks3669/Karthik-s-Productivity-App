@@ -81,21 +81,15 @@ export function endOf(columns: readonly Column[], height: number): number {
   return last ? last.right + (last.isPlaced ? 1.2 : 2.5) * height : Infinity;
 }
 
-/** A place where amounts stand below each other, and how many. */
-interface Place extends Cell {
-  many: number;
-}
-
 /** Amounts that end at nearly the same place stand in one column. Gives the columns from left to right. */
-export function byPlace(amounts: readonly Amount[], height: number): Place[] {
-  const places: Place[] = [];
+export function byPlace(amounts: readonly Amount[], height: number): Cell[] {
+  const places: Cell[] = [];
   for (const { x, right } of [...amounts].sort((a, b) => a.right - b.right)) {
     const last = places.at(-1);
     if (last && right - last.right < height) {
       last.x = Math.min(last.x, x);
       last.right = right;
-      last.many += 1;
-    } else places.push({ text: '', x, right, many: 1 });
+    } else places.push({ text: '', x, right });
   }
   return places;
 }
@@ -109,7 +103,8 @@ const apart = (a: Cell | Column | Amount, b: Cell | Column | Amount) => Math.max
  */
 export function placed(columns: readonly Column[], amounts: readonly Amount[], height: number): Column[] {
   const money = columns.filter(({ role }) => MONEY_ROLES.has(role));
-  const places = byPlace(amounts, height);
+  // a number that ends in front of all names of money is a price among the words
+  const places = byPlace(amounts, height).filter(({ right }) => money.some(({ x }) => x < right));
   if (!places.length) return [...columns];
   const nearest = (place: Cell) => columns.reduce<Column | undefined>((best, column) => {
     if (column.role === 'words' || column.role === 'day' || column.role === 'booked') return best;
@@ -117,17 +112,9 @@ export function placed(columns: readonly Column[], amounts: readonly Amount[], h
     return far < near || (far === near && best && Math.abs(place.right - column.right) < Math.abs(place.right - best.right)) ? column : best;
   }, undefined);
   const named = places.length === money.length ? money : places.map(nearest);
-  // an amount among the words, like the price of a thing, stands far from the name and from the others
-  const isAstray = (place: Place, name: Column) => {
-    const main = places.filter((_, at) => named[at] === name).sort((a, b) => b.many - a.many)[0] ?? place;
-    return place.many < main.many && Math.min(apart(place, name), apart(place, main)) > 2 * height;
-  };
   return [
     ...columns.filter((column) => !MONEY_ROLES.has(column.role)),
-    ...places.flatMap((place, at) => {
-      const name = named[at];
-      return name && !isAstray(place, name) ? [{ role: name.role, x: place.x, right: place.right, isPlaced: true }] : [];
-    })
+    ...places.flatMap(({ x, right }, at) => (named[at] ? [{ role: named[at].role, x, right, isPlaced: true }] : []))
   ];
 }
 
