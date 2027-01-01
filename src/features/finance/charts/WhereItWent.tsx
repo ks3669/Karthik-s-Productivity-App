@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type
 import { ignoreSecond } from '../../../core/ui/pressed';
 import { useNarrow } from '../../../core/ui/useNarrow';
 import { REST, partsOf } from '../../../domain/finance/find';
-import type { Part, PartInside } from '../../../domain/finance/types';
+import type { Category, Part, PartInside } from '../../../domain/finance/types';
+import { inkOf } from '../colours';
 import { linesInside, linesOfPart } from '../shown';
 import { useGoesOn } from '../useGoesOn';
 import { count, dollars, inTime, shareWords, wholeDollars } from '../words';
@@ -12,8 +13,11 @@ import { Beside } from './card/Beside';
 import { Named, Reading } from './card/Reading';
 import { textWidth } from './card/textWidth';
 import type { ChartProps } from './card/types';
+import { InHead } from './card/InHead';
+import { useRemembered } from './card/remembered';
 import { useWidth } from './card/useWidth';
 import { boxesForFingers, isForFinger, manyForFingers } from './forFingers';
+import { Pie } from './Pie';
 import './whereItWent.css';
 
 /** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
@@ -30,6 +34,10 @@ const INK = [19, 15, 12.5, 10.5, 9, 8, 7, 6];
 const INK_DARK = [23, 20, 18, 16.5, 15, 14, 13, 12];
 /** The line of paper after the last box is outside. So the drawing ends where its last box ends. */
 const withLine = ([width, height]: [number, number]): [number, number] => [width + GAP, height + GAP];
+
+const SHAPES = ['boxes', 'pie'] as const;
+/** How strong the colour of each company is inside one category. The biggest has all of it. */
+const INSIDE = [1, 0.84, 0.7, 0.58, 0.48, 0.4, 0.33, 0.28];
 
 /** One box: a category, or a company inside it. */
 type One = Part | PartInside;
@@ -66,6 +74,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
   const [splitBy, setSplitBy] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [pointed, setPointed] = useState<string | null>(null);
+  const [shape, setShape] = useRemembered<(typeof SHAPES)[number]>('workspace.finance.where', SHAPES, 'boxes');
   const [place, width] = useWidth();
   const drawing = useRef<HTMLDivElement>(null);
   const isNarrow = useNarrow();
@@ -114,15 +123,40 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     ? <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>
     : split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>;
 
+  /** The colour of a category. All companies inside one have the colour of it. */
+  const colourOf = (one: One, at: number) => {
+    const of = split ?? one;
+    return { ...inkOf('category' in of ? (of.category as Category) : undefined), style: { '--strength': `${INK[at] ?? 6}%`, '--strength-dark': `${INK_DARK[at] ?? 12}%`, ...(split ? { '--part': INSIDE[at] ?? 0.28, '--part-dot': INSIDE[at] ?? 0.28 } : {}) } as CSSProperties };
+  };
+  const isPie = shape === 'pie';
+
   return (
     <div ref={place} onKeyDownCapture={forgetMouse} onKeyUp={forgetMouse}>
+      <InHead>
+        <div className="seg" role="group" aria-label="How it is drawn">
+          {SHAPES.map((one) => (
+            <button key={one} type="button" aria-pressed={one === shape} onClick={() => setShape(one)}>{one === 'pie' ? 'Pie' : 'Boxes'}</button>
+          ))}
+        </div>
+      </InHead>
       <Reading words={<><Named name={read.label} amount={read.amount} />{' '}<span>{about(read, split?.label)}</span></>}>
         {!isNarrow && turning}
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
         {isNarrow && turning}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
-        <Boxes
+        {isPie ? (
+          <Pie
+            all={all}
+            chosen={chosen.label}
+            width={sizeOf(width)[0]}
+            colourOf={colourOf}
+            under={split?.label ?? 'went out'}
+            onPress={press}
+            onPoint={setPointed}
+          />
+        ) : <Boxes
+          colourOf={colourOf}
           key={splitBy}
           ref={drawing}
           all={all}
@@ -137,10 +171,10 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
           onPoint={setPointed}
           onEnter={showLines}
           onEscape={split ? () => turn(null) : undefined}
-        />
-        {isWide && (
+        />}
+        {(isWide || isPie) && (
           <Beside
-            rows={all.map(({ label, amount, share }) => ({ key: label, name: label, amount, share }))}
+            rows={all.map((one, at) => ({ key: one.label, name: one.label, dot: <i className="dot" {...colourOf(one, at)} />, amount: one.amount, share: one.share }))}
             chosen={chosen.label}
             onPress={press}
             onPoint={setPointed}
@@ -155,6 +189,7 @@ interface BoxesProps {
   ref: Ref<HTMLDivElement>;
   all: One[];
   chosen: One;
+  colourOf: (one: One, at: number) => { style?: CSSProperties };
   size: [number, number];
   name: string;
   /** All that the reading line would say about one of them, for a screen reader. */
@@ -175,7 +210,7 @@ const thick = (length: number) => Math.max(2, length - GAP);
 const placeOf = ({ x, y, w, h }: Box) => ({ left: x, top: y, width: thick(w), height: thick(h) });
 
 /** The drawing itself. The keyboard comes to the chosen box, and the arrows go to the one beside it. */
-function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide, shared, hasMore, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
+function Boxes({ ref, all, chosen, colourOf, size: [width, height], name, wordsOf, isWide, shared, hasMore, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
   const boxes = useMemo(
     () => (isWide ? boxesOf(all.map(({ amount }) => amount), ...withLine([width, height])) : boxesForFingers(all, ...withLine([width, height]))),
     [all, isWide, width, height]
@@ -201,7 +236,8 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide,
           <button
             key={one.label}
             type="button"
-            style={{ ...placeOf(boxes[at]!), '--strength': `${INK[at] ?? 6}%`, '--strength-dark': `${INK_DARK[at] ?? 12}%` } as CSSProperties}
+            {...colourOf(one, at)}
+            style={{ ...colourOf(one, at).style, ...placeOf(boxes[at]!), '--strength': `${INK[at] ?? 6}%`, '--strength-dark': `${INK_DARK[at] ?? 12}%` } as CSSProperties}
             tabIndex={one === chosen ? 0 : -1}
             aria-pressed={one === chosen}
             aria-label={wordsOf(one)}

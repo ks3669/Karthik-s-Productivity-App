@@ -8,6 +8,7 @@ import { useSay } from '../../core/ui/useSay';
 import { monthsOf, stretchOf } from '../../domain/finance/find';
 import type { Account, Period } from '../../domain/finance/types';
 import { toIsoDate } from '../../domain/reminders/schedule';
+import { AccountsRow } from './Accounts';
 import { AccountsView } from './AccountsView';
 import { useSave } from './change';
 import { useRemembered } from './charts/card/remembered';
@@ -60,6 +61,8 @@ export function FinancePage({ onShow }: FinancePageProps) {
   const [chosen, setChosen] = useState('');
   const [period, setPeriod] = useRemembered('workspace.finance.period', PERIODS, 'month');
   const [shown, setShown] = useState(ALL);
+  /** One account, or empty for all of them. */
+  const [which, setWhich] = useState('');
   const chooser = useRef<HTMLInputElement>(null);
   const { found, backup, problem, isBusy, open, close, forgetProblem } = useImport();
   // Nothing can be saved over what cannot be read, so no file is taken in either.
@@ -149,10 +152,15 @@ export function FinancePage({ onShow }: FinancePageProps) {
               <MonthChooser months={months} month={month} period={period} onMonth={toMonth} />
               <PeriodSwitch period={period} onPeriod={toPeriod} />
             </div>
+            {data.accounts.length > 1 && (
+              <AccountsRow accounts={data.accounts} chosen={which} onChoose={(id) => { setWhich(id); setShown(ALL); }} />
+            )}
             <HowItGoes isBusy={isBusy} reading={reading} held={held} />
             <Still when={data.imports.filter(({ read }) => read).length}>
               <MonthView
                 data={data}
+                which={which}
+                onWhich={setWhich}
                 newest={newest}
                 stretch={stretch}
                 shown={shown}

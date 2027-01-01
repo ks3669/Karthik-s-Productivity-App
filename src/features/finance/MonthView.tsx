@@ -6,6 +6,7 @@ import { isStill } from '../../core/ui/isStill';
 import { findDoubles, findHigh, findSeries, linesBegin, stretchSum } from '../../domain/finance/find';
 import type { FinanceData, Stretch } from '../../domain/finance/types';
 import type { Save } from './change';
+import { ByAccount, isOnlyCards, kindWords } from './Accounts';
 import { ChartCard } from './charts/card/ChartCard';
 import { ComesBack } from './charts/ComesBack';
 import { ThisMonthSum } from './charts/ThisMonthSum';
@@ -18,6 +19,9 @@ import { monthName, monthOf } from './words';
 
 interface MonthViewProps {
   data: FinanceData;
+  /** The account the page is about, or empty for all. */
+  which: string;
+  onWhich: (id: string) => void;
   /** The newest month that has lines. */
   newest: string;
   /** The time the page shows. */
@@ -31,8 +35,13 @@ interface MonthViewProps {
 }
 
 /** One stretch of time: what came in and went out, what to look at, the chart card, what comes back, and all its lines. */
-export function MonthView({ data, newest, stretch, shown, onShown, today, save, onShow, held }: MonthViewProps) {
+export function MonthView({ data: whole, which, onWhich, newest, stretch, shown, onShown, today, save, onShow, held }: MonthViewProps) {
+  const data = useMemo(
+    () => (which ? { ...whole, rows: whole.rows.filter(({ accountId }) => accountId === which), accounts: whole.accounts.filter(({ id }) => id === which) } : whole),
+    [whole, which]
+  );
   const { rows, accounts } = data;
+  const isCards = isOnlyCards(accounts);
   const month = stretch.months.at(-1) ?? newest;
   const [isOpen, setIsOpen] = useState(false);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
@@ -66,7 +75,8 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
 
   return (
     <>
-      <ThisMonthSum sum={sum} stretch={stretch} begin={begin} today={today} onLead={leadTo} />
+      <ThisMonthSum sum={sum} stretch={stretch} begin={begin} today={today} onLead={leadTo} rows={rows} accounts={accounts} isMissingBank={isOnlyCards(whole.accounts)} />
+      {accounts.length > 1 && <ByAccount accounts={accounts} rows={rows} stretch={stretch} onChoose={onWhich} />}
       <Found
         data={data}
         doubles={doubles}
@@ -82,6 +92,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
       />
       <ChartCard
         ref={card}
+        card={isCards ? (accounts.length === 1 ? kindWords(accounts[0]!) : 'Credit cards') : undefined}
         rows={rows}
         stretch={stretch}
         today={today}
