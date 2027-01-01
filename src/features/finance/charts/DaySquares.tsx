@@ -11,7 +11,13 @@ import './daySquares.css';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const amountWords = ({ out, count: many }: DaySquare) => (out > 0 ? `${dollars(out)} in ${count(many, 'payment')}` : 'Nothing went out');
+function amountWords({ out, count: many }: DaySquare): string {
+  if (out > 0) return `${dollars(out)} in ${count(many, 'payment')}`;
+  if (out < 0) return `${dollars(-out)} more came back than went out`;
+  return many > 0 ? 'As much came back as went out' : 'Nothing went out';
+}
+/** A day whose lines are worth looking at: something was paid, or a shop gave something back. */
+const hasLines = ({ out, count: many }: DaySquare) => many > 0 || out !== 0;
 
 /** Day by day: one square for every day, darker when more went out. A month is a sheet, a longer time has its weeks side by side. */
 export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: ChartProps) {
@@ -22,8 +28,8 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
   const [pointed, setPointed] = useState<Day>('');
   const whole = useRef<HTMLDivElement>(null);
 
-  /** At first the last day on which something went out. */
-  const at = days.find(({ day }) => day === chosen) ?? [...days].reverse().find(({ out }) => out > 0);
+  /** At first the last day with a payment. */
+  const at = days.find(({ day }) => day === chosen) ?? [...days].reverse().find(hasLines);
   const choose = useCallback((day: Day) => {
     setChosen(day);
     setPointed('');
@@ -38,7 +44,7 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
   const step = (event: KeyboardEvent) => {
     if (!at) return;
     if (event.key === 'Enter') {
-      if (at.out > 0) lead(at.day);
+      if (hasLines(at)) lead(at.day);
     } else {
       const far = farOf(event.key, stretch.period === 'month');
       if (far === undefined) return;
@@ -53,7 +59,7 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
   return (
     <div ref={whole} className="finance-squares" data-period={stretch.period}>
       <Reading words={<><span><strong>{weekdayWords(read.day)}</strong></span>{' '}<span>{amountWords(read)}</span></>}>
-        {read.out > 0 && <button type="button" className="btn plain is-strong" onClick={() => lead(read.day)}>Show this day</button>}
+        {hasLines(read) && <button type="button" className="btn plain is-strong" onClick={() => lead(read.day)}>Show this day</button>}
         <button type="button" className="btn plain is-strong" onClick={() => onDay(read.day)}>Open in calendar</button>
       </Reading>
       <div className="finance-squares-parts">

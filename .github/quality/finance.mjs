@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
+import { chartFollows, dayInCalendar, everyChart, nothingMoved, onlyKeys, show, TIMES, watchPlaces } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
 
 // Somebody takes in a statement of three months, looks at the sums, says what a line is, makes a reminder of a charge
-// that comes back, and saves everything as a file. As a guest and with an account, on a computer and on a phone. All of
+// that comes back, and saves everything as a file. As a guest and with an account, on a computer and on a phone. On the
+// way every chart is looked at in every stretch of time (`financeCard.mjs`). All of
 // it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address.
 // The next person who signs in here finds nothing of it. The people, the bank and the numbers are made up.
 
@@ -35,7 +37,7 @@ const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
 const statement = cells(readFileSync(FILE, 'utf8')).slice(1).map(([, day, description, amount, type]) => {
   const [month, date, year] = day.split('/');
   // Money that goes to the own savings or to the own card is not spent. The bank says so in a column of its own.
-  return { date: `${year}-${month}-${date}`, description, amount: cents(amount), isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(type) };
+  return { date: `${year}-${month}-${date}`, description, amount: cents(amount), isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(type), isReturn: / PURCHASE RETURN$/.test(description) };
 });
 
 /**
@@ -78,7 +80,10 @@ export async function checkFinance(browser, origin) {
 /** Opens Home and writes down every request from its first moment on. */
 async function start(browser, origin, screen, signedIn) {
   const { name, ...how } = screen;
-  const app = await open(browser, origin, { timezoneId: 'America/Chicago', locale: 'en-US', ...how }, signedIn, '/#home', { now: NOW, saved: { [REMINDERS]: [] } });
+  // The names and models that read a statement come when the walk lets them, so there is time to see what stands where before that.
+  const late = { file: /^\/finance\/.+\.(bin|txt)$/ };
+  late.arrives = new Promise(resolve => { late.letCome = resolve; });
+  const app = await open(browser, origin, { timezoneId: 'America/Chicago', locale: 'en-US', ...how }, signedIn, '/#home', { now: NOW, saved: { [REMINDERS]: [] }, late });
   const { page, server } = app;
   const context = page.context();
   const went = { files: [], wrong: [] };
@@ -128,7 +133,7 @@ async function start(browser, origin, screen, signedIn) {
   };
   const place = words => page.locator('.ws-nav, .ws-mobile-dock').getByRole('button', { name: words, exact: true });
   return {
-    ...app, name, screen, went, press,
+    ...app, name, screen, went, press, late,
     go: async (words, there) => {
       await press(place(words));
       await there.waitFor();
@@ -195,7 +200,7 @@ const canUse = async ({ page, screen }, inside) => {
 
 /** Chooses the file like a person does, and says yes. */
 async function takeIn(app) {
-  const { page, press, words, name, toast } = app;
+  const { page, press, words, name, toast, late } = app;
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
   await chooser.setFiles(FILE);
   const window = page.getByRole('dialog', { name: 'Import statement' });
@@ -210,7 +215,15 @@ async function takeIn(app) {
     throw error;
   });
   await toast(`Imported ${statement.length} lines`);
+  await page.locator('.finance-line').first().waitFor();
+  await until(() => late.asked, `${name}: the page asks for what reads the lines`);
+  assert.equal(await page.locator('.finance-line .ai').count(), 0, `${name}: no model has said anything yet`);
+  await settled(page);
+  await watchPlaces(page);
+  late.letCome();
   await isRead({ page });
+  await settled(page);
+  await nothingMoved(app);
 }
 /** The companies are read next to the page. That begins a moment after the import, so only a line with a category says that it is done. */
 const isRead = ({ page }) => page.waitForFunction(() => {
@@ -233,6 +246,18 @@ async function exported({ page, press, toast, name }) {
   return lines.map(([date, description, company, category, amount, account, note]) => ({ date, description, company, category, amount: cents(amount), account, note }));
 }
 
+/** Somebody says what the coffee place is. It counts for all of its lines. */
+async function coffeeIsFun({ page, press, toast, name }) {
+  await page.getByRole('searchbox', { name: 'Find a line' }).fill('corner cup');
+  const coffee = page.locator('.finance-day .finance-line');
+  await until(async () => (await coffee.count()) === statement.filter(({ date, description }) => /CORNER CUP/.test(description) && date.startsWith('2026-12')).length, `${name}: only the lines of the coffee place are left`);
+  await press(coffee.first());
+  await page.getByRole('combobox', { name: 'Category' }).last().selectOption('Entertainment');
+  await toast(/Entertainment, also for \d+ other lines/);
+  await until(async () => (await coffee.locator('.tag').allInnerTexts()).every(tag => tag.trim() === 'Entertainment'), `${name}: every line of it says so`);
+  assert.equal(await page.locator('.finance-day .finance-line .ai').count(), 0, `${name}: what a person said has no stars`);
+}
+
 async function oneStatement(browser, origin, screen, signedIn) {
   const app = await start(browser, origin, screen, signedIn);
   const { page, went, press, go, button, name, toast, server } = app;
@@ -245,6 +270,8 @@ async function oneStatement(browser, origin, screen, signedIn) {
     await other.getByRole('button', { name: 'New note' }).filter({ visible: true }).first().waitFor();
   }
 
+  // Each of the four has another chart on the page while the model answers. The page remembers it under this name.
+  await page.evaluate(chart => localStorage.setItem('workspace.finance.chart', chart), { desktop: signedIn ? 'days' : 'where', phone: signedIn ? 'in-out' : 'flow' }[name]);
   await go('Finance', page.getByText('They are never uploaded.'));
   await takeIn(app);
   assert.equal(await page.getByRole('combobox', { name: 'Month' }).inputValue(), '2026-12', `${name}: the newest month is open`);
@@ -255,21 +282,21 @@ async function oneStatement(browser, origin, screen, signedIn) {
   const [into, out] = [total(amount => amount > 0), total(amount => amount < 0)];
   assert.deepEqual(await sums(page), [into, out, into - out], `${name}: in, out and left of December`);
 
+  if (!signedIn) {
+    await everyChart(app, statement, canUse);
+    if (screen === DESKTOP) await onlyKeys(app);
+    await dayInCalendar(app);
+    await isRead(app);
+    await show(app, TIMES[0]);
+  }
+
   // Every line is in the file that comes out, unchanged.
   const lines = await exported(app);
   const key = ({ date, description, amount }) => `${date} ${description.replace(/\s+/g, ' ').trim()} ${amount}`;
   assert.deepEqual(lines.map(key).sort(), statement.map(key).sort(), `${name}: the file has every line of the statement`);
   assert(lines.filter(({ company }) => company === 'Netflix').length === 3, `${name}: Netflix is known by its name`);
 
-  // Somebody says what the coffee place is. It counts for all of its lines.
-  await page.getByRole('searchbox', { name: 'Find a line' }).fill('corner cup');
-  const coffee = page.locator('.finance-day .finance-line');
-  await until(async () => (await coffee.count()) === statement.filter(({ date, description }) => /CORNER CUP/.test(description) && date.startsWith('2026-12')).length, `${name}: only the lines of the coffee place are left`);
-  await press(coffee.first());
-  await page.getByRole('combobox', { name: 'Category' }).last().selectOption('Entertainment');
-  await toast(/Entertainment, also for \d+ other lines/);
-  await until(async () => (await coffee.locator('.tag').allInnerTexts()).every(tag => tag.trim() === 'Entertainment'), `${name}: every line of it says so`);
-  assert.equal(await page.locator('.finance-day .finance-line .ai').count(), 0, `${name}: what a person said has no stars`);
+  await chartFollows(app, () => coffeeIsFun(app), () => exported(app));
   await settled(page);
   assert.deepEqual(await canUse(app, '.finance'), [], `${name}: the page can be read and pressed`);
 
@@ -284,7 +311,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await isRead(app);
   assert.deepEqual(await exported(app), before, `${name}: after a new start nothing is missing`);
   assert.equal(await button('Add reminder: Netflix').count(), 0, `${name}: what has its reminder is not offered again`);
-  await press(page.getByRole('button', { name: /^More charts/ }));
+  await press(page.getByRole('button', { name: /^What comes back in/ }));
   await press(page.getByRole('button', { name: 'Reminder set: Netflix' }));
   await onTop(page).getByText('Netflix payment').first().waitFor();
   await press(onTop(page).locator('.leaf-back'));

@@ -102,6 +102,17 @@ describe('Day by day', () => {
     expect(reading()).toBe('Thu, Dec 10 Nothing went outOpen in calendar');
   });
 
+  it('says it when a shop gave back more than was spent on that day, and leads to those lines too', async () => {
+    spent['2026-11-17'] = [-5_261, 1, 0];
+    spent['2026-11-18'] = [0, 1, 0];
+    await draw('2026-12', '3m');
+    await act(async () => square('2026-11-17').click());
+    expect(reading()).toBe('Tue, Nov 17 $52.61 more came back than went outShow this dayOpen in calendar');
+    await act(async () => square('2026-11-18').click());
+    expect(reading()).toBe('Wed, Nov 18 As much came back as went outShow this dayOpen in calendar');
+    expect(words(host.querySelector('.finance-beside'))).not.toContain('Nov 17');
+  });
+
   it('the mouse only reads a day out. When it leaves, the chosen day is back', async () => {
     await draw('2026-12', '3m');
     await mouse(square('2026-10-27'), 'pointerover');
