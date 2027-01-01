@@ -46,6 +46,8 @@ describe('the same payment taken twice', () => {
     nothing([line('2026-11-14', 'AMZN Mktp US*2X3AB45C0 Amzn.com/bill WA', -2599, 'Shopping'), line('2026-11-14', 'AMZN Mktp US*7Q5PG9FU2 Amzn.com/bill WA', -2599, 'Shopping')]);
     nothing(twice('ATM WITHDRAWAL 1234', -20000, 'Cash & ATM'));
     nothing(twice('OVERDRAFT FEE', -3500, 'Fees & Interest'));
+    // one fee for each of two people, at any office
+    for (const category of ['Government & Taxes', 'Immigration'] as const) nothing(twice('USCIS LOCKBOX PHOENIX AZ', -41000, category));
     nothing(twice('SCHOOLPAY LUNCH', -6000, 'Education'));
     nothing(twice('Zelle payment to Katherine Walker 1TE0XYZ', -50000));
     nothing([line('2026-11-14', 'CHECK 1201', -9000), line('2026-11-14', 'CHECK 1202', -9000)]);
@@ -98,7 +100,7 @@ describe('unusually high payments', () => {
     nothing(visits('BLUE KETTLE COFFEE', [575, 575, 525, 575, 575, 525, 575, 2875], 'Restaurants'));
     nothing(visits('TST* THE SALTY ANCHOR', [2100, 6400, 1500, 9900, 3100, 1200, 7600, 18900], 'Restaurants'));
   });
-  it.each(['Housing', 'Travel', 'Transfer', 'Loans & Debt', 'Government & Taxes', 'Education', 'Income', 'Health', 'Shopping', 'Home', 'Unclear'] as const)('never asks about %s', category => {
+  it.each(['Housing', 'Travel', 'Transfer', 'Loans & Debt', 'Government & Taxes', 'Immigration', 'Education', 'Income', 'Health', 'Shopping', 'Home', 'Unclear'] as const)('never asks about %s', category => {
     nothing(visits('BROOKSIDE COMPANY', [...steady, 249900], category));
   });
   it('never asks about a line without a category, a person, or a company with a hotel among its lines', () => {
