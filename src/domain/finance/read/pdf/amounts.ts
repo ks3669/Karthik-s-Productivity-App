@@ -43,20 +43,30 @@ function amountAt(words: readonly Piece[], at: number): Amount | undefined {
   return money && { ...money, x: word.x, right: words[to - 1]?.right ?? word.right, from, to };
 }
 
-export function amountsIn(words: readonly Piece[]): Amount[] {
+/** What was found in the words of a row. Many ask for it, some of them once for every word, so each row is read only once. */
+function once<T>(read: (words: readonly Piece[]) => readonly T[]): (words: readonly Piece[]) => readonly T[] {
+  const known = new WeakMap<readonly Piece[], readonly T[]>();
+  return (words) => {
+    const found = known.get(words) ?? read(words);
+    known.set(words, found);
+    return found;
+  };
+}
+
+export const amountsIn = once((words): Amount[] => {
   const found: Amount[] = [];
   words.forEach((_, at) => {
     const amount = at >= (found.at(-1)?.to ?? 0) ? amountAt(words, at) : undefined;
     if (amount) found.push(amount);
   });
   return found;
-}
+});
 
 /** A sign of the paper behind an amount, like a star that leads to a note. */
 const MARK = /^[^\p{L}\p{N}]+$/u;
 
 /** The amounts at the end of a row, with nothing else between them and no words behind. */
-export function lastAmounts(words: readonly Piece[]): Amount[] {
+export const lastAmounts = once((words): readonly Amount[] => {
   const all = amountsIn(words);
   let end = words.length;
   while (end > (all.at(-1)?.to ?? end) && MARK.test(words[end - 1]?.text ?? '')) end -= 1;
@@ -66,10 +76,10 @@ export function lastAmounts(words: readonly Piece[]): Amount[] {
     end = all[first]?.from ?? 0;
   }
   return all.slice(first);
-}
+});
 
 /** The amounts at the beginning of a row, for a paper where they stand in front of the words. */
-export function firstAmounts(words: readonly Piece[]): Amount[] {
+export function firstAmounts(words: readonly Piece[]): readonly Amount[] {
   const found: Amount[] = [];
   for (const amount of amountsIn(words)) {
     if (amount.from !== (found.at(-1)?.to ?? 0)) break;

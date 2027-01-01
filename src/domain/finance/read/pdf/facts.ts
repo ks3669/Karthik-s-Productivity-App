@@ -16,15 +16,25 @@ const END = /\b(?:ending|closing|new|final|january|february|march|april|may|june
 /** Other things that have a balance: points, money back, an average. */
 const OTHER = /\b(?:average|daily|minimum|available|points?|rewards?|cash ?back|bonus|miles|escrow|principal|subject to)\b/i;
 
-/** Where some letters of a row stand on the paper. */
-function placeOf({ words }: PaperRow, from: number, to: number) {
+/** Where each word of a row begins in its text. */
+function startsOf({ words }: PaperRow): number[] {
   let letters = 0;
-  const inside = words.filter(({ text }) => {
+  return words.map(({ text }) => {
     const start = letters;
     letters += text.length + 1;
-    return start < to && start + text.length > from;
+    return start;
   });
-  return { x: inside[0]?.x ?? 0, right: inside.at(-1)?.right ?? 0, last: words.indexOf(inside.at(-1) ?? words[0]!) };
+}
+
+/** The word that this letter of the text is in. It is looked for in halves, because a row can hold many names. */
+function wordAt(starts: readonly number[], letter: number): number {
+  let [low, high] = [0, starts.length - 1];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((starts[middle] ?? 0) <= letter) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /** The amount below a name, as in a box with names above their amounts. */
@@ -46,15 +56,21 @@ const aroundOf = (text: string, from: number, to: number) =>
 
 /** All amounts that stand beside or below such a name. The next name ends where it may be looked for. */
 function namedBy(rows: readonly PaperRow[], name: RegExp, sign: (amount: Amount) => Cents): Named[] {
-  return rows.flatMap((row, at) => [...row.text.matchAll(name)].flatMap(({ 0: words, index }) => {
-    if (OTHER.test(aroundOf(row.text, index, index + words.length))) return [];
-    const place = placeOf(row, index, index + words.length);
-    const beside = amountsIn(row.words).find(({ from }) => from > place.last);
-    const between = beside && row.words.slice(place.last + 1, beside.from).map(({ text }) => text).join(' ').replace(/^total\b/i, '');
-    // another name in between: this amount belongs to that one
-    const amount = beside && !/\b(?:balance|total|credits?|debits?|payments?|deposits?|withdrawals?|purchases?)\b/i.test(between ?? '') ? beside : below(rows, at, place);
-    return amount ? [{ cents: sign(amount), row: at }] : [];
-  }));
+  return rows.flatMap((row, at) => {
+    const found = [...row.text.matchAll(name)];
+    const starts = found.length ? startsOf(row) : [];
+    return found.flatMap(({ 0: words, index }) => {
+      const end = index + words.length;
+      if (OTHER.test(aroundOf(row.text, index, end))) return [];
+      const last = wordAt(starts, end - 1);
+      const beside = amountsIn(row.words).find(({ from }) => from > last);
+      const between = beside && row.text.slice(starts[last + 1], starts[beside.from]).replace(/^total\b/i, '');
+      const place = { x: row.words[wordAt(starts, index)]?.x ?? 0, right: row.words[last]?.right ?? 0 };
+      // another name in between: this amount belongs to that one
+      const amount = beside && !/\b(?:balance|total|credits?|debits?|payments?|deposits?|withdrawals?|purchases?)\b/i.test(between ?? '') ? beside : below(rows, at, place);
+      return amount ? [{ cents: sign(amount), row: at }] : [];
+    });
+  });
 }
 
 /** The amounts below a name that goes over two or three rows: 'Beginning' above 'balance'. */
