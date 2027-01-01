@@ -16,7 +16,7 @@ export const LIMITS = {
   all: { most: 300, ms: 10 * MINUTE },
   // Looks that run at the same moment. Each can hold several pages in memory.
   atOnce: 10,
-  // Requests to one host, by all looks together: about four full looks. Otherwise somebody could send many names that
+  // Requests to one host, by all looks together: about three full looks, because being sent on counts too. Otherwise somebody could send many names that
   // lead to one site, or own a site that sends us on to somebody else's.
   host: { most: 60, ms: 10 * MINUTE },
   kept: { most: 300, ms: 10 * MINUTE }
