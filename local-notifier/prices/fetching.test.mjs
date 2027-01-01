@@ -1,7 +1,7 @@
 // @vitest-environment node
 import http from 'node:http';
 import net from 'node:net';
-import { Readable } from 'node:stream';
+import { Duplex, Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAGE, isPublic, makeGet, openUrl } from './fetching.mjs';
@@ -274,11 +274,47 @@ describe('a site that means harm or is broken', () => {
   /** Waits until the website sees that we have hung up. */
   const hungUp = () => new Promise((done) => { site.once('connection', (socket) => socket.once('close', done)); });
 
-  it('takes a page at the limit and refuses one letter more', async () => {
+  it('gives the first part of a page over the limit and says so, and only then', async () => {
+    const whole = { status: 200, url: 'https://shop.example/', type: 'text/html', text: 'a'.repeat(PAGE.bytes) };
     answerWith = page('a'.repeat(PAGE.bytes));
-    expect((await get('https://shop.example/')).text).toHaveLength(PAGE.bytes);
-    answerWith = page('a'.repeat(PAGE.bytes + 1));
-    expect(await get('https://shop.example/')).toEqual(noAnswer('https://shop.example/'));
+    // `toEqual` would not see a `cut` that is there but undefined.
+    expect(await get('https://shop.example/')).toStrictEqual(whole);
+    answerWith = page('a'.repeat(PAGE.bytes) + 'b');
+    expect(await get('https://shop.example/')).toStrictEqual({ ...whole, cut: true });
+    answerWith = (_, res) => res.writeHead(206, { 'content-type': 'text/html' }).end('a'.repeat(PAGE.bytes + 1));
+    expect(await get('https://shop.example/')).toStrictEqual({ ...whole, status: 206, cut: true });
+  });
+
+  it.each([['gzip', zlib.gzipSync], ['deflate', zlib.deflateSync], ['br', zlib.brotliCompressSync]])('does the same after unpacking %s', async (packing, pack) => {
+    answerWith = page(pack('a'.repeat(PAGE.bytes)), { 'content-encoding': packing });
+    const whole = await get('https://shop.example/');
+    expect([whole.text.length, 'cut' in whole]).toEqual([PAGE.bytes, false]);
+    answerWith = page(pack('a'.repeat(PAGE.bytes) + 'b'), { 'content-encoding': packing });
+    expect(await get('https://shop.example/')).toStrictEqual({ ...whole, cut: true });
+  });
+
+  it('gives the first part also when the packing makes nothing smaller', async () => {
+    answerWith = page(zlib.gzipSync('a'.repeat(PAGE.bytes * 1.5), { level: 0 }), { 'content-encoding': 'gzip' });
+    expect(await get('https://shop.example/')).toMatchObject({ status: 200, cut: true });
+  });
+
+  it.each([
+    ['one of two bytes', 'utf-8', 'é', 1], ['one of three', 'utf-8', '€', 1], ['two of three', 'utf-8', '€', 2], ['three of four', 'utf-8', '😀', 3],
+    // The limit is an even number, so a letter of two bytes is never halved here, but a pair of them is.
+    ['half a pair', 'utf-16le', '😀', 2]
+  ])('leaves out a last letter of which only %s is there, in %s', async (_, charset, letter, kept) => {
+    const packed = (text) => Buffer.from(text, charset);
+    const before = Buffer.concat([packed('a'), Buffer.alloc(PAGE.bytes - kept - packed('a').length, packed('a'))]);
+    answerWith = page(Buffer.concat([before, packed(letter), packed('b')]), { 'content-type': `text/html; charset=${charset}` });
+    const { text, cut } = await get('https://shop.example/');
+    expect(cut).toBe(true);
+    expect(text.slice(-3)).toBe('aaa');
+    expect(text).toHaveLength(Math.floor((PAGE.bytes - kept) / packed('a').length));
+  });
+
+  it('keeps the broken sign for a page that is broken itself and was not cut', async () => {
+    answerWith = page(Buffer.from([0x61, 0xe2, 0x82]));
+    expect((await get('https://shop.example/')).text).toBe('a\ufffd');
   });
 
   it.each([['identity', null], ['gzip', zlib.createGzip], ['deflate', zlib.createDeflate], ['br', () => zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } })]])(
@@ -290,15 +326,47 @@ describe('a site that means harm or is broken', () => {
         if (pack) source.pipe(pack()).pipe(res); else source.pipe(res);
         res.on('close', () => source.destroy());
       };
-      expect(await get('https://shop.example/')).toEqual(noAnswer('https://shop.example/'));
+      const { text, cut } = await get('https://shop.example/');
+      expect([text.length, cut]).toEqual([PAGE.bytes, true]);
       await gone;
     });
 
-  it('refuses a small answer that unpacks to a hundred million letters', async () => {
-    const bomb = zlib.gzipSync(Buffer.alloc(100_000_000));
-    expect(bomb.length).toBeLessThan(PAGE.bytes / 10);
-    answerWith = page(bomb, { 'content-encoding': 'gzip' });
-    expect(await get('https://shop.example/')).toEqual(noAnswer('https://shop.example/'));
+  /** A made-up connection that never ends. It hands out a piece only when somebody pulls, and counts the bytes. */
+  const counted = (packing, piece) => {
+    const seen = { pulled: 0 };
+    let isAsked = false;
+    const give = () => {
+      seen.pulled += piece.length;
+      seen.socket.push(piece);
+    };
+    seen.socket = new Duplex({
+      read() { if (isAsked) setImmediate(() => { if (!seen.socket.destroyed) give(); }); },
+      write(_, __, done) {
+        if (!isAsked) {
+          isAsked = true;
+          seen.socket.push(`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: ${packing}\r\n\r\n`);
+        }
+        done();
+      }
+    });
+    return seen;
+  };
+  /** What may already be on its way through the pipes when the limit is reached. */
+  const ON_ITS_WAY = 300_000;
+
+  it.each([
+    ['a huge page', 'identity', Buffer.alloc(16_384, 'a'), PAGE.bytes + ON_ITS_WAY],
+    // Every piece of ten thousand bytes unpacks to ten million letters.
+    ['a packed bomb', 'gzip', zlib.gzipSync(Buffer.alloc(10_000_000, 'a')), ON_ITS_WAY]
+  ])('pulls nothing more of %s after the limit', async (_, packing, piece, most) => {
+    const seen = counted(packing, piece);
+    const { text, cut } = await makeGet({ lookUp, connect: () => seen.socket })('https://shop.example/');
+    const atTheEnd = seen.pulled;
+    expect([text.length, cut]).toEqual([PAGE.bytes, true]);
+    expect(seen.socket.destroyed).toBe(true);
+    expect(atTheEnd).toBeLessThan(most);
+    await new Promise((done) => { setTimeout(done, 100); });
+    expect(seen.pulled).toBe(atTheEnd);
   });
 
   it('hangs up on a packed answer that goes on and on and never gives a letter', async () => {
@@ -378,7 +446,8 @@ describe('a slow site', () => {
       await vi.advanceTimersByTimeAsync(1000);
     }
     await until(() => seen.isOver);
-    expect(seen.answer.status).toBe(0);
+    // What had come until then is worth nothing: it stopped anywhere.
+    expect(seen.answer).toStrictEqual(noAnswer('https://shop.example/'));
   });
 
   it('is not waited for when its name is never found', async () => {

@@ -141,6 +141,15 @@ describe('one look', () => {
     expect(pages[14]).toEqual({ status: 0, url: 'https://lingopath.example/14', type: '', text: '' });
   });
 
+  it('tells the reader when a page is only the first part of one, and keeps the answer all the same', async () => {
+    fetching.get.mockImplementation(async (url) => ({ ...page(url), cut: true }));
+    const pages = [];
+    reader.lookFor.mockImplementation(async (_, { get }) => { pages.push(await get('https://lingopath.example/')); return nothing; });
+    await ask('Lingopath');
+    await ask('Lingopath');
+    expect(pages).toStrictEqual([{ ...page('https://lingopath.example/'), cut: true }]);
+  });
+
   it('ends every open page after 11 seconds, and takes what the reader has then', async () => {
     fetching.get.mockImplementation((url, { signal }) => new Promise((done) => {
       signal.addEventListener('abort', () => done({ status: 0, url, type: '', text: '' }));

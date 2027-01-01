@@ -5,8 +5,12 @@ import { pipeline } from 'node:stream';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
 
-/** How long and how large anything may be. The time until the answer begins is for all hops together. */
-export const PAGE = { beginMs: 4000, bodyMs: 4000, bytes: 1_500_000, hops: 3, address: 2000 };
+/**
+ * How long and how large anything may be. The time until the answer begins is for all hops together. `bytes` is the
+ * size after unpacking. What comes in packed has a limit of its own, because a packed answer can go on for ever
+ * without giving a single letter.
+ */
+export const PAGE = { beginMs: 4000, bodyMs: 4000, bytes: 1_500_000, packedBytes: 3_000_000, hops: 3, address: 2000 };
 
 const KINDS = ['text/html', 'application/xhtml+xml', 'text/plain', 'application/json'];
 const SENT_ON = [301, 302, 303, 307, 308];
@@ -130,35 +134,49 @@ async function follow(first, tools) {
   return null;
 }
 
-/** The bytes of an answer, unpacked. It stops at the limit, because a small packed answer can unpack to gigabytes. */
+/** Passes a packed answer on and gives up when it is too long. */
+async function* packedUpToTheLimit(source) {
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.length;
+    if (size > PAGE.packedBytes) throw new Error('Too much without an end');
+    yield chunk;
+  }
+}
+
+/**
+ * The bytes of an answer, unpacked, up to the limit. `isCut` is true when there was more. Leaving the loop closes the
+ * answer, so what comes after the limit is neither read nor unpacked: a small packed answer can unpack to gigabytes.
+ */
 async function bytesOf(answer) {
   const packing = String(answer.headers['content-encoding'] || 'identity').trim().toLowerCase();
   const unpack = UNPACK.get(packing);
   if (!unpack && packing !== 'identity') throw new Error('Unknown packing');
 
-  const upToTheLimit = async function* (source) {
-    let size = 0;
-    for await (const chunk of source) {
-      size += chunk.length;
-      if (size > PAGE.bytes) throw new Error('Too large');
-      yield chunk;
-    }
-  };
-  // Counted twice: packed, because a packed answer can also go on for ever without giving anything, and unpacked.
-  const whole = unpack ? pipeline(answer, upToTheLimit, unpack(), () => {}) : answer;
+  const whole = unpack ? pipeline(answer, packedUpToTheLimit, unpack(), () => {}) : answer;
   const chunks = [];
-  for await (const chunk of upToTheLimit(whole)) chunks.push(chunk);
-  return Buffer.concat(chunks);
+  let left = PAGE.bytes;
+  for await (const chunk of whole) {
+    chunks.push(chunk.subarray(0, left));
+    if (chunk.length > left) return { bytes: Buffer.concat(chunks), isCut: true };
+    left -= chunk.length;
+  }
+  return { bytes: Buffer.concat(chunks), isCut: false };
 }
 
-/** The letters of a page. An unknown alphabet is read as UTF-8, like a page that names none. */
-function textOf(bytes, contentType) {
+/**
+ * The letters of a page. An unknown alphabet is read as UTF-8, like a page that names none. Of a cut page, a last
+ * letter that is only there in half is left out: `stream` says that more would follow, and nothing does.
+ */
+function textOf({ bytes, isCut }, contentType) {
   const named = /;\s*charset\s*=\s*"?([\w-]{1,40})/i.exec(contentType)?.[1] ?? 'utf-8';
+  let letters;
   try {
-    return new TextDecoder(named).decode(bytes);
+    letters = new TextDecoder(named);
   } catch {
-    return new TextDecoder().decode(bytes);
+    letters = new TextDecoder();
   }
+  return letters.decode(bytes, { stream: isCut });
 }
 
 /**
@@ -171,7 +189,8 @@ function textOf(bytes, contentType) {
  *
  * @param {{ lookUp?: typeof dns.lookup, connect?: (options: object) => net.Socket }} [transport]
  * @returns {import('./look.mjs').Get}  Asks one address. It never throws: no answer is `status` 0. A page that says
- *   404 or 403 keeps its `status` and has no text.
+ *   404 or 403 keeps its `status` and has no text. A page over the limit gives its first part and says `cut: true`, so
+ *   nobody takes its last sentence for a whole one. Only the size does this: a page that is too slow is no answer.
  */
 export function makeGet({ lookUp = dns.lookup, connect = tls.connect } = {}) {
   return async (address, { signal, mayAsk = () => true } = {}) => {
@@ -189,7 +208,8 @@ export function makeGet({ lookUp = dns.lookup, connect = tls.connect } = {}) {
       if (!KINDS.includes(type)) throw new Error('Not a page');
       clearTimeout(timer);
       timer = setTimeout(() => stop.abort(), PAGE.bodyMs);
-      return { status, url: url.href, type, text: textOf(await bytesOf(answer), contentType) };
+      const body = await bytesOf(answer);
+      return { status, url: url.href, type, text: textOf(body, contentType), ...(body.isCut && { cut: true }) };
     } catch {
       return { status: 0, url: String(address), type: '', text: '' };
     } finally {

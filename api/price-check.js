@@ -34,11 +34,11 @@ function askIn(req) {
 /** What an answer is kept under. A name and a website never share one, whatever somebody calls a company. */
 const keyOf = ({ name, site }) => (site ? `site ${site}` : `name ${name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ')}`);
 
-/** Lets the reader look, within a number of calls and a time. `isCut` is true when it did not get all it asked for. */
+/** Lets the reader look, within a number of calls and a time. `isUnfinished` is true when it did not get all it asked for. */
 async function lookWithin(ask) {
   const stop = new AbortController();
   let calls = 0;
-  let isCut = false;
+  let isUnfinished = false;
   let isHostFull = false;
   const mayAsk = (host) => {
     const isFine = mayAskHost(host, Date.now());
@@ -48,11 +48,11 @@ async function lookWithin(ask) {
   const counted = async (url) => {
     calls += 1;
     if (calls > MOST_CALLS || stop.signal.aborted) {
-      isCut = true;
+      isUnfinished = true;
       return { status: 0, url: String(url), type: '', text: '' };
     }
     const page = await get(url, { signal: stop.signal, mayAsk });
-    isCut ||= stop.signal.aborted;
+    isUnfinished ||= stop.signal.aborted;
     return page;
   };
 
@@ -62,7 +62,7 @@ async function lookWithin(ask) {
   });
   try {
     const looked = await Promise.race([lookFor(ask, { get: counted }), tooLong]);
-    return { looked, isCut, isHostFull };
+    return { looked, isUnfinished, isHostFull };
   } finally {
     timers.forEach(clearTimeout);
     // A page the reader did not wait for is not asked any longer.
@@ -72,13 +72,13 @@ async function lookWithin(ask) {
 
 /** Looks once and keeps the answer, unless something was missing: then the next press may have more luck. */
 async function look(ask, key) {
-  const { looked, isCut, isHostFull } = await lookWithin(ask);
+  const { looked, isUnfinished, isHostFull } = await lookWithin(ask);
   if (!isLooked(looked)) throw new Error('Not an answer');
   if (isHostFull) return LATER;
   const now = Date.now();
   const wasRead = looked.state === 'found' || looked.state === 'nothing';
   const answer = wasRead ? { ...looked, read: new Date(now).toISOString() } : looked;
-  if (!isCut) kept.set(key, answer, now);
+  if (!isUnfinished) kept.set(key, answer, now);
   return answer;
 }
 
