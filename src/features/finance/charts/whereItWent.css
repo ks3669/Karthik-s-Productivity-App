@@ -40,7 +40,8 @@
     line-height: 1rem;
   }
   .finance-boxes > button > span + span {
-    color: var(--pal-text-muted);
+    /* The muted ink of the page is too faint on the darkest box. */
+    color: color-mix(in srgb, var(--pal-text) 82%, var(--pal-card));
     font-size: var(--text-xs);
     line-height: 1rem;
   }

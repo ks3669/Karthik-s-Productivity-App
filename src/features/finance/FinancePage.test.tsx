@@ -442,7 +442,7 @@ describe('what a chart or a filter shows', () => {
     await open(small);
     await press(boxOf('Entertainment'));
     expect(heading()).toBe('All lines');
-    expect(reading()).toBe('Entertainment $36.00 2% of the $1,528 that went out, in 2 payments');
+    expect(reading()).toBe('Entertainment $36.00 2% of what went out, 2 payments');
     await press(button('Show these lines'));
     expect(heading()).toBe('Entertainment');
     expect(lines()).toHaveLength(2);

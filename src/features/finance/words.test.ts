@@ -20,7 +20,7 @@ it('says what some lines add up to, and never hides that there were both kinds',
 it('writes round amounts short, and shares without hiding a small one', () => {
   expect([50_000, 100_000, 150_000, 2_000_000, 150_000_000, -50_000].map(levelWords)).toEqual(['$500', '$1k', '$1.5k', '$20k', '$1.5m', '-$500']);
   expect(wholeDollars(195592)).toBe('$1,956');
-  expect([0.2105, 0.004, 0, 1].map(shareWords)).toEqual(['21%', '<1%', '0%', '100%']);
+  expect([0.2105, 0.004, 0, 0.9999, 1].map(shareWords)).toEqual(['21%', '<1%', '0%', '>99%', '100%']);
 });
 
 it('names one month and several months', () => {

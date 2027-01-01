@@ -131,7 +131,7 @@
     display: grid;
     /* All three are equally wide, so none of them moves when another number gets longer. */
     grid-template-columns: repeat(3, minmax(max-content, 1fr));
-    max-width: 33rem;
+    max-width: 29rem;
     gap: 0 14px;
     margin-top: 16px;
   }

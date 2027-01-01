@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { askForDay } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Drawer } from '../../core/ui/Drawer';
 import { isStill } from '../../core/ui/isStill';
@@ -78,7 +79,10 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
         today={today}
         shown={shown}
         onLead={leadTo}
-        onDay={() => onShow('calendar')}
+        onDay={(day) => {
+          askForDay(day);
+          onShow('calendar');
+        }}
       />
       <Drawer label={`What comes back in ${monthName(month)}`} open={isOpen} onToggle={() => setIsOpen(!isOpen)}>
         <ComesBack rows={rows} marks={data.series} month={month} today={today} onLead={leadTo} />

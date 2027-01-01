@@ -34,10 +34,23 @@ function roomFor({ label, amount }: One, { w, h }: Box): Room {
 }
 
 /** '21% of the $9,292 that went out, in 27 payments', and inside a category '30% of Groceries, in 6 payments'. */
-function aboutWords(one: One, out: Cents, whole?: string, most = Infinity): string {
-  const payments = count(one.count, 'payment');
-  const words = `${shareWords(one.share)} of ${whole ?? `the ${wholeDollars(out)} that went out`}, in ${payments}`;
-  return whole || textWidth(words, 'ui') < most ? words : `${shareWords(one.share)} of what went out, ${payments}`;
+function aboutWords(one: One, out: Cents, whole?: string): string {
+  return `${shareWords(one.share)} of ${whole ?? `the ${wholeDollars(out)} that went out`}, in ${count(one.count, 'payment')}`;
+}
+
+/** What the two buttons beside the words need, in pixels. On a phone they have a line of their own. */
+const BUTTONS = 255;
+
+/** What the reading line says about one box. Where not all of it has room, it says the same with fewer words. */
+function readingWords(one: One, out: Cents, whole: string | undefined, width: number) {
+  const [amount, all] = [dollars(one.amount), aboutWords(one, out, whole)];
+  const fits = width < WIDE ? textWidth(all, 'ui') < width : textWidth(`${one.label} ${amount} ${all}`, 'ui') < width - BUTTONS;
+  return (
+    <>
+      <span><strong>{one.label}</strong> {amount}</span>{' '}
+      <span>{fits ? all : `${shareWords(one.share)} of ${whole ?? 'what went out'}, ${count(one.count, 'payment')}`}</span>
+    </>
+  );
 }
 
 /** Where the money went: a box for every category, as big as its amount. One of them can be split by company. */
@@ -76,27 +89,22 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     goesOn(() => drawing.current?.querySelector<HTMLElement>('[tabindex="0"]'));
   };
   const press = (label: string) => {
-    if (label === picked && canSplit) return turn(label);
+    // A press on the one that is chosen already goes into it.
+    if (label === chosen.label && canSplit) return turn(label);
     setPicked(label);
     drawing.current?.querySelectorAll<HTMLElement>('button')[all.findIndex((one) => one.label === label)]?.focus({ preventScroll: true });
   };
 
   return (
     <div ref={place}>
-      <Reading
-        words={
-          <>
-            <span><strong>{read.label}</strong> {dollars(read.amount)}</span>{' '}
-            <span>{aboutWords(read, out, split?.label, width)}</span>
-          </>
-        }
-      >
+      <Reading words={readingWords(read, out, split?.label, width)}>
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
         {canSplit && <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>}
         {split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to all categories</button>}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
         <Boxes
+          key={splitBy}
           ref={drawing}
           all={all}
           chosen={chosen}
@@ -140,7 +148,8 @@ interface BoxesProps {
 
 /** The drawing itself. The keyboard comes to the chosen box, and the arrows go to the one beside it. */
 function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, hasList, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
-  const boxes = boxesOf(all.map(({ amount }) => amount), width, height);
+  // Every box gives its last pixels to the line of paper beside it. So the drawing ends where its last box ends.
+  const boxes = boxesOf(all.map(({ amount }) => amount), width + GAP, height + GAP);
   const drawn = all.map((one, at) => ({ one, box: boxes[at]!, room: roomFor(one, boxes[at]!) }));
   const unnamed = drawn.filter(({ room }) => room === 'none');
 
@@ -156,7 +165,7 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, hasList
   };
 
   return (
-    <div>
+    <div className="fade-in">
       <div ref={ref} className="finance-boxes" role="group" aria-label={name} style={{ width, height }} onKeyDown={onKey}>
         {drawn.map(({ one, box, room }, at) => (
           <button
