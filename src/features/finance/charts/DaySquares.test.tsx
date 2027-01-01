@@ -78,7 +78,7 @@ describe('Day by day', () => {
   it('has a square for every day, and reads out the last day on which something went out', async () => {
     await draw('2026-12', '3m');
     expect(host.querySelectorAll('[data-day]')).toHaveLength(92);
-    expect(reading()).toBe('Wed, Dec 30$41.59 in 1 paymentShow this dayOpen in calendar');
+    expect(reading()).toBe('Wed, Dec 30 $41.59 in 1 paymentShow this dayOpen in calendar');
     expect(square('2026-12-09').dataset.level).toBe('3');
     expect(square('2026-12-09').getAttribute('aria-label')).toBe('Wed, Dec 9, $191.37 in 2 payments');
     expect(square('2026-12-10').getAttribute('aria-label')).toBe('Thu, Dec 10, Nothing went out');
@@ -87,7 +87,7 @@ describe('Day by day', () => {
   it('a press chooses a day, and its two buttons lead on', async () => {
     await draw('2026-12', '3m');
     await act(async () => square('2026-12-09').click());
-    expect(reading()).toMatch(/^Wed, Dec 9\$191\.37 in 2 payments/);
+    expect(reading()).toMatch(/^Wed, Dec 9 \$191\.37 in 2 payments/);
     expect(pressedDays()).toEqual(['2026-12-09']);
     expect(leads).toEqual([]);
     await act(async () => button('Show this day')?.click());
@@ -99,13 +99,13 @@ describe('Day by day', () => {
   it('a day with nothing still opens in the calendar, but there are no lines to show', async () => {
     await draw('2026-12', '3m');
     await act(async () => square('2026-12-10').click());
-    expect(reading()).toBe('Thu, Dec 10Nothing went outOpen in calendar');
+    expect(reading()).toBe('Thu, Dec 10 Nothing went outOpen in calendar');
   });
 
   it('the mouse only reads a day out. When it leaves, the chosen day is back', async () => {
     await draw('2026-12', '3m');
     await mouse(square('2026-10-27'), 'pointerover');
-    expect(reading()).toMatch(/^Tue, Oct 27\$225\.00 in 1 payment/);
+    expect(reading()).toMatch(/^Tue, Oct 27 \$225\.00 in 1 payment/);
     expect(pressedDays()).toEqual(['2026-12-30']);
     await mouse(square('2026-10-27'), 'pointerout');
     expect(reading()).toMatch(/^Wed, Dec 30/);
@@ -150,9 +150,9 @@ describe('Day by day', () => {
 
   it('the biggest days stand beside it, and a press chooses one', async () => {
     await draw('2026-12', '3m');
-    const list = host.querySelector('.finance-squares-biggest');
+    const list = host.querySelector('.finance-beside');
     expect(words(list?.querySelector('p'))).toBe('The five biggest days');
-    expect([...(list?.querySelectorAll('li') ?? [])].map(words)).toEqual(['Thu, Oct 1 $1,544.51', 'Sun, Nov 1 $1,450.00', 'Tue, Dec 1 $1,450.00', 'Tue, Oct 27 $225.00', 'Mon, Dec 21 $219.98']);
+    expect([...(list?.querySelectorAll('li') ?? [])].map(words)).toEqual(['Thu, Oct 1$1,544.51', 'Sun, Nov 1$1,450.00', 'Tue, Dec 1$1,450.00', 'Tue, Oct 27$225.00', 'Mon, Dec 21$219.98']);
     await act(async () => list?.querySelector('button')?.click());
     expect(reading()).toMatch(/^Thu, Oct 1/);
   });
@@ -162,7 +162,7 @@ describe('Day by day', () => {
     await act(async () => square('2026-12-09').click());
     await draw('2026-10', 'month');
     expect(reading()).toMatch(/^Tue, Oct 27/);
-    expect(words(host.querySelector('.finance-squares-biggest p'))).toBe('The biggest days');
+    expect(words(host.querySelector('.finance-beside p'))).toBe('The biggest days');
   });
 
   it('begins with the day that the list shows', async () => {
@@ -173,7 +173,7 @@ describe('Day by day', () => {
   it('a time in which nothing went out says so and draws nothing', async () => {
     spent = {};
     await draw('2026-12', '3m');
-    expect(words(host)).toBe('Nothing went out in this time.');
+    expect(words(host)).toBe('Nothing went out from Oct to Dec 2026.');
     expect(host.querySelector('button')).toBeNull();
   });
 });

@@ -2,32 +2,26 @@
 @layer components {
   .finance-squares {
     /* The ink of the numbers in the sheet changes its side where the square gets dark. */
-    --square-3: 46%;
     --square-3-ink: var(--pal-text);
-    --square-4: 68%;
     /* The air around a square belongs to it, so a press between two squares is never lost. */
     --square-air: 1.5px;
     --square-least: 0px;
     --square-names: 1.875rem;
   }
+  /* In the dark the two strongest are a little stronger, or nobody could read the numbers on them. */
   body[data-active-mode='dark'] .finance-squares {
-    --square-3: 54%;
+    --ink-3: color-mix(in srgb, var(--pal-text) 54%, var(--pal-card));
+    --ink-4: color-mix(in srgb, var(--pal-text) 76%, var(--pal-card));
     --square-3-ink: var(--pal-card);
-    --square-4: 76%;
   }
   .finance-squares[data-period='year'] {
     --square-air: 1px;
-  }
-  /* Ends the first line on a phone, see below. */
-  .finance-squares-reading > i {
-    display: none;
   }
   .finance-squares-parts {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: start;
     gap: 14px 28px;
-    margin-top: 10px;
   }
   .finance-squares[data-period='year'] > .finance-squares-parts {
     grid-template-columns: minmax(0, 1fr);
@@ -106,26 +100,26 @@
     z-index: -1;
     inset: var(--square-air);
     border-radius: 3px;
-    background: var(--faint);
+    background: var(--ink-0);
   }
   button.finance-square:focus-visible {
     outline-offset: -1px;
   }
   .finance-square[data-level='1']::before,
   .finance-squares-key > [data-level='1'] {
-    background: color-mix(in srgb, var(--pal-text) 15%, var(--pal-card));
+    background: var(--ink-1);
   }
   .finance-square[data-level='2']::before,
   .finance-squares-key > [data-level='2'] {
-    background: color-mix(in srgb, var(--pal-text) 29%, var(--pal-card));
+    background: var(--ink-2);
   }
   .finance-square[data-level='3']::before,
   .finance-squares-key > [data-level='3'] {
-    background: color-mix(in srgb, var(--pal-text) var(--square-3), var(--pal-card));
+    background: var(--ink-3);
   }
   .finance-square[data-level='4']::before,
   .finance-squares-key > [data-level='4'] {
-    background: color-mix(in srgb, var(--pal-text) var(--square-4), var(--pal-card));
+    background: var(--ink-4);
   }
   button.finance-square[data-level='3'] {
     color: var(--square-3-ink);
@@ -135,11 +129,11 @@
   }
   @media (hover: hover) {
     button.finance-square:hover::before {
-      border: 1px solid var(--pal-outline);
+      border: 1px solid var(--ink-out);
     }
   }
   button.finance-square[aria-pressed='true']::before {
-    border: 2px solid var(--pal-text);
+    border: 2px solid var(--ink-chosen);
   }
   .finance-squares-key {
     display: flex;
@@ -154,7 +148,7 @@
     width: 11px;
     height: 11px;
     border-radius: 2px;
-    background: var(--faint);
+    background: var(--ink-0);
   }
   .finance-squares-key > span:first-child {
     margin-inline-end: 4px;
@@ -164,58 +158,22 @@
   }
 
   /* ---------- The biggest days beside them ---------- */
-  .finance-squares-biggest {
+  .finance-squares-parts > .finance-beside {
     max-width: 20rem;
-    font-size: var(--text-ui);
-    line-height: var(--text-ui--line-height);
-  }
-  .finance-squares-biggest > p {
-    margin: 0;
-    padding: 5px 8px;
-    color: var(--pal-text-muted);
-  }
-  .finance-squares-biggest > ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .finance-squares-biggest > ul > li {
-    border-top: 1px solid var(--hair);
-  }
-  .finance-squares-biggest button {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    width: 100%;
-    min-height: 31px;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  @media (hover: hover) {
-    .finance-squares-biggest button:hover {
-      background: var(--wash);
-    }
-  }
-  .finance-squares-biggest button[aria-pressed='true'] {
-    background: var(--faint);
   }
   /* Below a year they stand in one row. */
-  .finance-squares[data-period='year'] .finance-squares-biggest {
+  .finance-squares[data-period='year'] .finance-beside {
     max-width: none;
   }
-  .finance-squares[data-period='year'] .finance-squares-biggest > ul {
+  .finance-squares[data-period='year'] .finance-beside > ul {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    border-top: 1px solid var(--hair);
   }
-  .finance-squares[data-period='year'] .finance-squares-biggest button {
+  .finance-squares[data-period='year'] .finance-beside li {
+    border: 0;
+  }
+  .finance-squares[data-period='year'] .finance-beside button {
     flex-direction: column;
     align-items: flex-start;
     gap: 0;
@@ -225,12 +183,11 @@
     .finance-squares-parts {
       grid-template-columns: minmax(0, 1fr);
     }
-    .finance-squares-biggest {
+    .finance-squares-parts > .finance-beside {
       display: none;
     }
-    /* The day has the first line and the buttons have the second, so nothing below moves from one day to the next. */
-    .finance-squares-reading > i {
-      display: block;
+    /* The day has the first line to itself and the amount the second, as in the other charts. */
+    .finance-squares > .finance-reading > p > span:first-child {
       flex-basis: 100%;
     }
   }
@@ -241,9 +198,6 @@
   @layer components {
     .finance-squares {
       --square-least: 2.5rem;
-    }
-    .finance-squares-biggest button {
-      min-height: 40px;
     }
   }
 }

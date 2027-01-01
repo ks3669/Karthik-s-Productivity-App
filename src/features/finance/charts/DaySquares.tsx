@@ -2,7 +2,9 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSS
 import { daysOf } from '../../../domain/finance/find';
 import type { Day, DaySquare, Stretch } from '../../../domain/finance/types';
 import { linesOfDay } from '../shown';
-import { count, dollars, monthOf, monthShort, weekdayWords } from '../words';
+import { count, dollars, inTime, monthOf, monthShort, weekdayWords } from '../words';
+import { Beside } from './card/Beside';
+import { Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
 import { farOf, squarePlaces } from './squarePlaces';
 import './daySquares.css';
@@ -27,6 +29,11 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
     setPointed('');
   }, []);
   const lead = (day: Day) => onLead(linesOfDay({ day }));
+  /** Chooses a day, and the keyboard goes there. */
+  const goTo = (day: Day) => {
+    choose(day);
+    whole.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus();
+  };
 
   const step = (event: KeyboardEvent) => {
     if (!at) return;
@@ -36,25 +43,19 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
       const far = farOf(event.key, stretch.period === 'month');
       if (far === undefined) return;
       const to = days[Math.min(days.length - 1, Math.max(0, days.indexOf(at) + far))];
-      if (to) {
-        choose(to.day);
-        whole.current?.querySelector<HTMLElement>(`[data-day="${to.day}"]`)?.focus();
-      }
+      if (to) goTo(to.day);
     }
     event.preventDefault();
   };
 
-  if (!at) return <p className="finance-reading">Nothing went out in this time.</p>;
+  if (!at) return <p className="finance-quiet">Nothing went out {inTime(stretch.months)}.</p>;
   const read = days.find(({ day }) => day === pointed) ?? at;
   return (
     <div ref={whole} className="finance-squares" data-period={stretch.period}>
-      <p className="finance-reading finance-squares-reading">
-        <span><strong>{weekdayWords(read.day)}</strong></span>
-        <span>{amountWords(read)}</span>
-        <i />
+      <Reading words={<><span><strong>{weekdayWords(read.day)}</strong></span>{' '}<span>{amountWords(read)}</span></>}>
         {read.out > 0 && <button type="button" className="btn plain is-strong" onClick={() => lead(read.day)}>Show this day</button>}
         <button type="button" className="btn plain is-strong" onClick={() => onDay(read.day)}>Open in calendar</button>
-      </p>
+      </Reading>
       <div className="finance-squares-parts">
         <div>
           <Squares days={days} stretch={stretch} chosen={at.day} onChoose={choose} onPoint={setPointed} onKeyDown={step} />
@@ -64,10 +65,13 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
             <span>Most</span>
           </p>
         </div>
-        <Biggest days={biggest} chosen={at.day} onChoose={(day) => {
-          choose(day);
-          whole.current?.querySelector(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-        }} />
+        <Beside
+          heading={biggest.length === 5 ? 'The five biggest days' : biggest.length === 1 ? 'The biggest day' : 'The biggest days'}
+          rows={biggest.map(({ day, out }) => ({ key: day, name: weekdayWords(day), amount: out }))}
+          chosen={at.day}
+          onPress={goTo}
+          onPoint={(day) => setPointed(day ?? '')}
+        />
       </div>
     </div>
   );
@@ -169,22 +173,3 @@ const Square = memo(function Square({ day, square, isSheet, isChosen, row, colum
     </button>
   );
 });
-
-/** Beside the squares on a computer: the days that were dear, in the order of their amount. */
-function Biggest({ days, chosen, onChoose }: { days: DaySquare[]; chosen: Day; onChoose: (day: Day) => void }) {
-  const words = days.length === 5 ? 'The five biggest days' : days.length === 1 ? 'The biggest day' : 'The biggest days';
-  return (
-    <div className="finance-squares-biggest">
-      <p>{words}</p>
-      <ul>
-        {days.map(({ day, out }) => (
-          <li key={day}>
-            <button type="button" aria-pressed={day === chosen} onClick={() => onChoose(day)}>
-              <span>{weekdayWords(day)}</span> <span className="finance-number">{dollars(out)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

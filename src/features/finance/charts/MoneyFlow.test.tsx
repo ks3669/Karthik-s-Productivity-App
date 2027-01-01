@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Flow, StretchSum } from '../../../domain/finance/types';
 import { ALL, type Only } from '../shown';
+import { shareWords } from '../words';
 import type { ChartProps } from './card/types';
 import { flowPlaces } from './flowPlaces';
 
@@ -101,7 +102,7 @@ describe('where everything of the flow stands', () => {
 describe('Money flow', () => {
   it('says all three sums, and names both sides', async () => {
     await draw();
-    expect(reading()).toBe('$15,080.52 came in$9,291.85 went out$5,788.67 is left');
+    expect(reading()).toBe('$15,080.52 came in $9,291.85 went out $5,788.67 is left');
     const [from, to] = [...host.querySelectorAll('ul')].map((side) => [...side.querySelectorAll('.finance-flow-end')].map(words));
     expect(from).toEqual(['Brightwater Logistics $15,038.52', 'Sam Example $42']);
     expect(to).toEqual(['Housing $4,350', 'Groceries $1,927', 'No category $2,051', 'Everything else $964', 'Left $5,789']);
@@ -128,7 +129,7 @@ describe('Money flow', () => {
     expect(ends().filter((one) => one.tabIndex === 0)).toHaveLength(1);
     await act(async () => ends().find((one) => one.tabIndex === 0)?.focus());
     expect(active()).toBe('Housing');
-    expect(reading()).toBe('Housing $4,350.0047% of what went out');
+    expect(reading()).toBe('Housing $4,350.00 47% of what went out');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Housing, $4,350.00, 47% of what went out');
     await press('ArrowDown');
     expect(active()).toBe('Groceries');
@@ -138,9 +139,9 @@ describe('Money flow', () => {
     expect(active()).toBe('Everything else');
     // Across it goes to the end at about the same height, and that is the big one.
     await press('ArrowLeft');
-    expect(reading()).toBe('Brightwater Logistics $15,038.5299% of what came in');
+    expect(reading()).toBe(`Brightwater Logistics $15,038.52 ${shareWords(1_503_852 / 1_508_052)} of what came in`);
     await press('ArrowDown');
-    expect(reading()).toBe('Sam Example $42.00less than 1% of what came in');
+    expect(reading()).toBe('Sam Example $42.00 <1% of what came in');
     await press('ArrowRight');
     expect(active()).toBe('Everything else');
     await act(async () => (document.activeElement as HTMLElement).blur());
@@ -156,7 +157,7 @@ describe('Money flow', () => {
     };
     sum = { in: 200_000, out: 300_000, left: -100_000 };
     await draw();
-    expect(reading()).toBe('$2,000.00 came in$3,000.00 went out$1,000.00 more than came in');
+    expect(reading()).toBe('$2,000.00 came in $3,000.00 went out $1,000.00 more than came in');
     expect(words(host.querySelector('ul'))).toContain('From before $1,000');
     expect(end('From before')).toBeUndefined();
   });
@@ -165,7 +166,7 @@ describe('Money flow', () => {
     flow = { total: 0, sources: [], uses: [] };
     sum = { in: 0, out: 0, left: 0 };
     await draw();
-    expect(words(host)).toBe('Nothing came in or went out in this time.');
+    expect(words(host)).toBe('Nothing came in or went out from Oct to Dec 2026.');
     expect(host.querySelector('svg, button')).toBeNull();
   });
 });

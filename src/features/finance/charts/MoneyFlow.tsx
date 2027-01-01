@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react';
 import { flowOf, stretchSum } from '../../../domain/finance/find';
-import type { Cents, Flow, FlowEnd, StretchSum } from '../../../domain/finance/types';
+import type { Flow, FlowEnd, StretchSum } from '../../../domain/finance/types';
 import { linesOfEnd, type Only } from '../shown';
-import { dollars, roughly } from '../words';
+import { dollars, inTime, shareWords, wholeDollars } from '../words';
+import { Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
 import { band, flowPlaces, type EndPlace } from './flowPlaces';
 import './moneyFlow.css';
@@ -18,21 +19,14 @@ const needsRoom = () => window.matchMedia?.(NEEDS_ROOM).matches ?? false;
 
 const keyOfEnd = ({ kind, label }: FlowEnd) => `${kind} ${label}`;
 const isIn = ({ kind }: FlowEnd) => kind === 'source' || kind === 'left';
-/** Beside a name there is no room for cents. */
-const short = (amount: Cents) => (amount < 100 ? dollars(amount) : roughly(amount, 0));
+/** Beside a name there is no room for cents, but what is less than a dollar has nothing else. */
+const short = (amount: number) => (amount < 100 ? dollars(amount) : wholeDollars(amount));
 const isSame = (one: Only | null, other: Only | null) => one !== null && JSON.stringify(one) === JSON.stringify(other);
 
-/** '47%'. Something that is there is never 0%, and only all of it is 100%. */
-function percent(part: Cents, all: Cents): string {
-  const share = (part / all) * 100;
-  if (share < 1) return 'less than 1%';
-  return `${share < 100 ? Math.min(99, Math.round(share)) : 100}%`;
-}
-
 /** What one end says beside its name and amount. */
-function shareWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
+function aboutWords({ kind, amount }: FlowEnd, sum: StretchSum): string {
   if (kind === 'from before') return 'more went out than came in';
-  return kind === 'use' ? `${percent(amount, sum.out)} of what went out` : `${percent(amount, sum.in)} of what came in`;
+  return kind === 'use' ? `${shareWords(amount / sum.out)} of what went out` : `${shareWords(amount / sum.in)} of what came in`;
 }
 
 /** Money flow: where the money came from, all of it in the middle, where it went, and what is left. */
@@ -44,50 +38,46 @@ export function MoneyFlow({ rows, stretch, shown, onLead }: ChartProps) {
   /** What the mouse or the keyboard points at. */
   const [at, setAt] = useState('');
 
-  if (flow.total <= 0) return <p className="finance-reading">Nothing came in or went out in this time.</p>;
+  if (flow.total <= 0) return <p className="finance-quiet">Nothing came in or went out {inTime(stretch.months)}.</p>;
   const all = [...flow.sources, ...flow.uses];
   const pointed = all.find((end) => keyOfEnd(end) === at);
   return (
-    <>
-      <Reading end={pointed} sum={sum} />
-      <div className="finance-flow">
-        <div className="finance-flow-heads" aria-hidden="true">
-          <span>Came from</span>
-          <span>Went to</span>
-        </div>
-        <div className="finance-flow-drawing" style={{ height: `${places.height / 16}rem` }}>
-          <Bands places={places.sources} height={places.height} side="from" at={at} />
-          <Bands places={places.uses} height={places.height} side="to" at={at} />
-          <i
-            className="finance-flow-all"
-            style={{ top: `${(places.middle.from / places.height) * 100}%`, bottom: `${(1 - places.middle.to / places.height) * 100}%` }}
-          />
-          <Ends {...{ places, flow, sum, at, onLead }} only={shown.only} onPoint={setAt} />
-        </div>
+    <div className="finance-flow">
+      <Reading words={pointed ? <EndWords end={pointed} sum={sum} /> : <AllWords sum={sum} />} />
+      <div className="finance-flow-heads" aria-hidden="true">
+        <span>Came from</span>
+        <span>Went to</span>
       </div>
-    </>
+      <div className="finance-flow-drawing" style={{ height: `${places.height / 16}rem` }}>
+        <Bands places={places.sources} height={places.height} side="from" at={at} />
+        <Bands places={places.uses} height={places.height} side="to" at={at} />
+        <i
+          className="finance-flow-all"
+          style={{ top: `${(places.middle.from / places.height) * 100}%`, bottom: `${(1 - places.middle.to / places.height) * 100}%` }}
+        />
+        <Ends {...{ places, flow, sum, at, onLead }} only={shown.only} onPoint={setAt} />
+      </div>
+    </div>
   );
 }
 
-/** The line above the drawing: all three sums, or the end that is pointed at. */
-function Reading({ end, sum }: { end: FlowEnd | undefined; sum: StretchSum }) {
-  if (end) {
-    return (
-      <p className="finance-reading finance-flow-reading">
-        <span><strong>{end.label}</strong> {dollars(end.amount)}</span>
-        <span>{shareWords(end, sum)}</span>
-      </p>
-    );
-  }
-  return (
-    <p className="finance-reading finance-flow-reading">
-      <span><strong>{dollars(sum.in)}</strong> came in</span>
-      <span><strong>{dollars(sum.out)}</strong> went out</span>
-      {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> is left</span>}
-      {sum.left < 0 && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
-    </p>
-  );
-}
+/** The line above the drawing while an end is pointed at. */
+const EndWords = ({ end, sum }: { end: FlowEnd; sum: StretchSum }) => (
+  <>
+    <span><strong>{end.label}</strong> {dollars(end.amount)}</span>{' '}
+    <span>{aboutWords(end, sum)}</span>
+  </>
+);
+
+/** And otherwise all three sums. */
+const AllWords = ({ sum }: { sum: StretchSum }) => (
+  <>
+    <span><strong>{dollars(sum.in)}</strong> came in</span>{' '}
+    <span><strong>{dollars(sum.out)}</strong> went out</span>{' '}
+    {sum.left > 0 && <span><strong>{dollars(sum.left)}</strong> is left</span>}
+    {sum.left < 0 && <span><strong>{dollars(-sum.left)}</strong> more than came in</span>}
+  </>
+);
 
 /** The soft bands between the ends of one side and the middle. */
 function Bands({ places, height, side, at }: { places: EndPlace[]; height: number; side: 'from' | 'to'; at: string }) {
@@ -175,7 +165,7 @@ function Ends({ places, flow, sum, only, at, onPoint, onLead }: EndsProps) {
           {...shared}
           type="button"
           data-end={key}
-          aria-label={`${end.label}, ${dollars(end.amount)}, ${shareWords(end, sum)}`}
+          aria-label={`${end.label}, ${dollars(end.amount)}, ${aboutWords(end, sum)}`}
           aria-pressed={isOn}
           tabIndex={end === stop ? 0 : -1}
           onFocus={() => {
