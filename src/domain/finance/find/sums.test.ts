@@ -4,11 +4,12 @@ import { dayByDay, monthByMonth, monthsOf, thisMonth, whatComesBack, whereItWent
 import { daysIn, monthPlus } from './days';
 import { dice, line, madeUpAccount } from './madeUp.test.help';
 import { everySeries, findSeries } from './series';
+import { stretchOf } from './period';
 import { countedAs, monthSums, sidesOf } from './sums';
 
 /** What the lines behind 'In', 'Out' and each category add up to. */
 function listed(rows: Transaction[], month: string) {
-  const sideOf = sidesOf(rows, month);
+  const sideOf = sidesOf(rows, stretchOf(month, 'month'));
   const sum = { month, in: 0, out: 0, byCategory: {} as Partial<Record<Category, number>> };
   for (const row of rows.filter(({ date }) => date.startsWith(month))) {
     const side = sideOf(row);
@@ -62,13 +63,13 @@ describe('what counts as in, as out, and as neither', () => {
     const rows = [line('2026-12-02', 'TARGET 1234', -2000, 'Shopping'), line('2026-12-09', 'TARGET 1234', 10000, 'Shopping'), line('2026-12-03', 'H-E-B #1', -4000, 'Groceries')];
     expect(monthSums(rows)).toEqual([{ month: '2026-12', in: 8000, out: 4000, byCategory: { Groceries: 4000 } }]);
     expect(listed(rows, '2026-12')).toEqual(monthSums(rows)[0]);
-    const sideOf = sidesOf(rows, '2026-12');
+    const sideOf = sidesOf(rows, stretchOf('2026-12', 'month'));
     expect(rows.map(row => sideOf(row).as)).toEqual(['in', 'in', 'out']);
     const takenBack = [line('2026-12-04', 'ACME PAYROLL', -1500, 'Income'), line('2026-12-05', 'UNKNOWN THING', -700)];
     expect(listed(takenBack, '2026-12')).toEqual({ month: '2026-12', in: 0, out: 2200, byCategory: { Unclear: 2200 } });
     expect(monthSums(takenBack)[0]).toEqual(listed(takenBack, '2026-12'));
     // another month has its own sums
-    expect(sidesOf([...rows, line('2026-11-02', 'TARGET 1234', -90000, 'Shopping')], '2026-12')(rows[0]!).as).toBe('in');
+    expect(sidesOf([...rows, line('2026-11-02', 'TARGET 1234', -90000, 'Shopping')], stretchOf('2026-12', 'month'))(rows[0]!).as).toBe('in');
   });
   it('has the same lines and sums in 40 made-up accounts where a third of the money goes the other way', () => {
     let turned = 0;
@@ -77,7 +78,7 @@ describe('what counts as in, as out, and as neither', () => {
       const rows = madeUpAccount(seed, '2026-07-01', '2026-12-31', { known: 0.8 }).rows.map(row => (roll.chance(0.33) ? { ...row, amount: -row.amount } : row));
       for (const sum of monthSums(rows)) {
         expect(listed(rows, sum.month)).toEqual(sum);
-        const sideOf = sidesOf(rows, sum.month);
+        const sideOf = sidesOf(rows, stretchOf(sum.month, 'month'));
         if (rows.some(row => row.date.startsWith(sum.month) && sideOf(row).as !== countedAs(row).as)) turned++;
       }
     }
