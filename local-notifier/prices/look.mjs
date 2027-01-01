@@ -10,7 +10,7 @@
  *
  * @param {{ name?: string, site?: string }} ask  What `isAsk` in `answer.mjs` takes.
  * @param {{ get: Get }} tools  How pages are asked for. The server gives the real one, tests give saved pages.
- * @returns {Promise<object>}  What `isAnswer` in `answer.mjs` takes, and never 'later'.
+ * @returns {Promise<object>}  What `isLooked` in `answer.mjs` takes. The server adds the moment it was read.
  */
 export async function lookFor(ask, { get }) {
   // A stand-in until the reader is written: it asks nothing and finds nothing.
