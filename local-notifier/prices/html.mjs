@@ -1,0 +1,196 @@
+/**
+ * Reads the source of a web page into what a person sees of it: pieces of text, links, and the names it gives itself.
+ * It walks through the source once from the front to the end, so that no page, however odd, can keep it busy for long.
+ *
+ * @typedef {{ href: string, words: string }} Link
+ * @typedef {{ title: string, names: string[], links: Link[], blocks: string[] }} Seen
+ *   `names` is what the page says it is called, beside its title. A block is the text of one paragraph, heading or
+ *   button; a line break inside of it is '\n'.
+ */
+
+/** More than this of one page is not read. */
+const LONGEST = 3_000_000;
+
+/** What nobody reads on the page. Everything up to its end is left out. */
+const UNSEEN = new Set(['script', 'style', 'noscript', 'svg', 'template', 'textarea', 'iframe', 'select', 'object', 'video', 'audio', 'canvas', 'math']);
+/** What stands inside of a sentence. Everything else begins a new piece of text. */
+const INLINE = new Set(['a', 'abbr', 'acronym', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd',
+  'label', 'mark', 'nobr', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr']);
+
+const SIGNS = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', zwnj: '', zwj: '', shy: '',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', minus: '−', hellip: '…', bull: '•', middot: '·',
+  reg: '®', trade: '™', copy: '©', cent: '¢', pound: '£', euro: '€', yen: '¥', times: '×', dagger: '†', Dagger: '‡',
+  frac12: '½', frac14: '¼', eacute: 'é', egrave: 'è', ntilde: 'ñ', uuml: 'ü', ouml: 'ö', auml: 'ä', dollar: '$', percnt: '%',
+  num: '#', ast: '*', plus: '+', lpar: '(', rpar: ')', comma: ',', period: '.', colon: ':', excl: '!', quest: '?', sol: '/'
+};
+
+const fromCode = (code) => (code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '');
+
+/** '&amp;' and the like as the signs they stand for. */
+export const decode = (text) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]{2,8}\d{0,2}));?/gi, (whole, hex, number, name) => {
+  if (hex) return fromCode(parseInt(hex, 16));
+  if (number) return fromCode(Number(number));
+  return Object.hasOwn(SIGNS, name) ? SIGNS[name] : whole;
+});
+
+/** Spaces of every kind as one plain space, and signs that nobody can see taken out. */
+export const tidy = (text) => text.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Where a tag ends. A '>' inside of quotes does not end it. */
+function endOfTag(html, from) {
+  let quote = '';
+  for (let at = from; at < html.length; at++) {
+    const sign = html[at];
+    if (quote) {
+      if (sign === quote) quote = '';
+    } else if (sign === '>') return at;
+    else if ((sign === '"' || sign === "'") && html[at - 1] === '=') quote = sign;
+  }
+  return html.length;
+}
+
+function attributesIn(tag) {
+  const all = {};
+  for (const [, name, double, single, bare] of tag.matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    all[name.toLowerCase()] ??= decode(double ?? single ?? bare ?? '');
+  }
+  return all;
+}
+
+const ORGANISATION = /(?:Organization|Corporation|Business|Store|Restaurant|Club|Gym|Location|Airline|WebSite|Brand|Service)$/;
+
+/** The names of the business itself in the data that a page carries for search engines. */
+function namesInData(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const top = [data].flat().flatMap((one) => [one, one?.['@graph'] ?? []].flat());
+  const named = [...top, ...top.map((one) => one?.publisher)].flat()
+    .filter((one) => one && typeof one === 'object' && [one['@type']].flat().some((type) => ORGANISATION.test(type)));
+  return named.flatMap((one) => [one.name, one.alternateName].flat()).filter((name) => typeof name === 'string').map((name) => tidy(decode(name)));
+}
+
+/** Collects the text of the page piece by piece. */
+class Text {
+  blocks = [];
+  piece = '';
+  link = null;
+  /** True just after '</span>', when nothing has come since. */
+  isJustClosed = false;
+  raised = null;
+
+  add(text) {
+    if (this.raised !== null) this.raised += text;
+    else {
+      // Two labels side by side look apart on the page, though nothing stands between them in the source.
+      if (this.isJustClosed && /[\p{L}\p{N}%][\p{L}\p{N}%]$/u.test(this.piece) && /^[\p{L}\p{N}$]{2}/u.test(text)) this.piece += ' ';
+      this.piece += text;
+      if (this.link) this.link.words += text;
+    }
+    this.isJustClosed = false;
+  }
+
+  /** A raised number is the cents of a price, or the number of a footnote, which is no part of the sentence. */
+  endRaised() {
+    const text = tidy(this.raised ?? '');
+    this.raised = null;
+    if (/^\d\d$/.test(text) && /[$€£]\s?\d+$/.test(this.piece)) this.add(`.${text}`);
+    else if (!/^[\d*†‡§,\s()[\]]{1,6}$/.test(text)) this.add(text);
+  }
+
+  endPiece() {
+    if (this.raised !== null) this.endRaised();
+    const lines = this.piece.split('\n').map(tidy).filter(Boolean);
+    if (lines.length) this.blocks.push(lines.join('\n'));
+    this.piece = '';
+    this.isJustClosed = false;
+  }
+}
+
+/** What the head of a page says about itself goes into `seen`. */
+function readMeta(tag, seen) {
+  const { property, name, content } = attributesIn(tag);
+  if (content && /^(?:og:site_name|application-name)$/i.test(property ?? name ?? '')) seen.names.push(tidy(content));
+}
+
+function openTag(name, tag, text, seen) {
+  if (name === 'meta') readMeta(tag, seen);
+  else if (name === 'br') text.piece += '\n';
+  else if (!INLINE.has(name)) text.endPiece();
+  if (name === 'a') {
+    const { href, 'aria-label': label } = attributesIn(tag);
+    text.link = href === undefined ? null : { href: href.trim(), words: '', label: label ?? '' };
+    if (text.link) seen.links.push(text.link);
+  } else if (name === 'sup' && text.raised === null) text.raised = '';
+}
+
+function closeTag(name, text) {
+  if (name === 'a') text.link = null;
+  if (name === 'sup' && text.raised !== null) text.endRaised();
+  if (!INLINE.has(name)) text.endPiece();
+  else if (name === 'span') text.isJustClosed = true;
+}
+
+/** Goes past a part that nobody reads, and gives where it ends. Its text comes back for the two kinds that say a name. */
+function skip(html, name, from) {
+  const end = new RegExp(`</${name}[\\s/>]`, 'gi');
+  end.lastIndex = from;
+  const found = end.exec(html);
+  const stop = found ? found.index : html.length;
+  return { text: html.slice(from, stop), next: found ? endOfTag(html, stop) + 1 : html.length };
+}
+
+/** Where to go on behind a '<' that begins no tag: after a note of the page's makers, or right behind it. */
+function afterNoTag(html, open) {
+  if (html.startsWith('<!--', open)) {
+    const end = html.indexOf('-->', open + 4);
+    return end < 0 ? html.length : end + 3;
+  }
+  return html[open + 1] === '!' || html[open + 1] === '?' ? endOfTag(html, open) + 1 : open + 1;
+}
+
+/**
+ * @param {string} source
+ * @returns {Seen}
+ */
+export function readHtml(source) {
+  const html = source.slice(0, LONGEST).replace(/\r/g, '');
+  const seen = { title: '', names: [], links: [], blocks: [] };
+  const text = new Text();
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf('<', at);
+    const plain = html.slice(at, open < 0 ? html.length : open);
+    // A line break in the source is only a space. Those of the page itself come from '<br>'.
+    if (plain) text.add(decode(plain.replace(/\n/g, ' ')));
+    if (open < 0) break;
+    const name = /^<\/?([a-z][a-z0-9-]*)/i.exec(html.slice(open, open + 40))?.[1].toLowerCase();
+    if (!name) {
+      at = afterNoTag(html, open);
+      if (at === open + 1) text.add('<');
+      continue;
+    }
+    const end = endOfTag(html, open);
+    const tag = html.slice(open + name.length + 1, end);
+    at = end + 1;
+    if (html[open + 1] === '/') closeTag(name, text);
+    else if (UNSEEN.has(name) || name === 'title') {
+      if (tag.endsWith('/') && name !== 'script') continue;
+      const { text: inside, next } = skip(html, name, at);
+      at = next;
+      if (name === 'title') seen.title ||= tidy(decode(inside));
+      else if (name === 'script' && /ld\+json/i.test(tag)) seen.names.push(...namesInData(inside));
+    } else openTag(name, tag, text, seen);
+  }
+  text.endPiece();
+  return {
+    title: seen.title,
+    names: [...new Set(seen.names.filter(Boolean))],
+    links: seen.links.map(({ href, words, label }) => ({ href, words: tidy(words || label).slice(0, 120) })),
+    blocks: text.blocks
+  };
+}

@@ -1,3 +1,72 @@
+import { MOST, isLooked } from './answer.mjs';
+import { makeAsker } from './asker.mjs';
+import { readHtml } from './html.mjs';
+import { companyOf } from './names.mjs';
+import { offersFrom } from './offers.mjs';
+import { TELLING, guessesFor, inOrder, keyOf, linksIn } from './pages.mjs';
+import { findSite, isPage } from './site.mjs';
+
+/** So many pages are asked for at the same moment. What they link to can still be read after them. */
+const AT_ONCE = 4;
+/** A company has many hosts. Each costs a call for its rules, so only few of them are looked at beside the first. */
+const MOST_HOSTS = 3;
+const NO_SITE = { state: 'no-site' };
+
+/** The next pages to ask for: the best ones whose host allows it. It learns the rules of a new host when one is worth it. */
+async function nextOf(picks, most, asker, hosts) {
+  const next = [];
+  for (const pick of picks) {
+    if (next.length === most || asker.left() <= next.length) break;
+    const { host } = new URL(pick.url);
+    if (!asker.knows(pick.url)) {
+      // One call for the rules and one for the page.
+      if (hosts.size >= MOST_HOSTS || asker.left() < next.length + 2) continue;
+      hosts.add(host);
+    }
+    if ((await asker.rulesOf(pick.url)).mayRead(pick.url)) next.push(pick);
+  }
+  return next;
+}
+
+/** True when the address where a page ended may be read too. A site can send on to a part of it that its rules forbid. */
+const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && (await asker.rulesOf(url)).mayRead(url);
+
+/** Reads the front page and the best pages it leads to. */
+async function readPages(home, asker) {
+  const site = companyOf(new URL(home.url).hostname);
+  const pages = [{ url: home.url, seen: home.seen }];
+  const known = new Set([home.url, home.asked].map(keyOf));
+  const hosts = new Set([home.url, home.asked].map((url) => new URL(url).host));
+  const links = linksIn(home.seen, home.url);
+  const fronts = [home.asked, home.url].filter((url) => companyOf(new URL(url).hostname) === site);
+  let picks = [...links, ...guessesFor(fronts, links)];
+  while (pages.length < MOST.pages && asker.left() > 0) {
+    const next = await nextOf(inOrder(picks, known), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
+    if (!next.length) break;
+    next.forEach(({ url }) => known.add(keyOf(url)));
+    const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));
+    for (const answer of answers) {
+      const end = keyOf(answer.url);
+      const isSame = pages.some(({ url }) => keyOf(url) === end);
+      if (!isPage(answer) || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
+      const seen = readHtml(answer.text);
+      pages.push({ url: answer.url, seen });
+      known.add(end);
+      picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
+    }
+  }
+  return { site, pages };
+}
+
+async function look(ask, asker) {
+  const { home, refuses } = await findSite(ask, asker);
+  if (refuses) return { state: 'refuses', site: refuses };
+  if (!home) return NO_SITE;
+  const { site, pages } = await readPages(home, asker);
+  const offers = offersFrom(pages, site);
+  return offers.length ? { state: 'found', site, pages: pages.length, offers } : { state: 'nothing', site, pages: pages.length };
+}
+
 /**
  * Looks at a company's own pages for a lower price for a group of people, like students.
  * A plain program: it finds the company's website, picks a few pages about prices and reads their sentences.
@@ -13,6 +82,11 @@
  * @returns {Promise<object>}  What `isLooked` in `answer.mjs` takes. The server adds the moment it was read.
  */
 export async function lookFor(ask, { get }) {
-  // A stand-in until the reader is written: it asks nothing and finds nothing.
-  return ask && get ? { state: 'no-site' } : { state: 'no-site' };
+  try {
+    const looked = await look(ask, makeAsker(get));
+    return isLooked(looked) ? looked : NO_SITE;
+  } catch {
+    // A page nobody has thought of must never become an error on the screen.
+    return NO_SITE;
+  }
 }
