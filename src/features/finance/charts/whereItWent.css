@@ -68,6 +68,10 @@
     box-shadow: 0 0 0 1.5px var(--ink-chosen);
   }
   .finance-unnamed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--held-lines, none);
+    overflow: hidden;
     min-height: var(--held-note, 0);
     margin: 0;
     padding-top: 8px;

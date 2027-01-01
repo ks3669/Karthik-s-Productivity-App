@@ -140,8 +140,9 @@
     line-height: 1.25rem;
     font-variant-numeric: tabular-nums;
   }
+  /* After an import the words keep one width, so the buttons stay where they are when the categories arrive. */
   .finance-reading[data-near] {
-    grid-template-columns: minmax(0, max-content) auto;
+    grid-template-columns: var(--held-words, minmax(0, max-content)) auto;
     justify-content: start;
   }
   .finance-reading > p {

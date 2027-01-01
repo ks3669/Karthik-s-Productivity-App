@@ -211,6 +211,8 @@
   /* Three lines of words below the drawing of a phone. Nobody can tell before how many names have no room in it. */
   .finance-held {
     --held-note: calc(3.375rem + 8px);
+    --held-lines: 3;
+    --held-words: 25rem;
   }
   .finance-held .finance-line > .row-words {
     display: flex;

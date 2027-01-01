@@ -26,8 +26,6 @@ const sizeOf = (width: number): [number, number] => (width >= WIDE ? [Math.round
 const INK = [19, 15, 12.5, 10.5, 9, 8, 7, 6];
 /** Every box gives its last pixels to the line of paper beside it. So the drawing ends where its last box ends. */
 const withLine = ([width, height]: [number, number]): [number, number] => [width + GAP, height + GAP];
-/** How many of those that share a box the sentence below the drawing names. */
-const NAMED = 3;
 
 /** One box: a category, or a company inside it. */
 type One = Part | PartInside;
@@ -243,7 +241,7 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide,
       {!isWide && (
         <p className="finance-unnamed">
           {unnamed.length > 0 && <span aria-hidden="true">Too small to name above: <Amounts of={unnamed.map(({ one }) => one)} />. </span>}
-          {shared.length > 0 && <span>In {REST}: <Amounts of={shared.slice(0, NAMED)} />{(hasMore || shared.length > NAMED) && ' and smaller ones'}.</span>}
+          {shared.length > 0 && <span>In {REST}: <Amounts of={shared} />{hasMore && ' and smaller ones'}.</span>}
         </p>
       )}
     </div>
