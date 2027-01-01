@@ -140,9 +140,9 @@
     line-height: 1.25rem;
     font-variant-numeric: tabular-nums;
   }
-  /* The drawing has 60 % of the width when a list stands beside it. */
-  .finance-reading[data-list] {
-    grid-template-columns: 60% minmax(0, 1fr);
+  .finance-reading[data-near] {
+    grid-template-columns: minmax(0, max-content) auto;
+    justify-content: start;
   }
   .finance-reading > p {
     grid-area: 1 / 1;
@@ -279,8 +279,9 @@
     }
     /* Two lines for the words and one for the buttons, always. So a drawing never moves under a finger. */
     .finance-reading,
-    .finance-reading[data-list] {
+    .finance-reading[data-near] {
       grid-template: 1fr auto / minmax(0, 1fr);
+      justify-content: stretch;
       gap: 0;
     }
     .finance-reading > p {

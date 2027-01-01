@@ -5,12 +5,12 @@ import { dollars } from '../../words';
 interface ReadingProps {
   /** Short pieces, each in its own `span`. */
   words: ReactNode;
-  /** The words that need the most lines, where that can be more than two on a phone. Their room is always kept. */
+  /** The words that need the most room. It is always kept, so the buttons and the drawing stay where they are. */
   longest?: ReactNode;
   /** The buttons that lead on from here. */
   children?: ReactNode;
-  /** There is a list beside the drawing (`Beside`), and the buttons stand above it. */
-  hasList?: boolean;
+  /** On a computer the buttons stand right after the words, and not at the end of the line. */
+  isNear?: boolean;
 }
 
 /**
@@ -18,9 +18,9 @@ interface ReadingProps {
  * their own, so they stay where they are whatever the words say. On a phone the words always have two lines and the
  * buttons one, so nothing below them moves while a finger goes along.
  */
-export function Reading({ words, longest, children, hasList }: ReadingProps) {
+export function Reading({ words, longest, children, isNear }: ReadingProps) {
   return (
-    <div className="finance-reading" data-list={hasList || undefined}>
+    <div className="finance-reading" data-near={isNear || undefined}>
       <p>{words}</p>
       {longest && <p aria-hidden="true">{longest}</p>}
       <div>{children}</div>

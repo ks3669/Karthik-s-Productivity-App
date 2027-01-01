@@ -141,11 +141,29 @@ it('says so in one line when nothing went out', async () => {
   expect(boxes()).toHaveLength(0);
 });
 
-it('names below the drawing what had no room in it, on a phone', async () => {
+it('puts what is too small for a finger together on a phone, names it below, and leads to its lines', async () => {
   wide.mockReturnValue(330);
   await draw(rows);
   expect(document.querySelector('.finance-beside')).toBeNull();
-  expect(text(document.querySelector('.finance-unnamed'))).toBe('Too small to name above: Transport $9, No category $1');
+  expect(boxes().map((one) => one.getAttribute('aria-label')!.split(',')[0])).toEqual(['Housing $900.00', 'Groceries $600.00', 'Restaurants $90.00', 'Everything else $10.00']);
+  expect(text(document.querySelector('.finance-unnamed'))).toMatch(/Everything else \$10\. In Everything else: Transport \$9, No category \$1\.$/);
+  // A computer has a list beside the drawing, so there each keeps a box of its own, as the other tests see.
+  await press(box('Everything else'));
+  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  expect(pick(rows, stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['6', '7']);
+});
+
+it('does the same with the companies inside a category', async () => {
+  wide.mockReturnValue(330);
+  const many = [['a', 'Alder', 500], ['b', 'Birch', 300], ['c', 'Cedar', 4], ['d', 'Dogwood', 3], ['e', 'Elm', 2]] as const;
+  await draw(many.map(([id, company, dollars]) => paid(id, company, 'Groceries', dollars)));
+  await press(box('Groceries'));
+  expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
+    'Alder $500.00, 62% of Groceries, in 1 payment', 'Birch $300.00, 37% of Groceries, in 1 payment', 'Everything else $9.00, 1% of Groceries, in 3 payments'
+  ]);
+  await press(box('Everything else'));
+  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  expect(pick(many.map(([id, company, dollars]) => paid(id, company, 'Groceries', dollars)), stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['c', 'd', 'e']);
 });
 
 it('says all of it where there is room, and with fewer words where there is not', async () => {

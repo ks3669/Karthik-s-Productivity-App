@@ -506,6 +506,8 @@ describe('the time that the page shows', () => {
 
 describe('what a chart or a filter shows', () => {
   it('leads from a box to its lines and back', async () => {
+    // As wide as the card is on a computer.
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(702);
     await open(small);
     await press(boxOf('Entertainment'));
     expect(heading()).toBe('All lines');
@@ -518,6 +520,7 @@ describe('what a chart or a filter shows', () => {
     await press(button('Show all lines'));
     expect(heading()).toBe('All lines');
     expect(lines()).toHaveLength(7);
+    wide.mockRestore();
   });
 
   it('leads from every box to lines that add up to it', async () => {

@@ -34,8 +34,8 @@
   .finance-boxes > button[data-room='none'] {
     padding: 0;
   }
-  .finance-boxes > button[data-room='name'] {
-    padding: 3px 6px;
+  .finance-boxes > button:is([data-room='small'], [data-room='name']) {
+    padding: 3px 5px;
     font-size: var(--text-2xs);
     line-height: 1rem;
   }
@@ -44,6 +44,19 @@
     color: color-mix(in srgb, var(--pal-text) 82%, var(--pal-card));
     font-size: var(--text-xs);
     line-height: 1rem;
+  }
+  .finance-boxes > button[data-room='small'] > span + span {
+    font-size: inherit;
+  }
+  /* A very small amount beside a very large one. A press a little beside it counts for it: 44 pixels, as in `forFingers.ts`. */
+  .finance-boxes > button[data-thin] {
+    z-index: 2;
+    overflow: visible;
+  }
+  .finance-boxes > button[data-thin]::after {
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+    content: '';
   }
   @media (hover: hover) {
     .finance-boxes > button:hover {
