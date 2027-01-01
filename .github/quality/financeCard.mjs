@@ -106,7 +106,7 @@ const whole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
  * How many pixels the three numbers on top leave over when all of them have cents. Less than nothing is how many are missing.
  * A copy of their row is measured, in the letters that this browser really draws. What the page itself measured is not asked.
  */
-const spareWithCents = (page, amounts) => page.locator('.finance-sum > div').evaluate((row, words) => {
+const spareWithCents = (page, amounts) => page.locator('.finance-sum > div:not(.finance-sum-room)').evaluate((row, words) => {
   const copy = row.cloneNode(true);
   copy.querySelectorAll('.finance-number').forEach((number, at) => { number.textContent = words[at]; });
   Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width: 'max-content', maxWidth: 'none', gridTemplateColumns: 'repeat(3, max-content)' });
