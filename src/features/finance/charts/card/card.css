@@ -145,11 +145,15 @@
     grid-template-columns: 60% minmax(0, 1fr);
   }
   .finance-reading > p {
+    grid-area: 1 / 1;
     display: flex;
     flex-wrap: wrap;
     gap: 0 14px;
     min-width: 0;
     margin: 0;
+  }
+  .finance-reading > p[aria-hidden] {
+    visibility: hidden;
   }
   .finance-reading > p > span {
     max-width: 100%;
@@ -160,6 +164,17 @@
   .finance-reading strong {
     color: var(--pal-text);
     font-weight: 600;
+  }
+  .finance-reading > p > .finance-named {
+    flex: 0 1 auto;
+    display: flex;
+    gap: 0.3em;
+    min-width: 0;
+  }
+  .finance-named > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .finance-reading > div {
     display: flex;
@@ -249,15 +264,27 @@
     color: var(--pal-text-muted);
   }
 
+  @media (min-width: 701px) {
+    /* Here all of it has one line, so a long name gives way and the words never go down to a second one. */
+    .finance-reading > p:has(> .finance-named) {
+      flex-wrap: nowrap;
+    }
+    .finance-named ~ span {
+      flex-shrink: 0;
+    }
+  }
   @media (max-width: 700px) {
     .finance-card {
       padding-inline: 14px;
     }
     /* Two lines for the words and one for the buttons, always. So a drawing never moves under a finger. */
-    .finance-reading {
-      display: block;
+    .finance-reading,
+    .finance-reading[data-list] {
+      grid-template: 1fr auto / minmax(0, 1fr);
+      gap: 0;
     }
     .finance-reading > p {
+      align-self: start;
       align-content: start;
       min-height: 2.5rem;
     }

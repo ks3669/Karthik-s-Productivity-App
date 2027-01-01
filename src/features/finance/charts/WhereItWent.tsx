@@ -7,7 +7,7 @@ import { useGoesOn } from '../useGoesOn';
 import { count, dollars, inTime, shareWords, wholeDollars } from '../words';
 import { boxBeside, boxesOf, type Box } from './boxes';
 import { Beside } from './card/Beside';
-import { Reading } from './card/Reading';
+import { Named, Reading } from './card/Reading';
 import { textWidth } from './card/textWidth';
 import type { ChartProps } from './card/types';
 import { useWidth } from './card/useWidth';
@@ -50,7 +50,7 @@ function readingWords(one: One, all: readonly One[], out: Cents, whole: string |
     textWidth(width < WIDE ? aboutWords(some, out, whole) : `${begins(some)} ${aboutWords(some, out, whole)}`, 'ui') < (width < WIDE ? width : width * MAP - 14));
   return (
     <>
-      <span><strong>{one.label}</strong> {dollars(one.amount)}</span>{' '}
+      <Named name={one.label} amount={one.amount} />{' '}
       <span>{hasRoom ? aboutWords(one, out, whole) : `${shareWords(one.share)} of ${whole ?? 'what went out'}, ${count(one.count, 'payment')}`}</span>
     </>
   );
