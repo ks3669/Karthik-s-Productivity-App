@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { byPlace } from './columns';
 import { readPages, type Page } from './index';
 
 /** A PDF can be made to hold anything, and it is read in the page. Whatever is in it, the page must not stand still. */
@@ -32,6 +33,12 @@ describe('a PDF that was made to hold up the page', () => {
     expect(took).toBeLessThan(LONGEST);
   });
 
+  it('is refused when it has more rows than 200 full pages', () => {
+    const { file, took } = timed([page(Array.from({ length: 50_001 }, () => '$'))]);
+    expect(file).toEqual(REFUSED);
+    expect(took).toBeLessThan(LONGEST);
+  });
+
   it.each<[string, string]>([
     ['digits', '1'.repeat(2_900)],
     ['digits with lines between', '1-'.repeat(1_450)],
@@ -47,6 +54,38 @@ describe('a PDF that was made to hold up the page', () => {
   ])('does not take long with rows that are full of %s', (_, text) => {
     const { took } = timed([page([...HEAD, ...Array.from({ length: 20 }, () => text), '10/05 Greenleaf Market -100.00'])]);
     expect(took).toBeLessThan(LONGEST);
+  });
+
+  const written = (text: string, y: number) => ({ text, x: 40, right: 40 + 4 * text.length, y, height: 9 });
+  /** Words that stand far apart, so that each is a cell of its own. */
+  const apart = (many: number, words: readonly string[], rows: number): Page => ({
+    width: 1_000_000, height: 20 * rows + 200, pieces: [
+      ...HEAD.map((text, at) => written(text, 50 + at * 20)),
+      ...Array.from({ length: rows }, (_, row) => Array.from({ length: many }, (_word, at) => {
+        const x = 40 + at * 60;
+        return { text: words[at % words.length] ?? '', x, right: x + 25, y: 160 + row * 20, height: 9 };
+      })).flat()
+    ]
+  });
+
+  it.each<[string, string[]]>([['letters', ['a']], ['amounts', ['1.00']], ['payments', ['Pay', '1.00']], ['balances', ['ending', 'balance', '1.00']]])(
+    'is refused when a row holds more %s side by side than a sheet has room for', (_, words) => {
+      const { file, took } = timed([apart(500, words, 20)]);
+      expect(file).toEqual(REFUSED);
+      expect(took).toBeLessThan(LONGEST);
+    });
+
+  it('has no columns when the amounts of each row stand at another place', () => {
+    // every amount is compared with every column, so there must never be as many columns as amounts
+    const amounts = Array.from({ length: 101 }, (_, at) => ({ cents: 100, x: at * 20, right: at * 20 + 15, from: 0, to: 1 }));
+    expect(byPlace(amounts, 9)).toEqual([]);
+    expect(byPlace(amounts.slice(1), 9)).toHaveLength(100);
+  });
+
+  it('still reads a row with 60 cells', () => {
+    const wide = apart(60, ['a'], 1);
+    const { file } = timed([{ ...wide, pieces: [...wide.pieces, written('10/05 Greenleaf Market -100.00', 200)] }]);
+    expect(file).toMatchObject({ lines: [{ amount: -10_000 }], check: { fits: true } });
   });
 });
 

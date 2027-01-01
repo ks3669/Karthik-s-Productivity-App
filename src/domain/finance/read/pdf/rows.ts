@@ -32,8 +32,11 @@ type Placed = Piece & { from: number };
 
 /** More than any statement has: each of 200 pages full of small print. A file that was made to hold more would hold up the page. */
 export const MOST_LETTERS = 1_000_000;
-/** No row on paper is as long as this. */
+/** 250 on each of these pages. */
+const MOST_ROWS = 50_000;
+/** No row on paper is as long as this, and none has as many cells side by side. */
 const LONGEST_ROW = 3_000;
+const MOST_CELLS = 100;
 
 export const lettersOf = ({ pieces }: Page): number => pieces.reduce((sum, { text }) => sum + text.length, 0);
 
@@ -105,7 +108,7 @@ const placeOf = ({ text, y }: PaperRow) =>
 export function rowsOf(pages: readonly Page[]): PaperRow[] | undefined {
   if (pages.reduce((sum, page) => sum + lettersOf(page), 0) > MOST_LETTERS) return undefined;
   const rows = pages.flatMap((page, at) => rowsOnPage(page, at + 1));
-  if (rows.some(({ text }) => text.length > LONGEST_ROW)) return undefined;
+  if (rows.length > MOST_ROWS || rows.some((row) => row.text.length > LONGEST_ROW || cellsOf(row).length > MOST_CELLS)) return undefined;
   const seen = new Map<string, Set<number>>();
   for (const row of rows) {
     const place = placeOf(row);
