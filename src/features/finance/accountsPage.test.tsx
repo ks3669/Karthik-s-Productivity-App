@@ -25,6 +25,7 @@ vi.mock('./links', () => ({
 
 const { besideSentence } = await import('./Accounts');
 const { FinancePage } = await import('./FinancePage');
+const { linesAsCsv } = await vi.importActual<typeof import('./links/export')>('./links/export');
 const { forgetFinance } = await import('./store');
 const { setActiveUserScopeId } = await import('../../core/storage/scope');
 const { Said } = await import('../../core/ui/Said');
@@ -240,6 +241,31 @@ describe('the sum at the top', () => {
     await open();
     expect(inRow()[1]).toBe('Everyday ··4821');
     expect(byAccount()[0]![0]).toBe('Everyday ··4821');
+  });
+});
+
+describe('our own list as a file, taken in again', () => {
+  const ownNames = ['Chase checking', 'Everyday', 'Bank account ··4821'];
+
+  it.each(ownNames)('finds the account %s again, with its name on the page or its saved one', async (name) => {
+    await open();
+    await take(BANK);
+    const data: FinanceData = { ...now(), accounts: now().accounts.map((one) => ({ ...one, name })) };
+    await act(async () => root.render(null));
+    forgetFinance();
+    await open(data);
+    const list = linesAsCsv(data.rows, data.accounts);
+    const shown = name === 'Everyday' ? 'Everyday ··4821' : 'Bank account ··4821';
+    expect(list).toContain(`,${shown},`);
+    // the second one is as the version before wrote it
+    for (const words of [list, list.replaceAll(`,${shown},`, `,${name},`)]) {
+      await choose('finance-2027-01-02.csv', words);
+      expect(field('Account')?.value).toBe(data.accounts[0]!.id);
+      expect(text(dialog())).toContain('All of them are already here.');
+      expect(field('Kind of account')).toBeUndefined();
+      await press(button('Close', dialog()));
+    }
+    expect(now()).toBe(data);
   });
 });
 
