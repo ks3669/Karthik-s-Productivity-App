@@ -342,6 +342,8 @@ export async function onlyKeys({ page, name, words }) {
   const focused = () => page.evaluate(() => ({ label: document.activeElement?.ariaLabel, text: document.activeElement?.textContent?.trim(), isOption: document.activeElement?.role === 'option' }));
   const button = card(page).getByRole('button', { name: /^Chart: / });
 
+  // A mouse that only rests on a chart is read out before the keyboard. Here there is none, so it goes out of the way.
+  await page.mouse.move(0, 0);
   await page.getByRole('group', { name: 'How much time' }).getByRole('button', { name: 'Month', exact: true }).focus();
   await key('Tab', 'Enter');
   assert.equal(await page.getByRole('button', { name: '3 months', exact: true }).getAttribute('aria-pressed'), 'true', `${name}: the Enter key switches the time`);

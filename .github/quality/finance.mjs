@@ -457,16 +457,11 @@ async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   await nothingLeft(`${name}: nothing is left after deleting`, true);
 }
 
-/**
- * These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a
- * line that is missing in print. With `isTwo` there are two accounts with one balance for both, and with `isSilent` no
- * word says if this is an account or a card. Then money in and money out fit to the balances the wrong way round as well.
- */
-function paper(lines, { lost, isTwo, isSilent } = {}) {
+/** An empty paper, and what writes on it: a row of words, and a name with its amount. */
+function sheet() {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+  pdf.setFontSize(8);
   const dollars = amount => `${amount < 0 ? '-' : ''}${(Math.abs(amount) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
-  const total = some => some.reduce((sum, { amount }) => sum + amount, 0);
-  const begin = 120_455;
   let y = 60;
   const write = (...row) => {
     if (y > 720) {
@@ -476,13 +471,28 @@ function paper(lines, { lost, isTwo, isSilent } = {}) {
     for (const [x, words, align] of row) pdf.text(words, x, y, { align });
     y += 14;
   };
-  const sum = (words, amount) => write([50, words], [300, `$${dollars(amount)}`, 'right']);
-  const list = some => {
-    write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
-    for (const { date, description, amount } of some.filter(line => line !== lost))
-      write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+  return {
+    write,
+    sum: (words, amount) => write([50, words], [300, `$${dollars(amount)}`, 'right']),
+    list(lines) {
+      write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
+      for (const { date, description, amount } of lines)
+        write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+    },
+    printed: () => Buffer.from(pdf.output('arraybuffer'))
   };
-  pdf.setFontSize(8);
+}
+
+/**
+ * These lines of December as the bank prints them, newest first, with the balance at the start and the end. `lost` is a
+ * line that is missing in print. With `isTwo` there are two accounts with one balance for both, and with `isSilent` no
+ * word says if this is an account or a card. Then money in and money out fit to the balances the wrong way round as well.
+ */
+function paper(lines, { lost, isTwo, isSilent } = {}) {
+  const { write, sum, list, printed } = sheet();
+  const total = some => some.reduce((all, { amount }) => all + amount, 0);
+  const begin = 120_455;
+  const seen = lines.filter(line => line !== lost);
   write([50, 'Northfield Bank']);
   write([50, `Statement period December 1, 2026 through December ${Number(lines[0].date.slice(8))}, 2026`]);
   if (isTwo) write([50, 'Account number 0000 1111 4417'], [330, 'Account number 0000 2222 8841']);
@@ -494,11 +504,29 @@ function paper(lines, { lost, isTwo, isSilent } = {}) {
   sum(isTwo ? 'Total ending balance' : isSilent ? 'New balance' : 'Ending balance', begin + total(lines));
   if (isTwo) {
     write([50, 'Checking activity']);
-    list(lines.slice(0, -3));
+    list(seen.slice(0, -3));
     write([50, 'Savings activity']);
-    list(lines.slice(-3));
-  } else list(lines);
-  return Buffer.from(pdf.output('arraybuffer'));
+    list(seen.slice(-3));
+  } else list(seen);
+  return printed();
+}
+
+/** What a card paid for, and the payment for it. A card prints money out as a plain amount, and money in with a minus. */
+const CARD = [['2026-10-05', 'Greenleaf Market', 4_510], ['2026-10-08', 'Corner Cup Coffee', 500], ['2026-10-12', 'Harbor Outfitters', 6_000], ['2026-10-30', 'Payment thank you', -10_000]]
+  .map(([date, description, amount]) => ({ date, description, amount }));
+/** The paper of that card. It also has the sentences about accounts that every bank prints. */
+function cardPaper() {
+  const { write, sum, list, printed } = sheet();
+  write([50, 'Northfield Bank'], [330, 'Statement period October 3, 2026 - November 2, 2026']);
+  write([50, 'Payment due date'], [300, '11/27/2026', 'right']);
+  sum('Minimum payment due', 3_500);
+  sum('Credit limit', 500_000);
+  write([50, 'Pay online from your checking or savings account.']);
+  write([50, 'Member FDIC']);
+  sum('Previous balance', 50_000);
+  sum('New balance', CARD.reduce((all, { amount }) => all + amount, 50_000));
+  list(CARD);
+  return printed();
 }
 
 /** A paper that was only photographed: lines, and no letter that can be read. */
@@ -508,7 +536,10 @@ function photo() {
   return Buffer.from(pdf.output('arraybuffer'));
 }
 
-/** PDFs that are not taken in, or only with a clear word of doubt. None of them may be called checked. */
+/** The files that read a PDF. The letters that a build puts after a name are random, and "pdf" can be among them. */
+const readsPdf = file => /pdf/i.test(file.replace(/-[\w-]{8}(?=\.\w+$)/, ''));
+
+/** PDFs that are not taken in, or only with a clear word of doubt, and one that is easily read the wrong way round. */
 async function badPapers(app, lines, choose, window) {
   const { page, press, words, name } = app;
   for (const [what, buffer, why] of [
@@ -534,6 +565,18 @@ async function badPapers(app, lines, choose, window) {
     await press(window.getByRole('button', { name: 'Cancel', exact: true }));
     await window.waitFor({ state: 'detached' });
   }
+
+  // With all signs turned the balances of a card fit as well. So here each amount is looked at, and not only the word "Checked".
+  await choose(cardPaper());
+  await window.waitFor({ timeout: READING });
+  await press(window.getByText(`All ${CARD.length} lines`, { exact: true }));
+  await window.locator('.finance-read li').first().waitFor();
+  const read = await window.locator('.finance-read li').allInnerTexts();
+  assert.deepEqual(read.map(one => one.replace(/\s+/g, ' ').replace(/^.*2026 /, '')).sort(),
+    CARD.map(({ description, amount }) => `${amount < 0 ? '+' : ''}$${(Math.abs(amount) / 100).toFixed(2)} ${description}`).sort(), `${name}: what a card paid for is money out, and its payment is money in`);
+  await press(window.getByRole('button', { name: 'Cancel', exact: true }));
+  await window.waitFor({ state: 'detached' });
+
   await page.getByText('They are never uploaded.').waitFor();
   assert.equal(await page.locator('.finance-line').count(), 0, `${name}: nothing of them was taken in`);
 }
@@ -541,7 +584,7 @@ async function badPapers(app, lines, choose, window) {
 /** The bank has only a PDF. It is read on this device as well, and every line arrives as it is printed. */
 async function aPaper(app) {
   const { page, press, words, name, toast, went } = app;
-  assert.deepEqual(went.files.filter(file => /pdf/i.test(file)), [], `${name}: what reads a PDF comes only with the first PDF`);
+  assert.deepEqual(went.files.filter(readsPdf), [], `${name}: what reads a PDF comes only with the first PDF`);
   // On a computer the whole month, on two pages. On a phone its first twelve days, in which a little more went out than came in.
   const lines = statement.filter(({ date }) => date.startsWith('2026-12') && (name === 'desktop' || date <= '2026-12-12'));
   const window = page.getByRole('dialog', { name: 'Import statement' });
@@ -563,6 +606,6 @@ async function aPaper(app) {
   // Rows of dots only lead the eye over the paper, so they are left out. Everything else is as it was printed.
   const printed = lines.map(line => key({ ...line, description: line.description.replace(/\.{3,}/g, ' ') }));
   assert.deepEqual((await exported(app, lines.length)).map(key).sort(), printed.sort(), `${name}: every line of the PDF is there, and no other`);
-  assert(went.files.some(file => /pdf/i.test(file)), `${name}: the files that read a PDF are seen`);
+  assert(went.files.some(readsPdf), `${name}: the files that read a PDF are seen`);
   if (name === 'phone') await gapInWords(app);
 }
