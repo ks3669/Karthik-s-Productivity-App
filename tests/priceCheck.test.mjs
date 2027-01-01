@@ -395,6 +395,18 @@ describe('the kept answers', () => {
     expect(reader.lookFor).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['refuses', 'unreadable'])('are also %s, which says nothing about when', async (state) => {
+    const looked = { state, site: 'lingopath.example' };
+    reader.lookFor.mockResolvedValue(looked);
+    for (const [after, looks] of [[0, 1], [599_999, 1], [600_000, 2]]) {
+      vi.setSystemTime(NOW + after);
+      const { status, body } = await ask('Lingopath');
+      expect(status).toBe(200);
+      expect(body).toStrictEqual(looked);
+      expect(reader.lookFor).toHaveBeenCalledTimes(looks);
+    }
+  });
+
   it('are also from a look that got a final no, or used up its requests: the next one would end the same way', async () => {
     fetching.get.mockResolvedValue({ status: 0, url: 'https://lingopath.example/', type: '', text: '' });
     reader.lookFor.mockImplementation(async (_, { get }) => {
