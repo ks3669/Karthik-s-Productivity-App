@@ -63,7 +63,10 @@ const isMoment = (read) => typeof read === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}
 
 /**
  * True for what the reader gives, with nothing added: 'found' (site, pages, offers), 'nothing' (site, pages),
- * 'refuses' (site) or 'no-site'. The reader knows no clock, so it says nothing about when.
+ * 'refuses' (site), 'unreadable' (site) or 'no-site'. The reader knows no clock, so it says nothing about when.
+ *
+ * 'unreadable' is a site that answers, but whose pages hold no words for a program: scripts draw them in a browser.
+ * To say 'nothing' there would sound as if pages had been read and no lower price stood on them.
  */
 export function isLooked(looked) {
   if (!looked || typeof looked !== 'object' || Array.isArray(looked)) return false;
@@ -73,7 +76,8 @@ export function isLooked(looked) {
   switch (state) {
     case 'found': return isSite(site) && isCount(pages) && areOffers(offers, site);
     case 'nothing': return isSite(site) && isCount(pages) && !has.offers;
-    case 'refuses': return isSite(site) && !has.pages && !has.offers;
+    case 'refuses':
+    case 'unreadable': return isSite(site) && !has.pages && !has.offers;
     case 'no-site': return !has.site && !has.pages && !has.offers;
     default: return false;
   }
@@ -83,7 +87,7 @@ export function isLooked(looked) {
 const HAS_READ = ['found', 'nothing'];
 
 /**
- * True when an answer of the server is one of the five that exist, with nothing added: what the reader gives, with
+ * True when an answer of the server is one of the six that exist, with nothing added: what the reader gives, with
  * `read` (the moment the pages were read) on 'found' and 'nothing', or 'later' when there were too many looks.
  */
 export function isAnswer(answer) {

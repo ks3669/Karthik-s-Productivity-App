@@ -43,6 +43,10 @@
       "site": "reelbox.example"
     },
     {
+      "state": "unreadable",
+      "site": "glowlingo.example"
+    },
+    {
       "state": "no-site"
     },
     {
@@ -472,6 +476,44 @@
         "state": "later",
         "site": "reelbox.example"
       }
+    },
+    {
+      "why": "no site where one belongs, for pages without words",
+      "answer": {
+        "state": "unreadable"
+      }
+    },
+    {
+      "why": "a count of pages for a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "pages": 7
+      }
+    },
+    {
+      "why": "a moment for a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "offers from a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Students get 20% off.",
+            "link": "https://glowlingo.example/students"
+          }
+        ]
+      }
     }
   ],
   "asks": {
@@ -677,6 +719,10 @@
         "site": "reelbox.example"
       },
       {
+        "state": "unreadable",
+        "site": "glowlingo.example"
+      },
+      {
         "state": "no-site"
       }
     ],
@@ -694,6 +740,14 @@
         "why": "the reader never says later",
         "looked": {
           "state": "later"
+        }
+      },
+      {
+        "why": "a count of pages for a site whose pages hold no words",
+        "looked": {
+          "state": "unreadable",
+          "site": "glowlingo.example",
+          "pages": 7
         }
       }
     ]
