@@ -142,7 +142,7 @@ export function roleAt(columns: readonly Column[], { right }: Amount): Role | un
 
 interface Line {
   words: readonly Piece[];
-  amounts: Amount[];
+  amounts: readonly Amount[];
 }
 
 /** The rows with amounts, and the places where those stand. */
