@@ -7,19 +7,19 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Whether the calendar has this day. */
-function exists(year: number, month: number, day: number): boolean {
+export function exists(year: number, month: number, day: number): boolean {
   if (year < 1950 || year > 2099 || month < 1 || month > 12 || day < 1) return false;
   const leap = month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   return day <= (LENGTHS[month - 1] ?? 0) + (leap ? 1 : 0);
 }
 
 /** 26 is 2026. Statements that people can download are never from another century. */
-const fullYear = (year: string) => (year.length === 2 ? 2000 + Number(year) : Number(year));
+export const fullYear = (year: string) => (year.length === 2 ? 2000 + Number(year) : Number(year));
 
-const written = (year: number, month: number, day: number) =>
+export const written = (year: number, month: number, day: number) =>
   `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
-const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+export const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
 
 // Behind the date there may be a time or other words, but never another digit or letter right away.
 const YEAR_FIRST = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?=$|[\sT,])/;

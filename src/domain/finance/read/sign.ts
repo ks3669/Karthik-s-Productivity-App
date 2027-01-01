@@ -77,6 +77,10 @@ function fromWords(lines: readonly OpenAmount[]): Verdict {
   return weigh(usual, turned);
 }
 
+/** Whether the words of finished lines say that money in and money out are the wrong way round: a salary that went out. */
+export const isTurned = (lines: ReadonlyArray<{ amount: Cents; description: string }>): boolean =>
+  fromWords(lines.map(({ amount, description }) => ({ cents: amount, description, type: '', settled: true }))) === 'plus is out';
+
 /** The paid bill has the other sign than nearly all other lines: so this is the file of a card. */
 function fromCardBill(lines: readonly OpenAmount[]): Verdict {
   let [minus, plus, billMinus, billPlus] = [0, 0, 0, 0];

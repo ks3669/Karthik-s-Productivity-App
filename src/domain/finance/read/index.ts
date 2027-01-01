@@ -7,6 +7,8 @@ export { addStatement, removeImport } from './add';
 export type { Added } from './add';
 export { readBackup } from './backup';
 export { OWN_HEADER } from './layouts';
+export { readPages } from './pdf';
+export type { Check, Page, Piece, PrintedFile } from './pdf';
 export { span } from './span';
 
 /**
