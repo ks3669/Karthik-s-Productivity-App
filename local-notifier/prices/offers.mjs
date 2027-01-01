@@ -1,5 +1,5 @@
 import { MOST, isOwnLink } from './answer.mjs';
-import { offerIn, sentencesIn, termsFor } from './sentences.mjs';
+import { offerIn, sentencesIn, tellingOf, termsFor } from './sentences.mjs';
 
 /**
  * The offers of one page.
@@ -10,7 +10,7 @@ function offersOn(seen, link) {
   const sentences = [...new Set(seen.blocks.flatMap(sentencesIn))];
   // A page about a group says it best, so it goes before a front page that says the same.
   const isAbout = /student|military|veteran|teacher|educat|senior|discount|college/i.test(new URL(link).pathname) ? 3 : 0;
-  return sentences.map(offerIn).filter(Boolean).map((offer) => ({ ...offer, score: offer.score + isAbout, link, sentences }));
+  return tellingOf(sentences).map(offerIn).filter(Boolean).map((offer) => ({ ...offer, score: offer.score + isAbout, link, sentences }));
 }
 
 /**

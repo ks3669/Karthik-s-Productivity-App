@@ -1,4 +1,4 @@
-import { lettersOf } from './names.mjs';
+import { companyOf, lettersOf, wordsOf } from './names.mjs';
 
 /**
  * Wikidata, the open list behind Wikipedia. It knows the official website of well-known companies.
@@ -13,6 +13,7 @@ const IS_BUSINESS = /\b(?:compan(?:y|ies)|business|corporation|conglomerate|reta
 const IS_NO_BUSINESS = /\b(?:album|song|single|film|movie|episode|novel|book|painting|series) (?:by|from|of|directed|written|on)\b|\b(?:1[89]|20)\d\d\b.*\b(?:film|album|song|novel|book|series|video game)\b|\b(?:band|musician|singer|actor|actress|politician|village|city|town|river|genus|species|surname|family name|given name|disambiguation|television series|tv series)\b/i;
 
 const ENGLISH = 'Q1860';
+const SEVERAL_LANGUAGES = 'Q20923490';
 const LANGUAGE = 'P407';
 const ENDED = 'P582';
 
@@ -36,12 +37,22 @@ function entriesIn(answer, name) {
     .sort((one, other) => Number(other.isLabel) - Number(one.isLabel));
 }
 
-/** The websites of one entry, the most fitting first: marked as the right one, in English, and '.com'. */
-function websitesIn(answer) {
+/** True for a website called like the company, or like the first words of its name: 'microsoft.com' for Microsoft 365. */
+function isCalledLike(url, name) {
+  const [label] = companyOf(new URL(url).hostname).split('.');
+  return wordsOf(name).some((_, at, words) => words.slice(0, at + 1).join('') === label.replaceAll('-', ''));
+}
+
+/**
+ * The websites of one entry, the most fitting first: called like the company, marked as the right one, in English,
+ * and '.com'. The one that is marked can be where people sign in, and the prices stand on the company's own.
+ */
+function websitesIn(answer, name) {
   const claims = answer?.claims?.P856;
   const score = ({ rank, qualifiers, url }) => {
     const languages = (qualifiers?.[LANGUAGE] ?? []).map((one) => one?.datavalue?.value?.id);
-    return (rank === 'preferred' ? 4 : 0) + (languages.includes(ENGLISH) ? 2 : languages.length ? -2 : 0) + (/\.com$/.test(new URL(url).hostname) ? 1 : 0);
+    const isForeign = languages.length > 0 && !languages.includes(ENGLISH) && !languages.includes(SEVERAL_LANGUAGES);
+    return (isForeign ? -20 : 0) + (isCalledLike(url, name) ? 8 : 0) + (rank === 'preferred' ? 4 : 0) + (languages.includes(ENGLISH) ? 2 : 0) + (/\.com$/.test(new URL(url).hostname) ? 1 : 0);
   };
   return (Array.isArray(claims) ? claims : [])
     .map((claim) => ({ ...claim, url: claim?.mainsnak?.datavalue?.value }))
@@ -61,7 +72,7 @@ export async function lookUp(name, asker, isSettled) {
   const entries = entriesIn(readJson(await asker.ask(searchFor(name))), name).slice(0, 2);
   const found = [];
   for (const { id, isLabel } of entries) {
-    const urls = websitesIn(readJson(await asker.ask(websiteOf(id))));
+    const urls = websitesIn(readJson(await asker.ask(websiteOf(id))), name);
     if (urls.length) found.push({ isLabel, urls });
     if (isSettled(urls)) break;
   }

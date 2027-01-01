@@ -102,6 +102,13 @@ describe('the rules of a site', () => {
     expect((await look('Quillmart', at('quillmart', { status }))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
 
+  it('says so too when a site opens its front page alone and sends the program away everywhere else', async () => {
+    const shut = Object.fromEntries(['/student', '/students', '/military', '/discounts', '/pricing', '/plans', '/education', '/student-discount'].map((path) => [path, { status: 403 }]));
+    expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Hello</p>'), shut))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+    expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Hello</p>'), { ...shut, '/plans': { status: 404 } }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
+    expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Students save 20% on every order.</p>'), shut))).looked.state).toBe('found');
+  });
+
   it('knows a page that only asks whether somebody is human', async () => {
     expect((await look('Quillmart', at('quillmart', page('Just a moment...', 'Checking your browser')))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
@@ -157,6 +164,20 @@ describe('whose site it is', () => {
     const more = (language) => ({ qualifiers: { P407: [{ datavalue: { value: { id: language } } }] } });
     const list = makeList('Ironwood', [{ ...club, sites: [{ url: 'https://www.ironwood.it/', more: more('Q652') }, { url: 'https://old.ironwood.example/', more: { rank: 'preferred', qualifiers: { P582: [{}] } } }, { url: 'https://www.ironwoodclub.example/', more: more('Q1860') }] }]);
     expect((await look('Ironwood', { ...list, ...atClub })).looked.site).toBe('ironwoodclub.example');
+  });
+
+  it('goes to the company itself and not to where its people sign in', async () => {
+    const list = makeList('Fernwood 24', [{ id: 'Q13', label: 'Fernwood 24', description: 'subscription to books', sites: [{ url: 'https://app.fern.example/', more: { rank: 'preferred' } }, 'https://www.fernwood.example/24'] }]);
+    const places = {
+      'https://www.fernwood24.com/robots.txt': OPEN, 'https://www.fernwood24.com/': { to: 'https://app.fern.example/' }, 'https://app.fern.example/robots.txt': OPEN, 'https://app.fern.example/': page('Fernwood 24', 'Sign in'),
+      'https://www.fernwood.example/robots.txt': OPEN, 'https://www.fernwood.example/24': page('Fernwood 24 | Plans', '<p>Students save 20% on a year.</p>'), ...list
+    };
+    expect((await look('Fernwood 24', places)).looked).toMatchObject({ state: 'found', site: 'fernwood.example' });
+  });
+
+  it('asks the company behind a plus that has no site of its own', async () => {
+    expect((await look('Quillmart+', at('quillmart', page('Quillmart', '<p>Students save 20% on a year.</p>')))).looked).toMatchObject({ state: 'found', site: 'quillmart.com' });
+    expect((await look('Quillmart+', at('quillmart', page('Quill and Mart Lawyers', '<p>Students save 20%.</p>')))).looked).toEqual({ state: 'no-site' });
   });
 
   it('does not take an address that is for sale, or one that was sent on to a seller', async () => {

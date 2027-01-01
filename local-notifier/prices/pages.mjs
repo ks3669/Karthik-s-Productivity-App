@@ -12,7 +12,7 @@ const PRICE = /\b(?:pricing|prices?|plans?|rates?|subscri(?:be|ptions?)|membersh
 const MORE = /\b(?:premium|join|plus|pro|education|upgrade|faqs?|join-now|sign-?up)\b/i;
 
 /** Pages that never name an offer, or name somebody else's: news, work, the small print, and what needs a sign-in. */
-const NEVER = /\b(?:log-?in|sign-?in|account|cart|checkout|careers?|jobs?|hiring|press|news(?:room)?|blogs?|articles?|stories|story|privacy|cookies?|legal|investors?|gift-?cards?|refer(?:ral)?s?|affiliates?|community|forums?|podcasts?|wp-content|cdn-cgi|store-locator|locations?|verif(?:y|ication)|auth|status|developers?|fragments)\b|career/i;
+const NEVER = /\b(?:log-?in|sign-?in|account|cart|checkout|careers?|jobs?|hiring|press|news(?:room)?|blogs?|articles?|stories|story|privacy|cookies?|legal|investors?|gifts?|gift-?cards?|refer(?:ral)?s?|affiliates?|community|forums?|podcasts?|wp-content|cdn-cgi|store-locator|locations?|verif(?:y|ication)|auth|status|developers?|fragments)\b|career/i;
 /** What a school or a course site has for its students, and no price. */
 const SCHOOL = /\b(?:student|teacher)s?[- ](?:success|stories|life|resources?|portal|services|loans?|housing|work|projects?|reviews?|support|training|directory|login)\b/i;
 const FILE = /\.(?:pdf|jpe?g|png|gif|svg|webp|zip|xml|json|mp[34]|docx?|xlsx?|ics|css|js)$/i;
@@ -72,7 +72,7 @@ function clean(url) {
   url.hash = '';
   url.protocol = 'https:';
   for (const name of [...url.searchParams.keys()]) {
-    if (/^(?:utm_|itm_|icid|icmp|intcmp|cid|ref|src|source|promo|tracking|gclid|fbclid|lid|cm_)/i.test(name)) url.searchParams.delete(name);
+    if (/^(?:utm_|itm_|icid|icmp|intcmp|cid|ref|src|source|promo|tracking|gclid|fbclid|lid|cm_|intnav|origin$)/i.test(name)) url.searchParams.delete(name);
   }
   return url;
 }

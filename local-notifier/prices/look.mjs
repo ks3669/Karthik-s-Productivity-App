@@ -4,7 +4,7 @@ import { readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
 import { TELLING, guessesFor, inOrder, isStudentGuess, keyOf, linksIn } from './pages.mjs';
-import { findSite, isPage } from './site.mjs';
+import { SENT_AWAY, findSite, isPage } from './site.mjs';
 
 /** So many pages are asked for at the same moment. What they link to can still be read after them. */
 const AT_ONCE = 4;
@@ -32,7 +32,10 @@ async function nextOf(picks, most, asker, hosts) {
 /** True when the address where a page ended may be read too. A site can send on to a part of it that its rules forbid. */
 const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && (await asker.rulesOf(url)).mayRead(url);
 
-/** Reads the front page and the best pages it leads to. */
+/**
+ * Reads the front page and the best pages it leads to. `isShut` is true when the site opens only its front page and
+ * sends the program away everywhere else.
+ */
 async function readPages(home, asker) {
   const site = companyOf(new URL(home.url).hostname);
   const pages = [{ url: home.url, seen: home.seen }];
@@ -41,11 +44,13 @@ async function readPages(home, asker) {
   const links = linksIn(home.seen, home.url);
   const fronts = [home.asked, home.url].filter((url) => companyOf(new URL(url).hostname) === site);
   let picks = [...links, ...guessesFor(fronts, links)];
+  const statuses = [];
   while (pages.length < MOST.pages && asker.left() > 0) {
     const next = await nextOf(inOrder(picks, known, pages.map(({ url }) => url)), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
     if (!next.length) break;
     next.forEach(({ url }) => known.add(keyOf(url)));
     const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));
+    statuses.push(...answers.map(({ status }) => status));
     for (const answer of answers) {
       const end = keyOf(answer.url);
       const isSame = pages.some(({ url }) => keyOf(url) === end);
@@ -56,16 +61,18 @@ async function readPages(home, asker) {
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
     }
   }
-  return { site, pages };
+  return { site, pages, isShut: statuses.length > 2 && statuses.every((status) => SENT_AWAY.includes(status)) };
 }
 
 async function look(ask, asker) {
   const { home, refuses } = await findSite(ask, asker);
   if (refuses) return { state: 'refuses', site: refuses };
   if (!home) return NO_SITE;
-  const { site, pages } = await readPages(home, asker);
+  const { site, pages, isShut } = await readPages(home, asker);
   const offers = offersFrom(pages, site);
-  return offers.length ? { state: 'found', site, pages: pages.length, offers } : { state: 'nothing', site, pages: pages.length };
+  if (offers.length) return { state: 'found', site, pages: pages.length, offers };
+  // Nobody can say that a site has no lower price after seeing its front page alone.
+  return isShut ? { state: 'refuses', site } : { state: 'nothing', site, pages: pages.length };
 }
 
 /**

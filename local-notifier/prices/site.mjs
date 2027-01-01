@@ -11,7 +11,7 @@ import { companyIn, companyOf, hostIn, isNamed, slugOf, wordsOf } from './names.
  */
 
 /** These answers say that the site exists and does not want programs. */
-const SENT_AWAY = [401, 403, 429, 503];
+export const SENT_AWAY = [401, 403, 429, 503];
 /** A page that stands in the way of programs, though it answers as if all were well. */
 const IS_GUARD = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)/i;
 /** An address that nobody uses and somebody sells. */
@@ -76,6 +76,34 @@ async function fromOtherEndings(name, asker) {
   return home && isNamed(home.seen, name) === 'yes' ? { home } : {};
 }
 
+/** Who sells a 'plus' that has no website of its own: 'Walmart+' gives 'Walmart'. */
+function sellerOf(name) {
+  const seller = name.replace(/\s*(?:\+|\bplus)$/i, '');
+  return seller !== name && slugOf(seller).length >= 4 ? seller : '';
+}
+
+async function fromSeller(name, asker) {
+  const found = await open(`https://www.${slugOf(name)}.com/`, asker);
+  return found.refuses || (found.home && isNamed(found.home.seen, name) === 'yes') ? found : {};
+}
+
+/** Whether one of a company's websites is the one that was guessed. */
+function isTheGuess({ home, refuses, isStraight }, urls) {
+  // Of a company with several websites, a guess that was sent on must have come to the first one.
+  return (refuses || isStraight ? urls : urls.slice(0, 1))
+    .some((url) => (home ? isOn(url, home) : refuses === companyOf(new URL(url).hostname)));
+}
+
+/** Asks 'name.com'. `named` tells how well the page says the name, and `isStraight` that it was not sent on to another company's address. */
+async function guessAt(host, name, asker) {
+  const found = host ? await open(`https://www.${host}/`, asker) : {};
+  return {
+    ...found,
+    named: found.home ? isNamed(found.home.seen, name) : 'no',
+    isStraight: Boolean(found.home) && siteOf(found.home) === companyOf(host)
+  };
+}
+
 /**
  * Guesses 'name.com' first. Many companies are called by one common word, and then the page of another one says that
  * name just as well. So the open list is asked too: for a single word, for a guess that was sent on to another
@@ -83,22 +111,23 @@ async function fromOtherEndings(name, asker) {
  */
 async function byName(asked, asker) {
   const name = companyIn(asked);
+  const host = hostIn(name);
   const slug = slugOf(name);
-  const host = hostIn(name) || (slug.length >= 2 ? `${slug}.com` : '');
-  const guess = host ? await open(`https://www.${host}/`, asker) : {};
-  const named = guess.home ? isNamed(guess.home.seen, name) : 'no';
-  const isStraight = guess.home && siteOf(guess.home) === companyOf(host);
-  if (named === 'yes' && isStraight && (wordsOf(name).length > 1 || hostIn(name))) return guess;
+  const guess = await guessAt(host || (slug.length >= 2 ? `${slug}.com` : ''), name, asker);
+  const isNamedWell = guess.named === 'yes';
+  if (isNamedWell && guess.isStraight && (wordsOf(name).length > 1 || host)) return guess;
 
-  const isGuess = (urls) => urls.some((url) => (guess.home ? isOn(url, guess.home) : guess.refuses === companyOf(new URL(url).hostname)));
+  const isGuess = (urls) => isTheGuess(guess, urls);
   // Without a guess to compare with, the first company of that name is taken.
   const companies = await lookUp(name, asker, (urls) => (guess.home || guess.refuses ? isGuess(urls) : urls.length > 0));
   if (companies.some(({ urls }) => isGuess(urls))) return guess;
   const listed = await fromList(name, companies, asker);
   // The list may know this name only as a second name. Then the page there must say it as plainly as the guess does.
-  const isSure = companies.some(({ isLabel }) => isLabel) || named !== 'yes' || listed.named === 'yes';
+  const isSure = companies.some(({ isLabel }) => isLabel) || !isNamedWell || listed.named === 'yes';
   if ((listed.home || listed.refuses) && isSure) return listed;
-  if (guess.refuses || named === 'yes') return guess;
+  if (guess.refuses || isNamedWell) return guess;
+  const seller = sellerOf(name);
+  if (seller) return fromSeller(seller, asker);
   return guess.home || companies.length ? {} : fromOtherEndings(name, asker);
 }
 

@@ -86,6 +86,9 @@ const MARKS = [
   ['O', pattern(`\\b${EVERYBODY}\\b`)]
 ];
 
+const MOST_MARKS = 14;
+const count = (text, letter) => text.split(letter).length - 1;
+
 /** What a place in the sentence really is, once its neighbours are known. */
 function letterFor(letter, text, from, to, isShort) {
   const before = text.slice(0, from);
@@ -210,7 +213,6 @@ function isTogether(words, original) {
   return words.split(/[^a-z']+/).every((word) => !/[a-z]{2}s$/.test(word) || SAFE_PLURALS.has(word) || names.has(word));
 }
 
-const count = (text, letter) => text.split(letter).length - 1;
 
 /** The groups that a way of giving a price leads to, or none when something in the sentence speaks against it. */
 function groupsBy(way, { shape, groups }, original) {
@@ -231,6 +233,21 @@ function groupsBy(way, { shape, groups }, original) {
 
 /** A page that shows its own building blocks: '{{plan-name}}' was to become a word. */
 const UNFINISHED = /\{\{|\}\}|\$\{|\[object /;
+/** The fullest real page we saw had thirty sentences with a group and a price. A page with far more is no honest one. */
+const MOST_TELLING = 150;
+
+/** The sentences that name a group and a price at all. Only these are worth a closer look. */
+export function tellingOf(sentences) {
+  const telling = [];
+  for (const sentence of sentences) {
+    if (telling.length === MOST_TELLING) break;
+    if (sentence.length > MOST.said) continue;
+    const { shape } = shapeOf(sentence);
+    if (shape.includes('G') && /[CPFNW]/.test(shape)) telling.push(sentence);
+  }
+  return telling;
+}
+
 const WORTH = { C: 30, P: 28, N: 28, F: 24, W: 8 };
 
 /**
@@ -243,6 +260,8 @@ export function offerIn(sentence) {
   if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || UNFINISHED.test(said)) return null;
   const shaped = shapeOf(said);
   const { shape } = shaped;
+  // So much in one sentence is a table or a menu that ran together, and no sentence.
+  if (count(shape, /[GXOPCFWNT]/) > MOST_MARKS) return null;
   if (!shape.includes('G') || !/[CPFNW]/.test(shape) || ABOUT_OTHERS.test(shape) || shape.endsWith('?')) return null;
   const found = WAYS.flatMap((way) => groupsBy(way, shaped, said));
   if (!found.length) return null;
@@ -261,17 +280,19 @@ const SHORTENED = /(?:^|[\s(])(?:u\.s|u\.k|e\.g|i\.e|vs|no|st|dr|mr|mrs|ms|mo|yr
 
 /** The sentences of one piece of text. A line break ends one, unless the next line plainly goes on. */
 export function sentencesIn(block) {
-  const lines = block.split('\n').reduce((all, line) => {
-    const goesOn = all.length && (/^[\p{Ll}(&]/u.test(line) || /(?:,|&|\b(?:and|or|for|to|the|a|an|with|of|on))$/i.test(all.at(-1)));
-    return goesOn ? [...all.slice(0, -1), `${all.at(-1)} ${line}`] : [...all, line];
-  }, []);
+  const lines = [];
+  for (const line of block.split('\n')) {
+    const goesOn = lines.length > 0 && (/^[\p{Ll}(&]/u.test(line) || /(?:,|&|\b(?:and|or|for|to|the|a|an|with|of|on))$/i.test(lines.at(-1).slice(-8)));
+    if (goesOn) lines.push(`${lines.pop()} ${line}`);
+    else lines.push(line);
+  }
   return lines.flatMap((line) => {
     const sentences = [];
     let from = 0;
-    for (const { 0: stop, index } of line.matchAll(/[.!?…]+["'”’)*]*\s+/g)) {
+    for (const { 0: stop, index } of line.matchAll(/(?<![.!?…])[.!?…]+["'”’)*]*\s+/g)) {
       const to = index + stop.length;
       const isEnd = !/^\p{Ll}/u.test(line.slice(to)) || /[!?]/.test(stop);
-      if (!isEnd || (stop.startsWith('. ') && SHORTENED.test(line.slice(from, index + 1)))) continue;
+      if (!isEnd || (stop.startsWith('. ') && SHORTENED.test(line.slice(Math.max(from, index - 12), index + 1)))) continue;
       sentences.push(line.slice(from, to).trim());
       from = to;
     }
