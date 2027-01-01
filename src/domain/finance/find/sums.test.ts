@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Category, Transaction } from '../types';
+import type { Category, Kind, Transaction } from '../types';
 import { monthsOf, thisMonth, whatComesBack, whereItWent } from './charts';
 import { monthOf } from './days';
 import { dice, line, madeUpAccount } from './madeUp.test.help';
@@ -14,7 +14,7 @@ const monthSums = (rows: readonly Transaction[]) =>
 /** What the lines behind 'In', 'Out' and each category add up to. */
 function listed(rows: Transaction[], month: string) {
   const sideOf = sidesOf(rows, stretchOf(month, 'month'));
-  const sum = { month, in: 0, out: 0, byCategory: {} as Partial<Record<Category, number>> };
+  const sum = { month, in: 0, out: 0, byCategory: {} as Partial<Record<Kind, number>> };
   for (const row of rows.filter(({ date }) => date.startsWith(month))) {
     const side = sideOf(row);
     if (side.as === 'in') sum.in += row.amount;
@@ -23,7 +23,7 @@ function listed(rows: Transaction[], month: string) {
     sum.byCategory[side.category] = (sum.byCategory[side.category] ?? 0) - row.amount;
   }
   // a category where everything came back is no bar
-  for (const [category, cents] of Object.entries(sum.byCategory)) if (!cents) delete sum.byCategory[category as Category];
+  for (const [category, cents] of Object.entries(sum.byCategory)) if (!cents) delete sum.byCategory[category as Kind];
   return sum;
 }
 
