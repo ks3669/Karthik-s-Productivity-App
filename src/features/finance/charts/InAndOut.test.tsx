@@ -152,3 +152,29 @@ describe('In and out', () => {
     expect(columns()[0]![1]).toBe(1.5);
   });
 });
+
+describe('In and out with only credit cards', () => {
+  const spent = [line('2026-12-09', -41_161), line('2026-12-28', -12_000)];
+  const draw = (rows = spent) => chart.draw(rows, 'month', '2026-12', '2027-01-01', 'Credit card ··9931');
+
+  it('has one column for what was spent, and nothing about money in', () => {
+    draw();
+    expect(columns().map((step) => step.length)).toEqual([1, 1, 1, 1, 1]);
+    // The biggest week is as tall as it would be beside nothing else.
+    expect(columns()[1]![0]! / columns()[4]![0]!).toBeCloseTo(41_161 / 12_000, 3);
+    expect(chart.host.querySelector('.finance-sides')).toBeNull();
+    expect(chart.reading()).toBe('Dec 28 to 31 | Spent $120.00 | Show this week');
+    expect(chart.plot()!.getAttribute('aria-label')).toBe('What was spent, week by week');
+    expect(chart.plot()!.getAttribute('aria-valuetext')).toBe('Dec 28 to 31: spent $120.00');
+    chart.press(0.5);
+    expect(chart.reading()).toContain('Nothing was spent');
+    chart.press(0.3);
+    chart.click('Show this week');
+    expect(chart.ledTo()).toMatchObject({ out: 41_161, lines: 1 });
+  });
+
+  it('says so when nothing was spent at all', () => {
+    draw([]);
+    expect(chart.host.textContent).toBe('Nothing was spent in December 2026.');
+  });
+});
