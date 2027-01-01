@@ -12,7 +12,9 @@ import { readDevice } from './storage.mjs';
 // Somebody takes in a statement of three months, looks at the sums, says what a line is, makes a reminder of a charge
 // that comes back, and saves everything as a file. As a guest and with an account, on a computer and on a phone. On the
 // way every chart is looked at in every stretch of time (`financeCard.mjs`). All of
-// it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address.
+// it stays on the device: every request is read, and none may carry a piece of the statement or go to a new address. One
+// thing may leave, and only with a press: the name of one company, when somebody looks for a lower price there. (The web
+// address of a company, which somebody types when its site was not found, is looked at in `financePrices.mjs`.)
 // The next person who signs in here finds nothing of it. The people, the bank and the numbers are made up.
 
 const DESKTOP = { name: 'desktop', viewport: { width: 1280, height: 900 } };
@@ -30,6 +32,8 @@ const READING = 60_000;
  */
 const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: line.type === 'ACCT_XFER', isReturn: / PURCHASE RETURN$/.test(line.description) }));
 const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
+/** The one request that may name a company: to our own server, letter for letter what the page said before the press. */
+const isTheAsk = (method, path, body, said) => said !== null && method === 'POST' && path === '/api/price-check' && body === `{"name":"${said}"}`;
 /** The same for the statements of somebody who also has a credit card. */
 const ofBoth = searchFor(BANK, CARD, OFFICE);
 
@@ -37,6 +41,12 @@ export async function checkFinance(browser, origin) {
   for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
     assert(pieceIn(sample), `a piece of the statement is seen in ${sample}`);
   assert.equal(pieceIn('Netflix payment, Garden plan, Monthly, 1767366900000'), undefined, 'and not where there is none');
+  assert(isTheAsk('POST', '/api/price-check', '{"name":"Netflix"}', 'Netflix'), 'the name that the page said may leave');
+  for (const [what, method, path, body, said = 'Netflix'] of [
+    ['the amount beside it', 'POST', '/api/price-check', '{"name":"Netflix","amount":1549}'], ['the words of the bank', 'POST', '/api/price-check', '{"name":"NETFLIX.COM CA"}'],
+    ['another name', 'POST', '/api/price-check', '{"name":"Hulu"}'], ['one sign more', 'POST', '/api/price-check', '{"name":"Netflix"} '], ['the name in an address', 'GET', '/api/price-check', ''],
+    ['the name for another program', 'POST', '/api/search-model', '{"name":"Netflix"}'], ['the name without a press', 'POST', '/api/price-check', '{"name":"Netflix"}', null]
+  ]) assert(!isTheAsk(method, path, body, said), `${what} may not leave`);
   const named = (walk, name) => walk.catch(error => {
     throw new Error(`${name}: ${error.message}`, { cause: error });
   });
@@ -70,7 +80,8 @@ async function start(browser, origin, screen, signedIn, search = pieceIn) {
   const app = await open(browser, origin, { timezoneId: 'America/Chicago', locale: 'en-US', ...how }, signedIn, '/#home', { now: NOW, saved: { [REMINDERS]: [] }, late });
   const { page, server } = app;
   const context = page.context();
-  const went = { files: [], wrong: [] };
+  // `mayAsk` is the name that a press may send, for one request. `asked` is all that price checks have sent.
+  const went = { files: [], wrong: [], mayAsk: null, asked: [] };
   const look = (where, text, isSaving = false) => {
     const piece = search(text);
     if (piece) went.wrong.push(`"${piece}" goes to ${where}`);
@@ -83,9 +94,20 @@ async function start(browser, origin, screen, signedIn, search = pieceIn) {
     if (to !== origin && host !== DATABASE) went.wrong.push(`a request goes to ${host}`);
     if (to === origin && !pathname.startsWith('/api/')) went.files.push(pathname);
     look(`the address ${host}${pathname}`, request.url());
-    look(host + pathname, JSON.stringify(request.headers()) + (request.postDataBuffer()?.toString('utf8') ?? ''),
+    const body = request.postDataBuffer()?.toString('utf8') ?? '';
+    const isAsk = to === origin && isTheAsk(request.method(), pathname, body, went.mayAsk);
+    if (isAsk) went.mayAsk = null;
+    if (pathname === '/api/price-check') {
+      went.asked.push(body);
+      if (!isAsk) went.wrong.push(`a price check that nobody has pressed for, or with more than the name: ${request.method()} ${body}`);
+      if (request.headers().authorization) went.wrong.push('a sign-in goes along with a price check');
+    }
+    // What was compared letter for letter is left out here. Everything around it is looked at like all others.
+    look(host + pathname, JSON.stringify(request.headers()) + (isAsk ? '' : body),
       pathname.endsWith('/playground_kv') || pathname === '/api/search-model');
   });
+  await context.route('**/api/price-check', async route => route.fulfill({ json: { state: 'found', site: 'netflix.example', pages: 3, read: new Date(await page.evaluate(() => Date.now())).toISOString(),
+    offers: [{ groups: ['students'], said: 'Students pay $4.99 a month.', link: 'https://www.netflix.example/students' }] } }));
   context.on('console', message => look('the console', message.text()));
   page.on('websocket', socket => {
     if (new URL(socket.url()).host !== DATABASE) went.wrong.push(`an open line goes to ${socket.url()}`);
@@ -304,6 +326,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await press(onTop(page).locator('.leaf-back'));
   await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
 
+  await aLowerPrice(app);
   await anotherPerson(app, signedIn, before);
   if (!signedIn && screen === PHONE) await guestIsBen(app, before);
   if (!signedIn) {
@@ -311,6 +334,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
     await aPaper(app);
   }
   assert.deepEqual([...new Set(went.wrong)], [], `${name}: nothing of the statement leaves the device`);
+  assert.deepEqual(went.asked, ['{"name":"Netflix"}'], `${name}: the name of the company left once, with the one press`);
   assert(went.files.length > 0, 'requests are seen');
   if (signedIn) assert.match(JSON.stringify([...server.rows]), /Netflix payment/, `${name}: the reminder is saved in the account`);
   assert.equal(pieceIn(JSON.stringify([...server.rows])), undefined, `${name}: nothing else is saved there`);
@@ -368,6 +392,25 @@ async function aReminder({ page, press, go, name, toast, words }) {
   const row = page.locator('.row').filter({ has: page.getByLabel('Toggle reminder: Netflix payment') }).first();
   assert.match(await words(row), /Jan 12/, `${name}: it comes on the day of the next charge`);
   await go('Finance', page.locator('.finance-day .finance-line').first());
+}
+
+/**
+ * Above the lines of one company somebody can look for a lower price. The page says before the press what leaves the device:
+ * the name, and nothing else. Every state of it is in `financePrices.mjs`.
+ */
+async function aLowerPrice({ page, press, button, went, name, words }) {
+  await press(page.locator('.finance-cost').filter({ hasText: 'Netflix' }));
+  const part = page.getByRole('group', { name: 'A lower price at Netflix' });
+  const said = (await words(part.locator('.finance-quiet'))).match(/^Only the name “(.+)” leaves this device\.$/)?.[1];
+  assert.equal(said, 'Netflix', `${name}: the page says which name leaves the device`);
+  assert.equal(pieceIn(said), undefined, `${name}: and that is not what the bank wrote`);
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(went.asked, [], `${name}: before the press nothing has left`);
+  went.mayAsk = said;
+  await press(part.getByRole('button', { name: 'Look for a lower price' }));
+  await part.getByText('“Students pay $4.99 a month.”').waitFor();
+  assert.deepEqual(went.asked, [`{"name":"${said}"}`], `${name}: the press sends the name that stood there, and nothing else`);
+  await press(button('Show all lines'));
 }
 
 /** Another person signs in on this device. On the page and, when the first one had an account, on the whole device nothing is left to read. */
