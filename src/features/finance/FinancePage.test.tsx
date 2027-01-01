@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
+import { CATEGORIES, EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
 import { beginWords } from './charts/ThisMonthSum';
 
 const saved = new Map<string, unknown>();
@@ -620,6 +620,18 @@ describe('an opened line', () => {
     await press(button('Undo'));
     expect(coffee().map(({ category }) => category)).toEqual(['Restaurants', 'Restaurants']);
     expect(now().rules).toEqual([]);
+  });
+
+  it('can be called Immigration, which stands beside the other offices in the menu', async () => {
+    await openCoffee();
+    const options = [...(field('Category') as HTMLSelectElement).options].map(({ value }) => value);
+    expect([...options].sort()).toEqual([...CATEGORIES].sort());
+    expect(options[options.indexOf('Government & Taxes') + 1]).toBe('Immigration');
+    await type(field('Category'), 'Immigration');
+    const line = lines().find((one) => text(one).startsWith('Corner Cup'))!;
+    expect(text(line)).toContain('Immigration');
+    expect(line.querySelector('.dot')?.getAttribute('data-hue')).toBe('red');
+    expect(boxes().map((one) => one.getAttribute('aria-label')).join()).toContain('Immigration $4.50');
   });
 
   it('saves a name and a note when somebody is done with the field', async () => {

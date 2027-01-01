@@ -43,8 +43,8 @@ describe('the guesser says the same as the lab', () => {
     expect(rows.length).toBeGreaterThan(400);
   });
 
-  it('has the categories in the order of the reader', () => {
-    expect(examples.categories).toEqual([...CATEGORIES]);
+  it('has the categories in the order of the reader, and only behind them what it does not know', () => {
+    expect(CATEGORIES.slice(0, examples.categories.length)).toEqual(examples.categories);
   });
 
   it('spells every line and every company the same way', () => {
