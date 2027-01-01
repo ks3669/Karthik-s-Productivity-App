@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CATEGORIES } from '../../domain/finance/types';
 import { FAMILIES, inkOf } from './colours';
-import { contrast, looks, painter } from './paint.test.help';
+import { contrast, looks, nameOfColour, painter } from './paint.test.help';
 
 /** Everything that a chart can name: the categories, and a payment to a card whose own lines are not here. */
 const KINDS = [...CATEGORIES, 'Credit card'] as const;
@@ -48,5 +48,43 @@ describe.each(looks())('the dots in $look, $mode', ({ look, mode }) => {
     const seen = KINDS.map((kind, at) => ({ kind, colour: paint.words(home.children[at]!) }));
     expect(seen.filter(({ colour }) => contrast(colour, page) < ENOUGH).map(({ kind, colour }) => `${kind}: ${contrast(colour, page).toFixed(2)}`)).toEqual([]);
     expect(new Set(seen.map(({ colour }) => colour.map(Math.round).join())).size).toBe(KINDS.length);
+  });
+});
+
+describe.each(['light', 'dark'])('the strength of an area, %s', (mode) => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    for (const name of ['data-theme-palette', 'data-active-mode']) document.body.removeAttribute(name);
+  });
+
+  /** What the style files mix for a box, a slice and a band, and for the last two while somebody points at them. */
+  const MIXED = { box: '--kind) var(--fill', slice: '--kind) var(--fill-ring', 'slice, lit': '--kind) var(--fill-lit', 'band, lit': '--hue) var(--flow-lit' };
+
+  function strengths(kind: (typeof KINDS)[number]) {
+    document.body.setAttribute('data-theme-palette', 'velvet');
+    document.body.setAttribute('data-active-mode', mode);
+    document.body.innerHTML = '<section class="finance"><div class="finance-card"><div class="finance-flow"><i></i></div></div></section>';
+    const area = document.querySelector('i')!;
+    for (const [name, value] of Object.entries(inkOf(kind))) area.setAttribute(name, String(value));
+    return Object.fromEntries(Object.entries(MIXED).map(([name, mixed]) => {
+      area.style.color = `color-mix(in srgb, var(${mixed}), var(--pal-card))`;
+      const paint = painter(['styles/tokens.css', 'features/finance/finance.css', 'features/finance/charts/card/card.css', 'features/finance/charts/moneyFlow.css']);
+      const colour = paint.words(area);
+      return [name, { colour: nameOfColour(colour), much: contrast(colour, paint.fill(document.querySelector('.finance-card')!, 'background')) }];
+    })) as Record<keyof typeof MIXED, { colour: string; much: number }>;
+  }
+
+  it('grows when somebody points at it, whatever the category', () => {
+    for (const kind of KINDS) {
+      const found = strengths(kind);
+      expect(found['slice, lit'].much, `a slice of ${kind}`).toBeGreaterThan(found.slice.much);
+      expect(found['band, lit'].much, `a band of ${kind}`).toBeGreaterThan(found.box.much);
+    }
+  });
+
+  /** Read from the pixels of the picture that was chosen. */
+  it('is the chosen red for Immigration', () => {
+    const { box, slice } = strengths('Immigration');
+    expect([box.colour, slice.colour]).toEqual(mode === 'light' ? ['#f2a8a6', '#eb7774'] : ['#764044', '#a05152']);
   });
 });

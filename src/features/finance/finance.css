@@ -578,9 +578,22 @@
     --hue: var(--hue-gray);
     --strong: var(--dot-gray);
   }
+  /* Immigration stands out on purpose: its areas have the strong red of the dot, and more of it than the others have of theirs.
+     The strength of an area is `--fill`, and `card.css` has the one of all others. More than this, and the amounts on a box or
+     a band could not be read. So a band that is pointed at is only a little stronger. */
   .finance [data-hue='red'] {
-    --hue: var(--hue-red);
+    --hue: var(--dot-red);
     --strong: var(--dot-red);
+    --fill: 42%;
+    --fill-ring: 66%;
+    --fill-lit: 80%;
+    --flow-lit: 44%;
+  }
+  body[data-active-mode='dark'] .finance [data-hue='red'] {
+    --fill: 41%;
+    --fill-ring: 60%;
+    --fill-lit: 74%;
+    --flow-lit: 43%;
   }
 
   /* Inside a family every next category is a little lighter: an area by `--of-hue` (`--part` is the same as a number), and a
