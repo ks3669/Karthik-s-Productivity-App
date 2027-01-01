@@ -118,6 +118,9 @@ async function start(browser, origin, screen, signedIn) {
     performance.now = () => clock() - ahead;
     window.requestAnimationFrame = draw => frame(at => draw(at - ahead));
   });
+  // First this page gets all its files. The browser never says what became of those it was still fetching when a page is
+  // loaded anew, and then the next one would never count as quiet.
+  await page.waitForLoadState('networkidle');
   await page.reload();
   const press = async part => {
     await settled(page);
