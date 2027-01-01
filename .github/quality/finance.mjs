@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
-import { chartFollows, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { chartFollows, coloursAre, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -284,6 +284,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
 
   if (!signedIn) {
     await everyChart(app, statement, canUse);
+    await coloursAre(app);
     if (screen === DESKTOP) await onlyKeys(app);
     else {
       await withLessMotion(app);

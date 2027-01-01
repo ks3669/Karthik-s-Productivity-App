@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { until } from './account.mjs';
+import { inEveryLook } from './financeLooks.mjs';
 import { onTop, settled, stepsAreMade } from './leaves.mjs';
 
 // The card with the five charts. What a chart says is counted again from the file of the bank, and what it leads to has
@@ -350,6 +351,66 @@ async function switches({ page, press }, where) {
   }
 }
 
+/** "Where it went" can be drawn as boxes or as a ring. */
+async function drawnAs({ page, press, name }, shape) {
+  const button = card(page).getByRole('group', { name: 'How it is drawn' }).getByRole('button', { name: shape, exact: true });
+  await press(button);
+  assert.equal(await button.getAttribute('aria-pressed'), 'true', `${name}: it is drawn as ${shape}`);
+  await settled(page);
+}
+
+/**
+ * The ring. Its biggest slice begins at the top and the others follow, each as long as its amount. So the amounts say where
+ * every slice has to be, and a press there has to say that name and lead to lines that add up to it. `isWhole` presses them all.
+ */
+async function ring(app, where, out, isWhole) {
+  const { page, press, words, screen } = app;
+  await drawnAs(app, 'Pie');
+  const drawing = card(page).locator('.finance-pie');
+  assert.equal(amountsIn(await words(drawing))[0], out, `${where}: the sum in the middle is what went out`);
+  const rows = (await card(page).locator('.finance-beside button').evaluateAll(all => all.map(one => [one.firstElementChild.textContent.trim(), one.children[1].textContent]))).map(([label, amount]) => ({ label, amount: cents(amount) }));
+  assert.equal(rows.reduce((sum, { amount }) => sum + amount, 0), out, `${where}: all rows beside the ring together are what went out`);
+  const svg = drawing.locator('svg');
+  const { width } = await svg.boundingBox();
+  let before = 0;
+  const middles = rows.map(({ label, amount }) => {
+    const turn = ((before + amount / 2) / out) * 2 * Math.PI;
+    before += amount;
+    return { label, amount, x: width / 2 + width * 0.4 * Math.sin(turn), y: width / 2 - width * 0.4 * Math.cos(turn), wide: (amount / out) * width * 0.8 * Math.PI };
+  });
+  for (const { label, amount, x, y } of middles.filter(({ wide }, at) => wide > 3 && (isWhole || at === 1))) {
+    await settled(page);
+    // A second press on the chosen slice would go into it.
+    if ((await reading(app)).startsWith(`${label} `)) continue;
+    await (screen.hasTouch ? svg.tap({ position: { x, y } }) : svg.click({ position: { x, y } }));
+    const said = await reading(app);
+    assert(said.startsWith(`${label} `) && amountsIn(said)[0] === amount, `${where}: the slice of ${label} says so, and not "${said}"`);
+  }
+  // A slice that is thinner than a finger can be pressed in the list beside it.
+  const last = rows.at(-1);
+  await press(card(page).locator('.finance-beside button').last());
+  assert.equal(amountsIn(await reading(app))[0], last.amount, `${where}: the row of ${last.label} says what its slice has`);
+  await press(card(page).locator('.finance-beside button').nth(1));
+  assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, rows[1].amount, `${where}: the lines of the second slice add up to it`);
+}
+
+/** The kinds have their colours in all looks, in the boxes, in the ring and in the money flow, and every word can be read. */
+export async function coloursAre(app) {
+  const { page, name, screen } = app;
+  const wrong = [];
+  const add = one => wrong.push(one);
+  await show(app, TIMES[0]);
+  await choose(app, 'Where it went');
+  await drawnAs(app, 'Boxes');
+  await inEveryLook(app, 'The boxes', screen.hasTouch ? ['boxes'] : ['boxes', 'dots'], add);
+  await drawnAs(app, 'Pie');
+  await inEveryLook(app, 'The ring', ['slices', 'dots'], add);
+  await drawnAs(app, 'Boxes');
+  await choose(app, 'Money flow');
+  await inEveryLook(app, 'The money flow', ['bands', 'bars'], add);
+  nothingWrong(wrong, `${name}: every kind has its colour, and every word on it can be read`);
+}
+
 /** One press in each chart that leads to its lines. */
 const leads = {
   async 'Where it went'(app, where, { out }) {
@@ -360,6 +421,8 @@ const leads = {
     await press(parts(page).nth(1));
     assert.equal(amountsIn(await reading(app))[0], amounts[1], `${where}: the line says what the box says`);
     assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, amounts[1], `${where}: the lines of the second box add up to it`);
+    await ring(app, where, out, where.endsWith('Month'));
+    await drawnAs(app, 'Boxes');
   },
   async 'In and out'(app, where, counted) {
     const { page } = app;
