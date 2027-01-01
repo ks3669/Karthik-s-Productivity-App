@@ -35,6 +35,8 @@ const BAR = 5;
 const BESIDE = { from: 30, to: 35 };
 /** So much of that air a single long word may use. */
 const AIR_OF_WORD = 12;
+/** Not every browser draws words exactly as wide as it counts them. So lines are counted with letters this much wider. */
+const SURE = 1.05;
 
 interface Columns {
   /** Where the bar in the middle stands, as a part of the width. */
@@ -60,6 +62,11 @@ function broken(words: string, most: number): { lines: number; wide: number } {
   const even = lines.length > 1 && wide <= most ? broken(words, wide - 1) : undefined;
   return even?.lines === lines.length && even.wide < wide ? even : { lines: lines.length, wide };
 }
+/** The same where the browser may need a line more: room for all lines that there can be, and for the widest of them. */
+function brokenForSure(words: string, most: number): { lines: number; wide: number } {
+  const [usual, tight] = [broken(words, most), broken(words, most / SURE)];
+  return { lines: Math.max(usual.lines, tight.lines), wide: Math.max(usual.wide, tight.wide) * SURE };
+}
 
 /**
  * How the words of each end stand. The amount is below the name where one line has no room for both, and where it went that
@@ -78,7 +85,7 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
     const amount = textWidth(amountOf(end), 'xs');
     if (!isCompany(end)) {
       if (!isNarrow && high < TALL && inOneLine(end) <= most.from) return { lines: 1, wide: inOneLine(end) };
-      const name = broken(end.label, most.from);
+      const name = brokenForSure(end.label, most.from);
       return { lines: name.lines + 1, wide: Math.max(name.wide, amount) };
     }
     if (!isNarrow && high < TALL) return { lines: 1, wide: Math.min(most.from, inOneLine(end)) };
@@ -90,7 +97,7 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
   const to = (end: FlowEnd): Words => {
     if (!isLong) return { lines: 1, wide: inOneLine(end) };
     const [name, amount] = [nameOf(end), textWidth(amountOf(end), 'xs')];
-    return name > most.to ? { ...broken(`${end.label} ${amountOf(end)}`, most.to), isText: true } : { lines: 2, wide: Math.max(name, amount) };
+    return name > most.to ? { ...brokenForSure(`${end.label} ${amountOf(end)}`, most.to), isText: true } : { lines: 2, wide: Math.max(name, amount) };
   };
   const isFrom = ({ kind }: FlowEnd) => kind === 'source' || kind === 'from before';
   // Only a single word can be wider than its line, and it would run into the bar. So it gets smaller letters. Where even those are
