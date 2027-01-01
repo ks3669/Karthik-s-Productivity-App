@@ -25,6 +25,9 @@ interface Expected {
   skipped?: StatementFile['skipped'];
 }
 
+/** Samples with too many lines to write them all down here. Further below they have tests of their own. */
+const STORIES = ['checking-three-months.csv', 'checking-december.qfx', 'chase4821_sam-bank.csv', 'chase9931_sam-card.csv'];
+
 const SAMPLES: Record<string, Expected> = {
   'chase-card.csv': {
     format: 'Chase card, CSV', account: { bank: 'Chase', kind: 'card' },
@@ -182,7 +185,7 @@ describe('the downloads of the banks', () => {
   }
 
   it('has every sample here, or in the story', () => {
-    expect(readdirSync('src/domain/finance/read/samples').sort()).toEqual([...Object.keys(SAMPLES), 'checking-three-months.csv', 'checking-december.qfx'].sort());
+    expect(readdirSync('src/domain/finance/read/samples').sort()).toEqual([...Object.keys(SAMPLES), ...STORIES].sort());
   });
 });
 
@@ -247,5 +250,41 @@ describe('the story', () => {
     const sums = (lines: StatementLine[]) => lines.map(({ date, amount }) => `${date} ${amount}`);
     expect(sums(december.lines)).toEqual(sums(months.lines.filter(({ date }) => date > '2026-12')));
     expect(december.lines.every(({ bankId }) => bankId)).toBe(true);
+  });
+});
+
+describe('one person with a bank account and a credit card', () => {
+  const [bank, card] = (['chase4821_sam-bank.csv', 'chase9931_sam-card.csv'] as const).map((name) => read(sample(name), name)) as [StatementFile, StatementFile];
+  const sum = ({ lines }: StatementFile, month: string, isWanted: (line: StatementLine) => boolean) =>
+    lines.filter((line) => line.date.startsWith(month) && isWanted(line)).reduce((all, { amount }) => all + amount, 0);
+  const days = (one: string, other: string) => Math.abs(Date.parse(one) - Date.parse(other)) / 86_400_000;
+  const isToCard = ({ description }: StatementLine) => /payment to chase card|citi card/i.test(description);
+  const isPaid = ({ description }: StatementLine) => /payment thank you|automatic payment/i.test(description);
+
+  it('knows both accounts from their files', () => {
+    expect([bank.account, card.account]).toEqual([{ bank: 'Chase', kind: 'checking', lastDigits: '4821' }, { bank: 'Chase', kind: 'card', lastDigits: '9931' }]);
+    expect([bank.lines.length, card.lines.length, bank.skipped, card.skipped]).toEqual([31, 28, [], []]);
+    expect([bank, card].map(({ lines }) => [lines[0]?.date, lines.at(-1)?.date])).toEqual([['2026-10-01', '2026-12-31'], ['2026-10-04', '2026-12-29']]);
+  });
+
+  it('has each payment of the card in both files, a day apart or less, and one to a card without a file', () => {
+    const received = card.lines.filter(isPaid);
+    const other = (line: StatementLine) => received.filter(({ date, amount }) => amount === -line.amount && days(date, line.date) <= 1).length;
+    expect(bank.lines.filter(isToCard).map((line) => [line.date, line.amount, other(line)])).toEqual([
+      ['2026-10-19', -48620, 1], ['2026-11-18', -73155, 1], ['2026-11-24', -21500, 0], ['2026-12-18', -103491, 1]
+    ]);
+    expect(received).toHaveLength(3);
+  });
+
+  // these sums were added up when the files were made, without any code of the app, so they are something to compare with
+  it('adds up to what the two papers would say', () => {
+    const into = ({ amount }: StatementLine) => amount > 0;
+    const isMoved = (line: StatementLine) => isToCard(line) || /transfer to sav/i.test(line.description);
+    const spent = (line: StatementLine) => line.amount < 0 && !isMoved(line);
+    expect(['2026-10', '2026-11', '2026-12'].map((month) => [sum(bank, month, into), sum(bank, month, spent), sum(bank, month, isMoved)]))
+      .toEqual([[644508, -183420, -48620], [429672, -172646, -94655], [433872, -183676, -133491]]);
+    const back = (line: StatementLine) => into(line) && !isPaid(line);
+    expect(['2026-10', '2026-11', '2026-12'].map((month) => [sum(card, month, spent), sum(card, month, back), sum(card, month, isPaid)]))
+      .toEqual([[-73155, 0, 48620], [-103491, 0, 73155], [-74803, 5900, 103491]]);
   });
 });
