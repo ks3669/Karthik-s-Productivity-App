@@ -100,6 +100,13 @@ async function linesOf(page) {
   return (await more.count()) ? Number((await more.innerText()).match(/[\d,]+/)[0].replaceAll(',', '')) : page.locator('.finance-day .finance-line').count();
 }
 
+/** In, out and left on top of the page. Where three long numbers have no room on a phone, none of them has cents. */
+export async function sumsAre({ page, name }, { in: into, out }, title) {
+  const sums = await page.locator('.finance-sum .finance-number').allInnerTexts();
+  const as = sums.some(one => one.includes('.')) ? amount => amount : amount => Math.round(amount / 100) * 100;
+  assert.deepEqual(sums.map(cents), [into, out, into - out].map(as), `${name}: in, out and left of ${title}`);
+}
+
 /**
  * Every chart in every stretch of time: it can be read and pressed, and what it leads to is what it said. A press that
  * leads away goes down to the lines, so the way back to all of them is taken each time.
@@ -109,10 +116,7 @@ export async function everyChart(app, statement, canUse) {
   for (const time of TIMES) {
     await show(app, time);
     const counted = countedFrom(statement, time[2]);
-    const sums = await page.locator('.finance-sum .finance-number').allInnerTexts();
-    // Where three long numbers have no room on a phone, none of them has cents.
-    const as = sums.some(one => one.includes('.')) ? amount => amount : amount => Math.round(amount / 100) * 100;
-    assert.deepEqual(sums.map(cents), [counted.in, counted.out, counted.in - counted.out].map(as), `${name}: in, out and left of ${time[1]}`);
+    await sumsAre(app, counted, time[1]);
     for (const chart of CHARTS) {
       const where = `${name}, ${chart}, ${time[0]}`;
       await choose(app, chart);
