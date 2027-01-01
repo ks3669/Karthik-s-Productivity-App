@@ -37,11 +37,15 @@ export async function checkFinance(browser, origin) {
   const named = (walk, name) => walk.catch(error => {
     throw new Error(`${name}: ${error.message}`, { cause: error });
   });
-  await Promise.all([
+  // One that fails does not stop the others, so that one round on a machine that nobody can look into shows all of it.
+  const all = await Promise.allSettled([
     ...[[DESKTOP, false], [PHONE, false], [DESKTOP, true], [PHONE, true]].map(([screen, signedIn]) =>
       named(oneStatement(browser, origin, screen, signedIn), `${screen.name}, ${signedIn ? 'signed in' : 'guest'}`)),
     ...[DESKTOP, PHONE].map(screen => named(accountAndCard(browser, origin, screen), `${screen.name}, an account and a card`))
   ]);
+  const [failed, ...more] = all.flatMap(({ reason }) => (reason ? [reason] : []));
+  for (const error of more) console.error('And this failed as well:', error);
+  if (failed) throw failed;
   console.log('A statement is read, counted, changed, turned into a reminder and saved as a file, by guests and with an account, and nothing of it leaves the device');
 }
 
