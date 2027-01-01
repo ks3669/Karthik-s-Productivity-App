@@ -8,11 +8,17 @@ import { bankWords, keyOf, kindOfKey } from './merchant';
  *  - Income: the category Income, and money that came in and that nobody could name.
  *  - Neither: money moved between own accounts, into an investment account or to the own credit card.
  *    The purchases on the card are already counted when they are made, so the payment of the card would count them twice.
+ *    Whether the lines of that card are here only `linesFor` knows, because it sees all accounts. What it finds out comes first.
  *  - Money to or from a person (Zelle, Venmo) and by wire really leaves or arrives, so it does count.
  *    Somebody who does not want that sets the category Transfer by hand.
  *  - Cash from a machine is spending on the day it is taken out, because nobody knows where it goes later.
  */
 export type Counted = { as: 'in' } | { as: 'out'; category: Kind } | { as: 'neither' };
+
+const COUNTED = Symbol('counted');
+interface Known extends Transaction { [COUNTED]?: Counted }
+/** The same line, for which somebody who sees more than this one line has said how it counts. It is never saved. */
+export const knownAs = (row: Transaction, counted: Counted): Transaction => ({ ...row, [COUNTED]: counted } as Known);
 
 /** Money that a card gets comes back from a shop: 'Point Of Sale Deposit', 'POS CREDIT'. */
 const REFUND = /\b(?:REFUND|RETURN|CREDIT VOUCHER|REVERSAL|(?:POS|POINT OF SALE|DEBIT CARD) (?:DEPOSIT|CREDIT)|DEPOSIT DEBIT CARD)\b/i;
@@ -29,6 +35,8 @@ function transferCounts(row: Transaction): boolean {
 }
 
 export function countedAs(row: Transaction): Counted {
+  const known = (row as Known)[COUNTED];
+  if (known) return known;
   const { category, amount } = row;
   if (!amount) return { as: 'neither' };
   if (category === 'Transfer') {

@@ -578,6 +578,10 @@
     --hue: var(--hue-gray);
     --strong: var(--dot-gray);
   }
+  .finance [data-hue='red'] {
+    --hue: var(--hue-red);
+    --strong: var(--dot-red);
+  }
 
   /* Inside a family every next category is a little lighter: an area by `--of-hue` (`--part` is the same as a number), and a
      dot by less, because a tiny dot has to be strong anyway. */

@@ -12,9 +12,9 @@ it('gives everything exactly one colour, and no two in a family the same step', 
   expect(new Set(KINDS.map((kind) => JSON.stringify(inkOf(kind)))).size).toBe(KINDS.length);
 });
 
-it('has four steps at most in a family, as the styles have, and leaves red to what is urgent', () => {
+it('has four steps at most in a family, as the styles have, and keeps red for Immigration alone', () => {
   expect(Math.max(...FAMILIES.map(([, all]) => all.length))).toBeLessThanOrEqual(4);
-  expect(FAMILIES.map(([hue]) => hue)).not.toContain('red');
+  expect(FAMILIES.find(([hue]) => hue === 'red')?.[1]).toEqual(['Immigration']);
 });
 
 it('is grey for what has no category', () => {

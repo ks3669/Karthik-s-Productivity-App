@@ -1,10 +1,10 @@
 import type { Kind } from '../../domain/finance/types';
 
-type Hue = 'green' | 'orange' | 'teal' | 'pink' | 'purple' | 'yellow' | 'blue' | 'gray';
+type Hue = 'green' | 'orange' | 'teal' | 'pink' | 'purple' | 'yellow' | 'blue' | 'gray' | 'red';
 
 /**
  * Which colour each category has: the one that means the same in Reminders and Calendar. Those of one colour are a family,
- * and every next one is a little lighter. Red is left out, because there it says "Urgent".
+ * and every next one is a little lighter. Red says "Urgent" there. Here it belongs to Immigration alone, which has to stand out.
  */
 export const FAMILIES: ReadonlyArray<readonly [Hue, readonly Kind[]]> = [
   ['green', ['Housing', 'Bills & Utilities', 'Home']],
@@ -14,7 +14,8 @@ export const FAMILIES: ReadonlyArray<readonly [Hue, readonly Kind[]]> = [
   ['purple', ['Entertainment', 'Education', 'Subscriptions']],
   ['yellow', ['Insurance', 'Loans & Debt', 'Fees & Interest', 'Government & Taxes']],
   ['blue', ['Income', 'Services']],
-  ['gray', ['Cash & ATM', 'Credit card', 'Transfer', 'Unclear']]
+  ['gray', ['Cash & ATM', 'Credit card', 'Transfer', 'Unclear']],
+  ['red', ['Immigration']]
 ];
 
 /** What `finance.css` makes a colour from. */
