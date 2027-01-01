@@ -78,12 +78,18 @@ function apart(rhythm: Rhythm): [longest: number, shortest: number] {
   return [(days ?? months * 31) + slack, (days ?? months * 28) - slack];
 }
 
-/**
- * Tells whether a charge really began with its first line, or only the statement did. The statements have to reach back to
- * where the payment before would stand, and no account may have paid this company any earlier. A smaller payment shortly
- * before, like a fee for joining, belongs to the beginning. `everywhere` are the lines of all accounts.
- */
-export function beginnings(everywhere: readonly Transaction[]): (first: Transaction, rhythm: Rhythm) => boolean {
+export interface Beginnings {
+  /** True when the statements reach back to where the payment before this line would stand. */
+  reaches: (line: Transaction, rhythm: Rhythm) => boolean;
+  /**
+   * True when a charge really began with this line, and not only the statement did. No account may have paid this company any
+   * earlier. A smaller payment shortly before, like a fee for joining, belongs to the beginning.
+   */
+  begins: (first: Transaction, rhythm: Rhythm) => boolean;
+}
+
+/** What the statements can tell about the beginning of a charge. `everywhere` are the lines of all accounts. */
+export function beginnings(everywhere: readonly Transaction[]): Beginnings {
   let known: { spans: Map<string, Span[]>; earliest: Map<string, Day> } | undefined;
   const look = () => {
     const earliest = new Map<string, Day>();
@@ -94,12 +100,18 @@ export function beginnings(everywhere: readonly Transaction[]): (first: Transact
     }
     return { spans: spansOf(everywhere), earliest };
   };
-  return (first, rhythm) => {
+  const reaches = ({ accountId, date }: Transaction, rhythm: Rhythm): boolean => {
     known ??= look();
-    const day = numberOf(first.date);
-    const [longest, shortest] = apart(rhythm);
-    const span = known.spans.get(first.accountId)?.find(({ from, to }) => from <= day && day <= to);
-    return span !== undefined && span.from <= day - longest && day - numberOf(known.earliest.get(keyOf(first)) ?? first.date) < shortest;
+    const day = numberOf(date);
+    const span = known.spans.get(accountId)?.find(({ from, to }) => from <= day && day <= to);
+    return span !== undefined && span.from <= day - apart(rhythm)[0];
+  };
+  return {
+    reaches,
+    begins: (first, rhythm) => {
+      known ??= look();
+      return reaches(first, rhythm) && numberOf(first.date) - numberOf(known.earliest.get(keyOf(first)) ?? first.date) < apart(rhythm)[1];
+    }
   };
 }
 

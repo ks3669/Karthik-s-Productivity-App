@@ -1,8 +1,9 @@
 import type { Category, Cents, Day, Rhythm, Series, Transaction } from '../types';
-import { beginnings, chargesOf, isSamePrice, moneyBack, stillPaid } from './charges';
-import { numberOf } from './days';
+import { beginnings, chargesOf, isSamePrice, moneyBack, stillPaid, type Beginnings } from './charges';
+import { dayOf, numberOf } from './days';
 import { keyOf } from './merchant';
 import { everyPrice } from './prices';
+import { STEPS, away } from './rhythm';
 import { lastDays } from './series';
 
 /** A charge that comes back and was not there before. */
@@ -40,6 +41,35 @@ function samePrice(lines: readonly Transaction[]): Transaction[] {
   return lines.slice(start);
 }
 
+/** So many days at most the last payment under the old name lies beside the plan. */
+const BESIDE = 3;
+
+/**
+ * Companies change their names, and then the same charge goes on under the new one. So nothing is new when another charge of the same
+ * amount stood in the same account where the payment before would be, and never came again. If the statements show that it
+ * was there only once, it was something else.
+ */
+function isRenamed(first: Transaction, rhythm: Rhythm, everywhere: readonly Transaction[], { reaches }: Beginnings): boolean {
+  const step = STEPS.find(one => one.rhythm === rhythm)!;
+  const planned = away(numberOf(first.date), step, -1);
+  const beside = Math.min(BESIDE, step.slack);
+  const [from, to] = [dayOf(planned - beside), dayOf(planned + beside)];
+  const key = keyOf(first);
+  const others = new Map<string, Transaction[]>();
+  for (const row of everywhere) {
+    if (row.amount >= 0 || row.accountId !== first.accountId || !isSamePrice(-row.amount, -first.amount)) continue;
+    const other = keyOf(row);
+    if (other === key) continue;
+    const lines = others.get(other);
+    if (lines) lines.push(row);
+    else others.set(other, [row]);
+  }
+  return [...others.values()].some(lines => {
+    const last = lines.reduce((one, other) => (other.date > one.date ? other : one));
+    return last.date >= from && last.date <= to && (lines.length > 1 || !reaches(last, rhythm));
+  });
+}
+
 /**
  * Charges that began not long ago, the newest first. Only when the statements show that there was nothing before: a statement that begins
  * late makes every charge look new. `series` is what `findSeries` gives for the same lines, and `everywhere` are the lines of
@@ -49,14 +79,14 @@ export function findNewCharges(rows: readonly Transaction[], series: readonly Se
   const charges = chargesOf(rows, series);
   if (!charges.length) return [];
   const told = new Set(everyPrice(rows, series, today, everywhere).map(({ key }) => key));
-  const [begins, back, known] = [beginnings(everywhere), moneyBack(rows), lastDays(rows)];
+  const [beginning, back, known] = [beginnings(everywhere), moneyBack(rows), lastDays(rows)];
   return charges.flatMap(({ series: { key, rhythm, varies, sure, amount, category }, lines }): NewCharge[] => {
     const [first, last] = [lines[0]!, lines[lines.length - 1]!];
     const now = Math.min(numberOf(today), numberOf(known.get(last.accountId) ?? today));
     if (told.has(key) || !(sure || isLikely(category, lines.length)) || now - numberOf(first.date) > NEW) return [];
-    if (lines.some(({ fine }) => fine?.includes('new')) || !begins(first, rhythm)) return [];
+    if (lines.some(({ fine }) => fine?.includes('new')) || !beginning.begins(first, rhythm)) return [];
     const same = varies ? lines : samePrice(lines);
-    if (same.length < 2 || stillPaid(same, back.get(keyOf(last))).length < 2) return [];
+    if (same.length < 2 || stillPaid(same, back.get(keyOf(last))).length < 2 || isRenamed(same[0]!, rhythm, everywhere, beginning)) return [];
     return [{ key, rhythm, amount: -amount, varies, since: same[0]!.date, times: same.length, last: last.date, rowIds: lines.map(({ id }) => id) }];
   }).sort((a, b) => (a.since < b.since ? 1 : a.since > b.since ? -1 : b.amount - a.amount));
 }

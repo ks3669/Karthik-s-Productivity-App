@@ -35,8 +35,8 @@ describe('a price that went up', () => {
   });
 
   it('counts a year by the rhythm of the charge', () => {
-    const quarters = ['2026-03-20', '2026-06-20', '2026-09-20', '2026-12-20'].map((day, at) => line(day, 'WATER DISTRICT UTIL PYMT', at < 3 ? -7000 : -8000, 'Bills & Utilities'));
-    expect(prices(quarters)).toMatchObject([{ rhythm: 'every three months', moreAYear: 4000, wasOn: '2026-09-20' }]);
+    const quarters = ['2026-03-20', '2026-06-20', '2026-09-20', '2026-12-20'].map((day, at) => line(day, 'WATER DISTRICT UTIL PYMT', at < 2 ? -7000 : -8000, 'Bills & Utilities'));
+    expect(prices(quarters)).toMatchObject([{ rhythm: 'every three months', moreAYear: 4000, wasOn: '2026-06-20' }]);
     const weeks = ['2026-11-20', '2026-11-27', '2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25'].map((day, at) => line(day, 'PAPER ROUTE RECURRING', at < 4 ? -500 : -600, 'Subscriptions'));
     expect(prices(weeks)).toMatchObject([{ rhythm: 'weekly', moreAYear: 5200 }]);
   });
@@ -56,10 +56,10 @@ describe('a price that went up', () => {
 
   it('is not a tax or a surcharge that moves the amount a little', () => {
     const phone = (...amounts: number[]) => prices([...around(), ...monthly('VERIZON WIRELESS PAYMENTS', 23, amounts, 'Bills & Utilities')]);
-    expect(phone(-6500, -6500, -6549)).toEqual([]);
-    expect(phone(-6500, -6500, -6500, -6612)).toEqual([]);
-    expect(phone(-15000, -15000, -15000, -15250)).toEqual([]);
-    expect(phone(-15000, -15000, -15000, -15400)).toMatchObject([{ moreAYear: 4800 }]);
+    expect(phone(-6500, -6500, -6549, -6549)).toEqual([]);
+    expect(phone(-6500, -6500, -6612, -6612)).toEqual([]);
+    expect(phone(-15000, -15000, -15250, -15250)).toEqual([]);
+    expect(phone(-15000, -15000, -15400, -15400)).toMatchObject([{ moreAYear: 4800 }]);
     expect(prices([...around(), ...netflix(-1549, -1549, -1598)])).toEqual([]);
     expect(prices([...around(), ...netflix(-1549, -1549, -1599)])).toMatchObject([{ moreAYear: 600 }]);
   });
@@ -133,7 +133,7 @@ describe('the full price after a cheap start', () => {
       is: 'full', key: 'CLOUDNINESTORA', rhythm: 'monthly', now: 999, was: 99, wasOn: '2026-11-14', since: '2026-12-14', moreAYear: 10800, rowIds: ids(rows), newIds: [rows[1]!.id]
     }]);
     expect(prices([...around(), ...cloud([-99, -999, -999])])).toMatchObject([{ is: 'full', wasOn: '2026-10-14', since: '2026-11-14' }]);
-    expect(prices([...around(), ...cloud([-500, -500, -500, -1299])])).toMatchObject([{ is: 'full', wasOn: '2026-09-14', since: '2026-12-14' }]);
+    expect(prices([...around(), ...cloud([-500, -500, -500, -1299, -1299])])).toMatchObject([{ is: 'full', wasOn: '2026-08-14', since: '2026-11-14' }]);
   });
 
   it('is only the old price when the statement begins later than the charge may have', () => {

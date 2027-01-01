@@ -1,8 +1,8 @@
 import type { Cents, Day, Rhythm, Series, Transaction } from '../types';
-import { beginnings, chargesOf, isCharge, isSamePrice, moneyBack, stillPaid } from './charges';
-import { daysIn, monthOf, numberOf } from './days';
+import { beginnings, chargesOf, isCharge, isSamePrice, moneyBack, stillPaid, type Beginnings } from './charges';
+import { daysIn, monthOf, monthPlus, numberOf, onDay } from './days';
 import { bankWords, keyOf } from './merchant';
-import { STEPS, evenness, longestChain } from './rhythm';
+import { STEPS, away } from './rhythm';
 import { byKey, isOver, lastDays } from './series';
 
 /** A charge that comes back and costs more than it did. All amounts are above zero. */
@@ -29,10 +29,6 @@ export interface NewPrice {
 
 /** A price goes up by less than this. More than that in one step is the end of an offer, or one odd payment. */
 const JUMP = 1.5;
-/** An offer for the beginning is mostly for one month or for three. */
-const SHORT_OFFER = 3;
-/** With only two payments the step has to be larger. */
-const JUMP_OF_TWO = 2;
 
 const A_YEAR: Readonly<Record<Rhythm, number>> = { weekly: 52, 'every two weeks': 26, monthly: 12, 'every three months': 4, yearly: 1 };
 
@@ -40,10 +36,23 @@ const A_YEAR: Readonly<Record<Rhythm, number>> = { weekly: 52, 'every two weeks'
 const SUBSCRIPTION = /\bSUBSCR/i;
 const isSubscription = (row: Transaction): boolean => row.category === 'Subscriptions' || SUBSCRIPTION.test(bankWords(row));
 
-/** The price of some days of a month: 4.33 of 12.99 is ten days of thirty. An offer ends in .99 or .00 instead. */
-function isForSomeDays(paid: Cents, price: Cents, day: Day): boolean {
-  if (paid % 100 === 0 || paid % 100 === 99) return false;
-  return [30, daysIn(monthOf(day))].some(days => Array.from({ length: days - 1 }, (_, at) => Math.round(price * (at + 1) / days)).includes(paid));
+/** How many days the second payment lies beside the day of the month that the first one had. */
+function daysBeside(first: Day, second: Day): number {
+  const day = numberOf(second);
+  return Math.min(...[-1, 0, 1].map(more => Math.abs(day - onDay(monthPlus(monthOf(second), more), +first.slice(8, 10)))));
+}
+/** A bank can be a day late. What lies further away than this was paid on another day of the month. */
+const SAME_DAY = 1;
+
+/**
+ * The price of some days of a month: 4.33 of 12.99 is ten days of thirty. An offer ends in .99 or .00 instead, when it was paid on
+ * the same day of the month as all that follows. On another day it is always taken for a part of the month.
+ */
+function isForSomeDays(first: Transaction, next: Transaction): boolean {
+  const [paid, price] = [-first.amount, -next.amount];
+  if (daysBeside(first.date, next.date) <= SAME_DAY && (paid % 100 === 0 || paid % 100 === 99)) return false;
+  // Whichever way the company rounds its cents
+  return [30, 31, daysIn(monthOf(first.date))].some(days => Math.abs(Math.round(paid * days / price) * price / days - paid) < 1);
 }
 
 /** So much at most costs the first month of a company that nobody knows, before it is taken for an offer. */
@@ -57,8 +66,8 @@ const hasPricesOfAnApp = ({ category = 'Unclear', amount }: Transaction, price: 
   (category === 'Services' || category === 'Unclear') && -amount <= CHEAP && /(?:99|95|49|00)$/.test(String(-amount)) && /(?:99|95|49)$/.test(String(price));
 
 /** One cheap payment at the beginning is an offer only where nothing else makes a first payment small. */
-const isOffer = (first: Transaction, price: Cents): boolean =>
-  isSubscription(first) ? !isForSomeDays(-first.amount, price, first.date) : hasPricesOfAnApp(first, price);
+const isOffer = (first: Transaction, next: Transaction): boolean =>
+  (isSubscription(first) || hasPricesOfAnApp(first, -next.amount)) && !isForSomeDays(first, next);
 
 /**
  * Where the price of today began: the place of its first line. Nothing when it was always the same, when it went down, and when
@@ -71,62 +80,85 @@ function newFrom(amounts: readonly Cents[]): number | undefined {
   return start > 0 && amounts.slice(0, start).every(amount => amount < now && !isSamePrice(amount, now)) ? start : undefined;
 }
 
-type Begins = ReturnType<typeof beginnings>;
-
-/** The new price in the lines of one charge, if there is one. */
-function priceOf(key: string, rhythm: Rhythm, lines: readonly Transaction[], begins: Begins): NewPrice | undefined {
-  const amounts = lines.map(({ amount }) => -amount);
-  const start = newFrom(amounts);
-  if (start === undefined) return undefined;
-  const [now, old] = [amounts[amounts.length - 1]!, amounts[start - 1]!];
-  let times = 0;
-  while (times < start && isSamePrice(amounts[start - 1 - times]!, old)) times++;
-  const first = lines[0]!;
-  // One large payment can also be an odd one. So the new price has to come twice, except where an offer ends just then.
-  const hasStayed = lines.length - start > 1;
-  const isFull = now >= old * JUMP && times === start && begins(first, rhythm)
-    && (times === 1 ? isOffer(first, now) : hasStayed || (times <= SHORT_OFFER && isSubscription(first)));
-  // A first month can be only a part of one. So the old price was there twice, or it had gone up itself.
-  const isHigher = (times > 1 || (start > 1 && amounts[start - 2]! < old)) && (now < old * JUMP || hasStayed);
-  if (!isFull && !isHigher) return undefined;
-  const was = isFull ? amounts[0]! : old;
+/** The new price of `lines`, which begins with the line at `start`. */
+function newPrice(is: NewPrice['is'], key: string, rhythm: Rhythm, lines: readonly Transaction[], start: number): NewPrice {
+  const old = is === 'full' ? lines[0]! : lines[start - 1]!;
+  const [now, was] = [-lines[lines.length - 1]!.amount, -old.amount];
   return {
-    is: isFull ? 'full' : 'higher', key, rhythm, now, was, wasOn: isFull ? first.date : lines[start - 1]!.date,
-    since: lines[start]!.date, moreAYear: (now - was) * A_YEAR[rhythm],
+    is, key, rhythm, now, was, wasOn: old.date, since: lines[start]!.date, moreAYear: (now - was) * A_YEAR[rhythm],
     rowIds: lines.map(({ id }) => id), newIds: lines.slice(start).map(({ id }) => id)
   };
 }
 
+/**
+ * True when the old price is still taken, or when nobody can know yet: a payment came before the old one was due, and the statement ends
+ * before that day is over. Then it can be a second charge beside the first one. `company` are all payments to the company.
+ */
+function mayGoOn(old: Transaction, next: Transaction, rhythm: Rhythm, company: readonly Transaction[], known: Day): boolean {
+  if (company.some(({ amount, date }) => date > old.date && isSamePrice(-amount, -old.amount))) return true;
+  const step = STEPS.find(one => one.rhythm === rhythm)!;
+  const due = away(numberOf(old.date), step, 1);
+  return numberOf(next.date) < due && numberOf(known) <= due + step.slack;
+}
+
+/** What is known about the payments to one company, also about those outside of the charge. */
+interface Around { company: readonly Transaction[]; known: Day; beginning: Beginnings }
+
+/** The new price in the lines of one charge, if there is one. */
+function priceOf(key: string, rhythm: Rhythm, lines: readonly Transaction[], { company, known, beginning: { begins } }: Around): NewPrice | undefined {
+  const amounts = lines.map(({ amount }) => -amount);
+  const start = newFrom(amounts);
+  if (start === undefined) return undefined;
+  const [now, old] = [amounts[amounts.length - 1]!, amounts[start - 1]!];
+  // One higher payment can be an odd one: a fee for being late, more water, something extra. Only a subscription costs the same every time.
+  const hasStayed = lines.length - start > 1;
+  if (!hasStayed && (now >= old * JUMP || !lines.every(isSubscription))) return undefined;
+  if (mayGoOn(lines[start - 1]!, lines[start]!, rhythm, company, known)) return undefined;
+  let times = 0;
+  while (times < start && isSamePrice(amounts[start - 1 - times]!, old)) times++;
+  const first = lines[0]!;
+  if (now >= old * JUMP && times === start && begins(first, rhythm) && (times > 1 || isOffer(first, lines[start]!))) return newPrice('full', key, rhythm, lines, start);
+  // A first month can be only a part of one. So the old price was there twice, or it had gone up itself.
+  return times > 1 || (start > 1 && amounts[start - 2]! < old) ? newPrice('higher', key, rhythm, lines, start) : undefined;
+}
+
 const MONTHLY = STEPS.find(({ rhythm }) => rhythm === 'monthly')!;
+/** With only two payments nothing but the plainest offer counts: a dollar at most, and then a price that is none for a try. */
+const A_TRY: Cents = 100;
+const A_PRICE: Cents = 499;
 
 /**
  * A small first payment and the full price a month later are no series yet, because two different amounts say too little. They
- * say enough for an offer, when these are the only two payments to the company, on the same day of the month, and the second
- * is at least twice as high.
+ * say enough for an offer, when these are the only two payments to the company, on the same day of the month.
  */
-function pairsOf(rows: readonly Transaction[], series: readonly Series[], today: number): Array<{ key: string; lines: Transaction[] }> {
+function offersOfTwo(companies: ReadonlyMap<string, Transaction[]>, series: readonly Series[], today: Day, last: ReadonlyMap<string, Day>, { begins }: Beginnings): NewPrice[] {
   const inSeries = new Set(series.flatMap(({ rowIds }) => rowIds));
-  const last = lastDays(rows);
-  return [...byKey(rows, isCharge)].flatMap(([key, group]) => {
+  return [...companies].flatMap(([key, group]): NewPrice[] => {
     if (group.length !== 2) return [];
-    const lines = group.map(at => rows[at]!).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const lines = [...group].sort((a, b) => (a.date < b.date ? -1 : 1));
     const [first, second] = [lines[0]!, lines[1]!];
-    if (inSeries.has(first.id) || second.amount > first.amount * JUMP_OF_TWO || !isOffer(first, -second.amount)) return [];
-    const chain = longestChain(lines.map(({ date, amount }, row) => ({ day: numberOf(date), amount, row })), MONTHLY);
-    if (chain?.events.length !== 2 || chain.missed) return [];
-    const { off, next } = evenness(chain);
-    return off <= 1 && !isOver(next, 'monthly', today, numberOf(last.get(second.accountId)!)) ? [{ key, lines }] : [];
+    if (-first.amount > A_TRY || -second.amount < A_PRICE || inSeries.has(first.id) || !isOffer(first, second)) return [];
+    const [planned, paid] = [away(numberOf(first.date), MONTHLY, 1), numberOf(second.date)];
+    if (Math.abs(paid - planned) > SAME_DAY || isOver(away(paid, MONTHLY, 1), 'monthly', numberOf(today), numberOf(last.get(second.accountId)!))) return [];
+    return begins(first, 'monthly') ? [newPrice('full', key, 'monthly', lines, 1)] : [];
   });
 }
 
+/** What a debt is paid with is no price. Somebody pays more of it when they can. */
+const isDebt = ({ category }: Transaction): boolean => category === 'Loans & Debt';
+
 /** Every new price, also those that the person has said are fine. */
 export function everyPrice(rows: readonly Transaction[], series: readonly Series[], today: Day, everywhere: readonly Transaction[]): NewPrice[] {
-  const begins = beginnings(everywhere);
+  const beginning = beginnings(everywhere);
+  const last = lastDays(rows);
   const back = moneyBack(rows);
   const byId = new Map(rows.map(row => [row.id, row]));
+  const companies = new Map([...byKey(rows, row => isCharge(row) && !isDebt(row))].map(([key, group]) => [key, group.map(at => rows[at]!)]));
   const found = [
-    ...chargesOf(rows, series).filter(({ series: { varies } }) => !varies).map(({ series: { key, rhythm }, lines }) => priceOf(key, rhythm, lines, begins)),
-    ...pairsOf(rows, series, numberOf(today)).map(({ key, lines }) => priceOf(key, 'monthly', lines, begins))
+    ...chargesOf(rows, series).filter(({ series: { varies }, lines }) => !varies && !lines.some(isDebt))
+      .map(({ series: { key, rhythm }, lines }) =>
+        priceOf(key, rhythm, lines, { company: companies.get(keyOf(lines[0]!)) ?? [], known: last.get(lines[lines.length - 1]!.accountId)!, beginning })),
+    ...offersOfTwo(companies, series, today, last, beginning)
   ];
   // Money that came back takes the new price away again: all of a payment, or what was too much of it.
   return found.flatMap(price => {
