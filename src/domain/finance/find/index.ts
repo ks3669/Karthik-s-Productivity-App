@@ -8,5 +8,7 @@ export { findHigh } from './high';
 export { REST, countedAs, sidesOf } from './sums';
 export { monthsOf, thisMonth, whatComesBack, whereItWent } from './charts';
 export { daysOf, flowOf, linesBegin, partsOf, runningOf, sidesInStep, sourcesOf, stepsOf, stretchOf, stretchSum } from './period';
+export { byAccount, linesFor, lookOf } from './accounts';
+export type { AccountSum, OneAccount } from './accounts';
 export { applyGuesses, markFine, markSeries, teach } from './teach';
 export type { Taught } from './teach';
