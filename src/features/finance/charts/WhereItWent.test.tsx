@@ -27,6 +27,7 @@ const box = (name: string) => boxes().find((one) => one.getAttribute('aria-label
 const chosen = () => boxes().filter((one) => one.getAttribute('aria-pressed') === 'true').map((one) => one.getAttribute('aria-label'));
 const reading = () => text(document.querySelector('.finance-reading p'));
 const buttons = () => [...document.querySelectorAll('.finance-reading button')].map(text);
+const button = (name: string) => [...document.querySelectorAll<HTMLElement>('.finance-reading button')].find((one) => text(one) === name);
 const press = (part: HTMLElement | undefined) => act(async () => part!.click());
 const key = (name: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
 const point = (part: HTMLElement, type: string, pointerType = 'mouse') =>
@@ -53,11 +54,11 @@ afterEach(async () => {
 it('has a box for every category, and begins with the biggest one', async () => {
   await draw(rows);
   expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
-    'Housing $900.00, 56% of the $1,600 that went out, in 1 payment',
-    'Groceries $600.00, 38% of the $1,600 that went out, in 3 payments',
-    'Restaurants $90.00, 6% of the $1,600 that went out, in 1 payment',
-    'Transport $9.00, 1% of the $1,600 that went out, in 1 payment',
-    'No category $1.00, <1% of the $1,600 that went out, in 1 payment'
+    'Housing $900.00, 56% of what went out, 1 payment',
+    'Groceries $600.00, 38% of what went out, 3 payments',
+    'Restaurants $90.00, 6% of what went out, 1 payment',
+    'Transport $9.00, 1% of what went out, 1 payment',
+    'No category $1.00, <1% of what went out, 1 payment'
   ]);
   expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
   // One company is all of it, so there is nothing to split.
@@ -69,19 +70,34 @@ it('has a box for every category, and begins with the biggest one', async () => 
 it('splits a category by company, leads to the lines of one company, and goes back', async () => {
   await draw(rows);
   await press(box('Groceries'));
-  expect(buttons()).toEqual(['Show these lines', 'Split by company']);
-  await press([...document.querySelectorAll<HTMLElement>('.finance-reading button')][1]);
+  expect(buttons()).toEqual(['Split by company', 'Show these lines']);
+  await press(button('Split by company'));
   expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
-    'Greenleaf Market $400.00, 67% of Groceries, in 2 payments', 'Harbor Foods $200.00, 33% of Groceries, in 1 payment'
+    'Greenleaf Market $400.00, 67% of Groceries, 2 payments', 'Harbor Foods $200.00, 33% of Groceries, 1 payment'
   ]);
   // The pressed button is gone, and the keyboard goes on with the first company.
   expect(document.activeElement).toBe(boxes()[0]);
-  expect(buttons()).toEqual(['Show these lines', 'Back to categories']);
-  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  expect(buttons()).toEqual(['Back to categories', 'Show these lines']);
+  await press(button('Show these lines'));
   const only = led[0]!;
   expect(pick(rows, stretch, { ...ALL, only }).map(({ id }) => id)).toEqual(['2', '3']);
-  await press([...document.querySelectorAll<HTMLElement>('.finance-reading button')][1]);
-  expect(chosen()).toEqual(['Groceries $600.00, 38% of the $1,600 that went out, in 3 payments']);
+  await press(button('Back to categories'));
+  expect(chosen()).toEqual(['Groceries $600.00, 38% of what went out, 3 payments']);
+});
+
+it('has the button that is always there at the edge, so it never moves: last on a computer, first on a phone', async () => {
+  const both = async () => {
+    await press(box('Housing'));
+    const one = buttons();
+    await press(box('Groceries'));
+    return [one, buttons()];
+  };
+  await draw(rows);
+  expect(await both()).toEqual([['Show these lines'], ['Split by company', 'Show these lines']]);
+  await act(async () => root.render(null));
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  await draw(rows);
+  expect(await both()).toEqual([['Show these lines'], ['Show these lines', 'Split by company']]);
 });
 
 it('goes into the chosen box with a second press, and leaves a company alone', async () => {
@@ -149,7 +165,7 @@ it('puts what is too small for a finger together on a phone, names it below, and
   expect(text(document.querySelector('.finance-unnamed'))).toMatch(/Everything else \$10\. In Everything else: Transport \$9, No category \$1\.$/);
   // A computer has a list beside the drawing, so there each keeps a box of its own, as the other tests see.
   await press(box('Everything else'));
-  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  await press(button('Show these lines'));
   expect(pick(rows, stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['6', '7']);
 });
 
@@ -159,23 +175,30 @@ it('does the same with the companies inside a category', async () => {
   await draw(many.map(([id, company, dollars]) => paid(id, company, 'Groceries', dollars)));
   await press(box('Groceries'));
   expect(boxes().map((one) => one.getAttribute('aria-label'))).toEqual([
-    'Alder $500.00, 62% of Groceries, in 1 payment', 'Birch $300.00, 37% of Groceries, in 1 payment', 'Everything else $9.00, 1% of Groceries, in 3 payments'
+    'Alder $500.00, 62% of Groceries, 1 payment', 'Birch $300.00, 37% of Groceries, 1 payment', 'Everything else $9.00, 1% of Groceries, 3 payments'
   ]);
   await press(box('Everything else'));
-  await press(document.querySelector<HTMLElement>('.finance-reading button')!);
+  await press(button('Show these lines'));
   expect(pick(many.map(([id, company, dollars]) => paid(id, company, 'Groceries', dollars)), stretch, { ...ALL, only: led[0]! }).map(({ id }) => id).sort()).toEqual(['c', 'd', 'e']);
 });
 
-it('says all of it where there is room, and with fewer words where there is not', async () => {
-  wide.mockReturnValue(1000);
-  await draw(rows);
-  expect(reading()).toBe('Housing $900.00 56% of the $1,600 that went out, in 1 payment');
-  wide.mockReturnValue(702);
-  await act(async () => root.render(null));
-  await draw(rows);
-  expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
-  // Somebody who listens has all the room there is.
-  expect(chosen()).toEqual(['Housing $900.00, 56% of the $1,600 that went out, in 1 payment']);
+it('says the same words at every width, and to somebody who listens', async () => {
+  for (const pixels of [258, 312, 702, 1000]) {
+    wide.mockReturnValue(pixels);
+    await draw(rows);
+    expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
+    expect(chosen()).toEqual(['Housing $900.00, 56% of what went out, 1 payment']);
+    await act(async () => root.render(null));
+  }
+});
+
+it('leaves the payments out for all companies where the name of the category takes the room', async () => {
+  wide.mockReturnValue(258);
+  await draw([paid('1', 'Alder', 'Personal Care & Fitness', 500), paid('2', 'Birch', 'Personal Care & Fitness', 300)]);
+  await press(box('Personal'));
+  expect(reading()).toBe('Alder $500.00 63% of Personal Care & Fitness');
+  // Somebody who listens hears them.
+  expect(chosen()).toEqual(['Alder $500.00, 63% of Personal Care & Fitness, 1 payment']);
 });
 
 it('keeps a tiny payment beside a huge one inside the drawing, as a thin line', async () => {

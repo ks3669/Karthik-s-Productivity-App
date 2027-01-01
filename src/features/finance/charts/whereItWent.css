@@ -31,21 +31,28 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .finance-boxes > button[data-room='none'] {
+  body[data-active-mode='dark'] .finance-boxes > button {
+    background: color-mix(in srgb, var(--pal-text) var(--strength-dark), var(--pal-card));
+  }
+  .finance-boxes > button[data-words='none'] {
     padding: 0;
   }
-  .finance-boxes > button:is([data-room='small'], [data-room='name']) {
+  .finance-boxes > button:is([data-words='small'], [data-words='name']) {
     padding: 3px 5px;
     font-size: var(--text-2xs);
     line-height: 1rem;
   }
+  /* A name of several words can have a line for each. `boxNames.ts` has looked that they fit. */
+  .finance-boxes > button[data-words='small'] > span:first-child {
+    white-space: normal;
+  }
   .finance-boxes > button > span + span {
     /* The muted ink of the page is too faint on the darkest box. */
-    color: color-mix(in srgb, var(--pal-text) 82%, var(--pal-card));
+    color: color-mix(in srgb, var(--pal-text) 88%, var(--pal-card));
     font-size: var(--text-xs);
     line-height: 1rem;
   }
-  .finance-boxes > button[data-room='small'] > span + span {
+  .finance-boxes > button[data-words='small'] > span + span {
     font-size: inherit;
   }
   /* A very small amount beside a very large one. A press a little beside it counts for it: 44 pixels, as in `forFingers.ts`. */

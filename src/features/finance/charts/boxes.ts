@@ -6,6 +6,9 @@ export interface Box {
   h: number;
 }
 
+/** The line of paper between two boxes, in pixels. Every box gives its last ones to it. */
+export const GAP = 3;
+
 const sumOf = (all: readonly number[]) => all.reduce((sum, one) => sum + one, 0);
 
 /** How far the longest box of a row is from a square, when the row lies along a side of this length. */

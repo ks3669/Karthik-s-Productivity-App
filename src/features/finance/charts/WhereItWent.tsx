@@ -1,17 +1,19 @@
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { ignoreSecond } from '../../../core/ui/pressed';
+import { useNarrow } from '../../../core/ui/useNarrow';
 import { REST, partsOf } from '../../../domain/finance/find';
-import type { Cents, Part, PartInside } from '../../../domain/finance/types';
+import type { Part, PartInside } from '../../../domain/finance/types';
 import { linesInside, linesOfPart } from '../shown';
 import { useGoesOn } from '../useGoesOn';
 import { count, dollars, inTime, shareWords, wholeDollars } from '../words';
-import { boxBeside, boxesOf, type Box } from './boxes';
+import { wordsIn } from './boxNames';
+import { GAP, boxBeside, boxesOf, type Box } from './boxes';
 import { Beside } from './card/Beside';
 import { Named, Reading } from './card/Reading';
 import { textWidth } from './card/textWidth';
 import type { ChartProps } from './card/types';
 import { useWidth } from './card/useWidth';
-import { GAP, boxesForFingers, isForFinger, manyForFingers } from './forFingers';
+import { boxesForFingers, isForFinger, manyForFingers } from './forFingers';
 import './whereItWent.css';
 
 /** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
@@ -24,46 +26,16 @@ const HEIGHT = { wide: 250, narrow: 260 };
 const sizeOf = (width: number): [number, number] => (width >= WIDE ? [Math.round(width * MAP), HEIGHT.wide] : [width, Math.min(HEIGHT.narrow, width)]);
 /** How much ink each box has, the biggest first, in percent. */
 const INK = [19, 15, 12.5, 10.5, 9, 8, 7, 6];
-/** Every box gives its last pixels to the line of paper beside it. So the drawing ends where its last box ends. */
+/** In the dark a faint box is harder to tell from the card, so there even the palest one has more. */
+const INK_DARK = [23, 20, 18, 16.5, 15, 14, 13, 12];
+/** The line of paper after the last box is outside. So the drawing ends where its last box ends. */
 const withLine = ([width, height]: [number, number]): [number, number] => [width + GAP, height + GAP];
 
 /** One box: a category, or a company inside it. */
 type One = Part | PartInside;
-type Room = 'both' | 'small' | 'name' | 'none';
-
-/** What has room in a box: its name and its amount, both in small letters, only its name in small letters, or nothing. */
-function roomFor({ label, amount }: One, { w, h }: Box): Room {
-  const [wide, high] = [w - GAP, h - GAP];
-  const below = wholeDollars(amount);
-  if (high >= 48 && wide >= Math.max(textWidth(label, 'ui'), textWidth(below, 'xs')) + 20) return 'both';
-  if (high < 22 || wide < textWidth(label, '2xs') + 10) return 'none';
-  return high >= 40 && wide >= textWidth(below, '2xs') + 10 ? 'small' : 'name';
-}
-
-/** '21% of the $9,292 that went out, in 27 payments', and inside a category '30% of Groceries, in 6 payments'. */
-function aboutWords(one: One, out: Cents, whole?: string): string {
-  return `${shareWords(one.share)} of ${whole ?? `the ${wholeDollars(out)} that went out`}, in ${count(one.count, 'payment')}`;
-}
-
-type Words = Record<'name' | 'about', (one: One) => string>;
-
-/**
- * What the reading line says about a box. Where not all boxes have room for all of it, each says the same with fewer
- * words, so the sentence does not change its form while somebody goes from box to box.
- */
-function wordsFor(all: readonly One[], out: Cents, whole: string | undefined, width: number): Words {
-  const name = (one: One) => `${one.label} ${dollars(one.amount)}`;
-  const inShort = (one: One) => `${shareWords(one.share)} of ${whole ?? 'what went out'}`;
-  const forms = [(one: One) => aboutWords(one, out, whole), (one: One) => `${inShort(one)}, ${count(one.count, 'payment')}`];
-  // On a computer the buttons stand in the same line, and have their place also while they are not there.
-  const room = width < WIDE ? width : width - textWidth('Show these lines Back to categories', 'ui') - 70;
-  const about = forms.find((form) => all.every((one) => textWidth(width < WIDE ? form(one) : `${name(one)} ${form(one)}`, 'ui') < room));
-  return { name, about: about ?? inShort };
-}
-
-/** The widest of all readings keeps its room, so the buttons after it stay where they are. */
-const widestOf = (all: readonly One[], { name, about }: Words) =>
-  all.reduce((best, one) => (textWidth(`${name(one)} ${about(one)}`, 'ui') > textWidth(`${name(best)} ${about(best)}`, 'ui') ? one : best));
+/** '21% of what went out', and inside a category '30% of Groceries'. */
+const shareOf = (one: One, whole?: string) => `${shareWords(one.share)} of ${whole ?? 'what went out'}`;
+const aboutWords = (one: One, whole?: string) => `${shareOf(one, whole)}, ${count(one.count, 'payment')}`;
 
 /** The companies of a category as they are drawn: the smallest of them share a box where a finger needs it. */
 function insideFor(inside: readonly PartInside[], many: number | null): PartInside[] {
@@ -80,7 +52,7 @@ function insideFor(inside: readonly PartInside[], many: number | null): PartInsi
 function useDrawn({ rows, stretch }: Pick<ChartProps, 'rows' | 'stretch'>, splitBy: string | null, width: number) {
   const whole = useMemo(() => partsOf(rows, stretch), [rows, stretch]);
   return useMemo(() => {
-    const manyOf = (some: readonly One[]) => (width < WIDE ? manyForFingers(some.map(({ amount }) => amount), ...withLine(sizeOf(width))) : null);
+    const manyOf = (some: readonly One[]) => (width < WIDE ? manyForFingers(some, ...withLine(sizeOf(width))) : null);
     const many = manyOf(whole);
     const parts = many === null ? whole : partsOf(rows, stretch, many);
     const found = parts.find(({ label }) => label === splitBy);
@@ -102,21 +74,21 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
   const [pointed, setPointed] = useState<string | null>(null);
   const [place, width] = useWidth();
   const drawing = useRef<HTMLDivElement>(null);
+  const isNarrow = useNarrow();
   const goesOn = useGoesOn();
 
   const { parts, split, all, shared, hasMore } = useDrawn({ rows, stretch }, splitBy, width);
   const biggest = all[0];
   if (!biggest) return <p className="finance-quiet">Nothing went out {inTime(stretch.months)}.</p>;
 
-  const out = parts.reduce((sum, { amount }) => sum + amount, 0);
   const chosen = all.find(({ label }) => label === picked) ?? biggest;
   // The mouse only has a look. What was pressed stays chosen, and the buttons are for that.
   const read = all.find(({ label }) => label === pointed) ?? chosen;
   const whole = split ? undefined : parts.find(({ label }) => label === chosen.label);
   const canSplit = (whole?.inside.length ?? 0) > 1;
   const isWide = width >= WIDE;
-  const words = wordsFor(all, out, split?.label, width);
-  const reading = (one: One) => <><Named name={one.label} amount={one.amount} />{' '}<span>{words.about(one)}</span></>;
+  // Inside a category with a long name a small phone has no room for the payments. Then no company says them.
+  const about = all.every((one) => textWidth(aboutWords(one, split?.label), 'ui') < width) ? aboutWords : shareOf;
 
   const showLines = () => {
     if (split) onLead(linesInside(chosen, split, parts));
@@ -137,12 +109,18 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
     drawing.current?.querySelectorAll<HTMLElement>('button')[all.findIndex((one) => one.label === label)]?.focus({ preventScroll: true });
   };
 
+  // Not every box can be split. So the button that is always there stands at the edge, and never moves: at the right end
+  // of the line on a computer, and first on a phone.
+  const turning = canSplit
+    ? <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>
+    : split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>;
+
   return (
     <div ref={place}>
-      <Reading words={reading(read)} longest={reading(widestOf(all, words))} isNear>
+      <Reading words={<><Named name={read.label} amount={read.amount} />{' '}<span>{about(read, split?.label)}</span></>}>
+        {!isNarrow && turning}
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
-        {canSplit && <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>}
-        {split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>}
+        {isNarrow && turning}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
         <Boxes
@@ -152,7 +130,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
           chosen={chosen}
           size={sizeOf(width)}
           name={split ? `${split.label} by company` : 'Where it went, by category'}
-          wordsOf={(one) => `${one.label} ${dollars(one.amount)}, ${aboutWords(one, out, split?.label)}`}
+          wordsOf={(one) => `${one.label} ${dollars(one.amount)}, ${aboutWords(one, split?.label)}`}
           isWide={isWide}
           shared={shared}
           hasMore={hasMore}
@@ -195,15 +173,16 @@ interface BoxesProps {
 
 /** Without its line of paper. Beside a very large payment a small one is thinner than that line, and would have no size at all. */
 const thick = (length: number) => Math.max(2, length - GAP);
+const placeOf = ({ x, y, w, h }: Box) => ({ left: x, top: y, width: thick(w), height: thick(h) });
 
 /** The drawing itself. The keyboard comes to the chosen box, and the arrows go to the one beside it. */
 function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide, shared, hasMore, onPress, onPoint, onEnter, onEscape }: BoxesProps) {
   const boxes = useMemo(
-    () => (isWide ? boxesOf : boxesForFingers)(all.map(({ amount }) => amount), ...withLine([width, height])),
+    () => (isWide ? boxesOf(all.map(({ amount }) => amount), ...withLine([width, height])) : boxesForFingers(all, ...withLine([width, height]))),
     [all, isWide, width, height]
   );
-  const drawn = all.map((one, at) => ({ one, box: boxes[at]!, room: roomFor(one, boxes[at]!) }));
-  const unnamed = drawn.filter(({ room }) => room === 'none');
+  const words = useMemo(() => wordsIn(all, boxes), [all, boxes]);
+  const unnamed = all.filter((_, at) => words[at] === 'none');
 
   const onKey = (event: KeyboardEvent) => {
     const at = all.indexOf(chosen);
@@ -219,28 +198,28 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, isWide,
   return (
     <div className="fade-in">
       <div ref={ref} className="finance-boxes" role="group" aria-label={name} style={{ width, height }} onKeyDown={onKey}>
-        {drawn.map(({ one, box, room }, at) => (
+        {all.map((one, at) => (
           <button
             key={one.label}
             type="button"
-            style={{ left: box.x, top: box.y, width: thick(box.w), height: thick(box.h), '--strength': `${INK[at] ?? 6}%` } as CSSProperties}
+            style={{ ...placeOf(boxes[at]!), '--strength': `${INK[at] ?? 6}%`, '--strength-dark': `${INK_DARK[at] ?? 12}%` } as CSSProperties}
             tabIndex={one === chosen ? 0 : -1}
             aria-pressed={one === chosen}
             aria-label={wordsOf(one)}
-            data-room={room}
-            data-thin={(!isWide && !isForFinger(box)) || undefined}
+            data-words={words[at]}
+            data-thin={(!isWide && !isForFinger(boxes[at]!)) || undefined}
             onClick={() => onPress(one.label)}
             onPointerEnter={({ pointerType }) => pointerType === 'mouse' && onPoint(one.label)}
             onPointerLeave={() => onPoint(null)}
           >
-            {room !== 'none' && <span>{one.label}</span>}
-            {(room === 'both' || room === 'small') && <span>{wholeDollars(one.amount)}</span>}
+            {words[at] !== 'none' && <span>{one.label}</span>}
+            {(words[at] === 'both' || words[at] === 'small') && <span>{wholeDollars(one.amount)}</span>}
           </button>
         ))}
       </div>
       {!isWide && (
         <p className="finance-unnamed">
-          {unnamed.length > 0 && <span aria-hidden="true">Too small to name above: <Amounts of={unnamed.map(({ one }) => one)} />. </span>}
+          {unnamed.length > 0 && <span aria-hidden="true">Not named above: <Amounts of={unnamed} />. </span>}
           {shared.length > 0 && <span>In {REST}: <Amounts of={shared} />{hasMore && ' and smaller ones'}.</span>}
         </p>
       )}

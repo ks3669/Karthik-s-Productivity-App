@@ -1,9 +1,11 @@
-import { boxesOf, type Box } from './boxes';
+import { REST } from '../../../domain/finance/find';
+import { hasRoom, roomsFor, type Named, type Room } from './boxNames';
+import { GAP, boxesOf, type Box } from './boxes';
 
-/** The line of paper between two boxes, in pixels. */
-export const GAP = 3;
 /** What a finger needs to hit a box, in pixels. */
 const FINGER = { w: 24, h: 40 };
+/** So many boxes of a phone may have no name in them. With more, nobody could tell which is which. */
+const BLANK = 2;
 
 /** Whether a finger can hit this box. */
 export const isForFinger = ({ w, h }: Box) => w - GAP >= FINGER.w && h - GAP >= FINGER.h;
@@ -27,61 +29,80 @@ export function areForFingers(boxes: readonly Box[]): boolean {
   return boxes.slice(0, -1).every((box) => isApart(reach, around(box, FINGER.w, FINGER.h)));
 }
 
-/** From this width on most names have room, in pixels. */
-const NAME = 74;
+/** How far a box is from a good one: from a square, much further without room for its name, and very far when it is too small. */
+const farOf = (box: Box, isBlank: boolean) => Math.max(box.w / box.h, box.h / box.w) + (isBlank ? 4 : 0) + (isForFinger(box) ? 0 : 1000);
 
-/** How far a box is from a square. One that is too narrow for a name counts as further, and one that is too small as very far. */
-const farOf = (box: Box) => Math.max(box.w / box.h, box.h / box.w) + (box.w < NAME ? 2 : 0) + (isForFinger(box) ? 0 : 1000);
+/** Places are tried from the biggest to the smallest, so what is known so far tells early when a way is no good. */
+interface Tried {
+  boxes: Box[];
+  far: number;
+  blank: number;
+}
+const START: Tried = { boxes: [], far: 0, blank: 0 };
+const withRow = (before: Tried, row: readonly Box[], rooms: ReadonlyArray<readonly Room[]>): Tried => row.reduce<Tried>(({ boxes, far, blank }, box) => {
+  const isBlank = !hasRoom(rooms[boxes.length] ?? [], box);
+  return { boxes: [...boxes, box], far: far + farOf(box, isBlank), blank: blank + (isBlank ? 1 : 0) };
+}, before);
 
-/** Tries every way to fill the drawing row by row. Gives the one that a finger can use and that is closest to squares, also when it is the usual one. */
-function bestOf(areas: readonly number[], whole: Box, usual: Box[]): Box[] {
-  let best = { boxes: usual, far: areForFingers(usual) ? usual.reduce((all, box) => all + farOf(box), 0) : Infinity };
-  const fill = (done: Box[], far: number, { x, y, w, h }: Box) => {
-    if (far >= best.far) return;
-    const rest = areas.slice(done.length);
-    if (!rest.length) {
-      if (areForFingers(done)) best = { boxes: done, far };
+/** The boxes of one row, in the upper or the left part of what is free, and what is still free then. */
+function rowOf(areas: readonly number[], { x, y, w, h }: Box, isUpright: boolean): { row: Box[]; free: Box } {
+  const thick = areas.reduce((sum, area) => sum + area, 0) / (isUpright ? h : w);
+  let at = 0;
+  const row = areas.map((area): Box => {
+    const long = area / thick;
+    at += long;
+    return isUpright ? { x, y: y + at - long, w: thick, h: long } : { x: x + at - long, y, w: long, h: thick };
+  });
+  return { row, free: isUpright ? { x: x + thick, y, w: w - thick, h } : { x, y: y + thick, w, h: h - thick } };
+}
+
+/**
+ * The boxes for a phone. They are as on a computer where a finger can hit all of those and every name has room. Else
+ * every other way to fill the drawing row by row is tried, and the best one is taken. `null` when no way is good.
+ */
+function goodBoxes(all: readonly Named[], width: number, height: number): Box[] | null {
+  const amounts = all.map(({ amount }) => amount);
+  const total = amounts.reduce((sum, one) => sum + one, 0);
+  const rooms = all.map(roomsFor);
+  const usual = withRow(START, boxesOf(amounts, width, height), rooms);
+  const isGood = ({ boxes, blank }: Tried) => blank <= BLANK && areForFingers(boxes);
+  if (!usual.blank && usual.boxes.every(isForFinger)) return usual.boxes;
+
+  const areas = amounts.map((amount) => (amount / total) * width * height);
+  let best = isGood(usual) ? usual : null;
+  const fill = (tried: Tried, free: Box) => {
+    const from = tried.boxes.length;
+    if (tried.blank > BLANK || (best && tried.far >= best.far)) return;
+    if (from === areas.length) {
+      if (isGood(tried)) best = tried;
       return;
     }
-    for (let many = 1, sum = 0; many <= rest.length; many += 1) {
-      sum += rest[many - 1] ?? 0;
+    for (let to = from + 1; to <= areas.length; to += 1) {
       for (const isUpright of [true, false]) {
-        const thick = sum / (isUpright ? h : w);
-        let at = 0;
-        const row = rest.slice(0, many).map((area): Box => {
-          const long = area / thick;
-          at += long;
-          return isUpright ? { x, y: y + at - long, w: thick, h: long } : { x: x + at - long, y, w: long, h: thick };
-        });
+        const next = rowOf(areas.slice(from, to), free, isUpright);
         // Only the last of all may be too small, so most ways end here.
-        if (!row.slice(0, done.length + many === areas.length ? -1 : many).every(isForFinger)) continue;
-        fill([...done, ...row], row.reduce((all, box) => all + farOf(box), far), isUpright ? { x: x + thick, y, w: w - thick, h } : { x, y: y + thick, w, h: h - thick });
+        if (next.row.slice(0, to === areas.length ? -1 : undefined).every(isForFinger)) fill(withRow(tried, next.row, rooms), next.free);
       }
     }
   };
-  fill([], 0, whole);
-  return best.boxes;
+  fill(START, { x: 0, y: 0, w: width, h: height });
+  return best && (best as Tried).boxes;
 }
 
-/**
- * The boxes for a phone. They are as on a computer where a finger can hit all of those and most names have room, and else
- * in the order of rows that is best for both.
- */
-export function boxesForFingers(amounts: readonly number[], width: number, height: number): Box[] {
-  const usual = boxesOf(amounts, width, height);
-  if (usual.every((box) => isForFinger(box) && box.w >= NAME)) return usual;
-  const total = amounts.reduce((sum, one) => sum + one, 0);
-  return bestOf(amounts.map((amount) => (amount / total) * width * height), { x: 0, y: 0, w: width, h: height }, usual);
-}
+export const boxesForFingers = (all: readonly Named[], width: number, height: number): Box[] =>
+  goodBoxes(all, width, height) ?? boxesOf(all.map(({ amount }) => amount), width, height);
+
+/** The biggest with a box of their own, and one for all the others. */
+const together = (all: readonly Named[], many: number): Named[] =>
+  [...all.slice(0, many), { label: REST, amount: all.slice(many).reduce((sum, { amount }) => sum + amount, 0) }];
 
 /**
  * How many of the biggest keep a box of their own on a phone. The smallest share the last box, as few of them as it
- * takes until a finger can hit every box. `null` when all can have their own.
+ * takes until a finger can hit every box and at most two have no name. `null` when all can have their own.
  */
-export function manyForFingers(amounts: readonly number[], width: number, height: number): number | null {
-  const isGood = (some: readonly number[]) => areForFingers(boxesForFingers(some, width, height));
-  if (amounts.length < 3 || isGood(amounts)) return null;
-  let many = amounts.length - 2;
-  while (many > 1 && !isGood([...amounts.slice(0, many), amounts.slice(many).reduce((sum, one) => sum + one, 0)])) many -= 1;
+export function manyForFingers(all: readonly Named[], width: number, height: number): number | null {
+  if (all.length < 3 || goodBoxes(all, width, height)) return null;
+  let many = all.length - 2;
+  while (many > 1 && !goodBoxes(together(all, many), width, height)) many -= 1;
   return many;
 }

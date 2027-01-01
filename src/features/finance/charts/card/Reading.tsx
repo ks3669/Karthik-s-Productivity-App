@@ -9,8 +9,6 @@ interface ReadingProps {
   longest?: ReactNode;
   /** The buttons that lead on from here. */
   children?: ReactNode;
-  /** On a computer the buttons stand right after the words, and not at the end of the line. */
-  isNear?: boolean;
 }
 
 /**
@@ -18,9 +16,9 @@ interface ReadingProps {
  * their own, so they stay where they are whatever the words say. On a phone the words always have two lines and the
  * buttons one, so nothing below them moves while a finger goes along.
  */
-export function Reading({ words, longest, children, isNear }: ReadingProps) {
+export function Reading({ words, longest, children }: ReadingProps) {
   return (
-    <div className="finance-reading" data-near={isNear || undefined}>
+    <div className="finance-reading">
       <p>{words}</p>
       {longest && <p aria-hidden="true">{longest}</p>}
       <div>{children}</div>
