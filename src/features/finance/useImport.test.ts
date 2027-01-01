@@ -9,11 +9,11 @@ const accounts: Account[] = [
   { id: 'c', name: 'Chase checking', kind: 'checking' },
   { id: 'd', name: 'Everyday', kind: 'checking', lastDigits: '4417' }
 ];
-const known = (account: StatementFile['account']) => knownAccount(accounts, file(account), suggestedName(file(account)))?.id;
+const known = (account: StatementFile['account']) => knownAccount(accounts, file(account), suggestedName(file(account), account.kind ?? 'other'))?.id;
 
 it('chooses an account only when the file says something about it', () => {
   // Two unknown banks would both be called 'Account', and one press would mix them.
-  expect(suggestedName(file({}))).toBe('Account');
+  expect(suggestedName(file({}), 'other')).toBe('Account');
   expect(known({})).toBeUndefined();
   expect(known({ bank: ' ', name: ' ' })).toBeUndefined();
   expect(known({ bank: 'Chase', kind: 'checking' })).toBe('c');

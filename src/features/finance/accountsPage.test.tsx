@@ -1,0 +1,237 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY_FINANCE, type FinanceData } from '../../domain/finance/types';
+
+const saved = new Map<string, unknown>();
+vi.mock('../../core/storage/onlyHere', () => ({ canSaveHere: () => true, readGuestCopy: async () => undefined, takeGuestCopy: async () => {} }));
+vi.mock('../../core/storage/localStore', async (original) => ({
+  ...(await original<object>()),
+  localStore: {
+    get: async (key: string, fallback: unknown) => (saved.has(key) ? saved.get(key) : fallback),
+    set: async (key: string, value: unknown) => { saved.set(key, value); },
+    remove: async (key: string) => { saved.delete(key); }
+  }
+}));
+vi.mock('./guess', () => ({ guesserState: () => ({ is: 'ready' }), onGuesserState: () => () => {}, guessLines: async (all: unknown[]) => all.map(() => ({})), forgetGuesser: () => {} }));
+/** The lines that a download of what is shown would have. */
+let inDownload: string[] = [];
+vi.mock('./links', () => ({
+  FinanceMenu: ({ shown }: { shown: Array<{ description: string }> }) => { inDownload = shown.map(({ description }) => description); return null; },
+  ReminderOffers: () => null, RowLinks: () => null, SeriesReminder: () => null, useHasOffers: () => false
+}));
+
+const { FinancePage } = await import('./FinancePage');
+const { forgetFinance } = await import('./store');
+const { setActiveUserScopeId } = await import('../../core/storage/scope');
+const { Said } = await import('../../core/ui/Said');
+const KEY = 'karthik_playground_finance_v1';
+const SAMPLES = 'src/domain/finance/read/samples';
+const [BANK, CARD] = ['chase4821_sam-bank.csv', 'chase9931_sam-card.csv'] as const;
+
+let root: Root;
+let host: HTMLElement;
+const settle = () => act(async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => { setTimeout(resolve); }); });
+const now = () => (saved.get(KEY) ?? EMPTY_FINANCE) as FinanceData;
+const text = (part: Element | null | undefined) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const nameOf = (part: Element) => part.getAttribute('aria-label') ?? text(part);
+const button = (name: string, inside: ParentNode = document) => [...inside.querySelectorAll('button')].find((one) => nameOf(one) === name);
+async function press(part: Element | undefined | null) {
+  expect(part).toBeTruthy();
+  await act(async () => { (part as HTMLElement).focus(); (part as HTMLElement).click(); });
+  await settle();
+}
+async function type(field: Element | null | undefined, value: string) {
+  const proto = field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
+    field!.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+  await settle();
+}
+async function choose(name: string, words = readFileSync(`${SAMPLES}/${name}`, 'utf8')) {
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(input, 'files', { configurable: true, value: [{ name, size: words.length, arrayBuffer: async () => new TextEncoder().encode(words).buffer }] });
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+  await settle();
+}
+const dialog = () => document.querySelector('[role=dialog]')!;
+const importIt = () => press([...dialog().querySelectorAll('button')].find((one) => text(one).startsWith('Import')));
+async function take(...names: string[]) {
+  for (const name of names) {
+    await choose(name);
+    await importIt();
+  }
+}
+async function open(data?: FinanceData) {
+  if (data) saved.set(KEY, data);
+  await act(async () => root.render(<><FinancePage onShow={() => {}} /><Said /></>));
+  await settle();
+}
+const field = (label: string) => [...document.querySelectorAll('label')].find((one) => text(one).startsWith(label))?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select');
+const row = () => document.querySelector('.finance-which');
+const inRow = () => [...(row()?.querySelectorAll('button') ?? [])].map((one) => `${one.getAttribute('aria-pressed') === 'true' ? '*' : ''}${nameOf(one)}`);
+const byAccount = () => [...document.querySelectorAll('.finance-by > div')].map((one) => [text(one.querySelector('button')), ...[...one.querySelectorAll('dl > div, p')].map(text)]);
+const top = () => text(document.querySelector('.finance-sum'));
+const howMany = () => text(document.querySelector('.finance-count'));
+const wait = (words: string) => now().accounts.map(({ name, kind }) => `${name}, ${kind}`).join(' | ') || words;
+
+beforeEach(() => {
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  saved.clear();
+  window.localStorage.clear();
+  forgetFinance();
+  setActiveUserScopeId(null);
+  host = document.body.appendChild(document.createElement('div'));
+  host.id = 'root';
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('the row of accounts', () => {
+  it('comes with the second account, and with it what each one has', async () => {
+    await open();
+    await take(BANK);
+    expect([row(), byAccount()]).toEqual([null, []]);
+    await take(CARD);
+    expect(inRow()).toEqual(['*All accounts', 'Bank account ··4821', 'Credit card ··9931']);
+    expect(byAccount().map(([name]) => name)).toEqual(['Bank account ··4821', 'Credit card ··9931']);
+  });
+
+  it('shows the whole page for one account, and leaves nothing of the others', async () => {
+    await open();
+    await take(BANK, CARD);
+    expect(howMany()).toBe('21');
+    await press(button('Bank account ··4821', row()!));
+    expect(inRow()).toEqual(['All accounts', '*Bank account ··4821', 'Credit card ··9931']);
+    expect([howMany(), byAccount()]).toEqual(['11', []]);
+    expect(text(document.querySelector('.finance-day'))).toContain('Bank fee');
+    await press(button('Credit card ··9931', row()!));
+    expect(howMany()).toBe('10');
+    expect(top()).not.toContain('In$');
+    await press(button('All accounts', row()!));
+    expect(howMany()).toBe('21');
+  });
+
+  it('keeps the choice through the months, the time switch and the lines of a chart', async () => {
+    await open();
+    await take(BANK, CARD);
+    await press(button('Credit card ··9931', row()!));
+    await press(button('Back to November 2026'));
+    await press(button('3 months'));
+    // October and November, because September has no lines
+    expect(howMany()).toBe('18');
+    await press(document.querySelector('.finance-sum button'));
+    expect(text(document.querySelector('#finance-lines'))).toBe('Money out');
+    await press(button('Show all lines'));
+    expect(inRow()).toEqual(['All accounts', 'Bank account ··4821', '*Credit card ··9931']);
+    await press(button('More'));
+    // what is downloaded is what is shown
+    expect([inDownload.length, inDownload.some((words) => words.includes('PAYROLL'))]).toEqual([18, false]);
+  });
+
+  it('opens from the name of an account further down, and the keyboard goes along', async () => {
+    await open();
+    await take(BANK, CARD);
+    await press(document.querySelectorAll('.finance-by button')[1]);
+    expect(inRow()).toEqual(['All accounts', 'Bank account ··4821', '*Credit card ··9931']);
+    expect(nameOf(document.activeElement!)).toBe('Credit card ··9931');
+  });
+
+  it('goes back to all accounts when the chosen one is gone, or when a file for another one comes in', async () => {
+    await open();
+    await take(BANK, CARD);
+    await press(button('Credit card ··9931', row()!));
+    await choose('savings.csv', 'Date,Description,Amount\n12/05/2026,Online Transfer from CHK ...4821,300.00\n12/09/2026,Online Transfer to CHK ...4821,-50.00\n12/31/2026,INTEREST PAYMENT,0.42\n');
+    await importIt();
+    expect(inRow()).toEqual(['*All accounts', 'Bank account ··4821', 'Credit card ··9931', 'Savings account']);
+    await press(button('Savings account', row()!));
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await press(button('Remove this import: savings.csv'));
+    await press(button('Remove'));
+    await press(button('Back to Finance'));
+    expect(inRow()).toEqual(['*All accounts', 'Bank account ··4821', 'Credit card ··9931']);
+  });
+
+  it('says when an account has no line in this time', async () => {
+    await open();
+    await take(BANK);
+    await choose('card.csv', 'Date,Description,Amount\n10/12/2026,NETFLIX.COM,15.49\n10/18/2026,AUTOPAY PAYMENT,-412.36\n10/21/2026,GREENLEAF MARKET 04,84.12\n10/22/2026,GREENLEAF MARKET 04,4.12\n');
+    await importIt();
+    await press(button('On to November 2026'));
+    expect(byAccount()[1]).toEqual(['Credit card', 'No lines in November 2026.']);
+  });
+});
+
+describe('the kind of an account', () => {
+  const OPEN = 'Date,Description,Amount\n12/21/2026,GREENLEAF MARKET 04 AUSTIN TX,84.12\n12/19/2026,TST* BLUE LANTERN NOODLES,42.03\n12/18/2026,AUTOPAY PAYMENT,-412.36\n12/12/2026,NETFLIX.COM,15.49\n';
+
+  it('is no question for a file that says it', async () => {
+    await open();
+    await choose(CARD);
+    expect(field('Kind of account')).toBeUndefined();
+    expect(field('Name of the account')?.value).toBe('Credit card ··9931');
+    await importIt();
+    expect(wait('none')).toBe('Credit card ··9931, card');
+  });
+
+  it('is guessed and shown for a file that does not say it, and one press takes it', async () => {
+    await open();
+    await choose('export.csv', OPEN);
+    expect(field('Kind of account')?.value).toBe('card');
+    expect(text(dialog())).toContain('The file does not say. This is our guess from its lines.');
+    await importIt();
+    expect(wait('none')).toBe('Credit card, card');
+  });
+
+  it('can be another one before the import, and the name goes along until the person writes one', async () => {
+    await open();
+    await choose('export.csv', OPEN);
+    await type(field('Kind of account'), 'checking');
+    expect(field('Name of the account')?.value).toBe('Bank account');
+    await type(field('Name of the account'), 'Everyday');
+    await type(field('Kind of account'), 'savings');
+    expect(field('Name of the account')?.value).toBe('Everyday');
+    await importIt();
+    expect(wait('none')).toBe('Everyday, savings');
+  });
+
+  it('can be changed later, and the way back brings all of it back', async () => {
+    await open();
+    await take(BANK, CARD);
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await type(document.querySelectorAll('.finance-account')[1]!.querySelector('select'), 'checking');
+    expect(wait('none')).toBe('Bank account ··4821, checking | Bank account ··9931, checking');
+    expect(text(document.querySelector('.said-words'))).toBe('Changed to bank account');
+    await press(button('Undo'));
+    expect(wait('none')).toBe('Bank account ··4821, checking | Credit card ··9931, card');
+  });
+
+  it('is guessed for an account from before there was a question, without saving it', async () => {
+    await open();
+    await choose('export.csv', OPEN);
+    await importIt();
+    const before: FinanceData = { ...now(), accounts: now().accounts.map((one) => ({ ...one, kind: 'other', name: 'Wells Fargo account' })) };
+    await act(async () => root.render(null));
+    forgetFinance();
+    await open(before);
+    expect(top()).toContain('Spent');
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    expect([field('Account')?.value, field('Kind of account')?.value]).toEqual(['Wells Fargo credit card', 'card']);
+    expect(text(document.querySelector('.finance-hint'))).toBe('Our guess from its lines.');
+    expect(now()).toBe(before);
+    await type(field('Kind of account'), 'checking');
+    expect(wait('none')).toBe('Wells Fargo bank account, checking');
+    expect(document.querySelector('.finance-hint')).toBeNull();
+  });
+});

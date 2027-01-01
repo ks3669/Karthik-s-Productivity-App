@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { Dialog } from '../../core/ui/Dialog';
 import { Notice } from '../../core/ui/Notice';
 import type { Account, FinanceData } from '../../domain/finance/types';
+import { accountWords, withKind } from './accountNames';
 import { COULD_NOT_SAVE } from './change';
 import { Checked, ReadLines } from './CheckedLines';
+import { KindField } from './KindField';
 import { freeName, knownAccount, spanOf, withFile, type Found } from './useImport';
-import { accountWords, count, spanWords } from './words';
+import { count, spanWords } from './words';
 
 interface ImportWindowProps {
   found: Found;
@@ -47,11 +49,14 @@ function Answers({ added, isDoubtful, isSaving, onClose, onImport }: AnswersProp
 
 /** Says what was found in a file, before anything is saved, and asks for the account. */
 export function ImportWindow({ found, data, onClose, onImport }: ImportWindowProps) {
-  const { file, fresh } = found;
+  const { file, fresh, isGuessed } = found;
   const { check } = file;
   const [accountId, setAccountId] = useState(() => knownAccount(data.accounts, file, fresh.name)?.id ?? NEW);
-  const [suggested] = useState(() => freeName(data.accounts, fresh.name));
-  const [name, setName] = useState(suggested);
+  const [kind, setKind] = useState(fresh.kind);
+  /** What the person wrote. Until then the name goes along with the kind. */
+  const [own, setOwn] = useState<string | null>(null);
+  const suggested = freeName(data.accounts, withKind(fresh, kind).name);
+  const name = own ?? suggested;
   const [isSaving, setIsSaving] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -59,7 +64,7 @@ export function ImportWindow({ found, data, onClose, onImport }: ImportWindowPro
   // The name does not change what is new in the file, so typing does not count it again.
   const { added, already } = useMemo(() => withFile(data, found, chosen ?? fresh, 0), [data, found, chosen, fresh]);
   const { from, to } = spanOf(found);
-  const account = chosen ?? { ...fresh, name: name.trim() || suggested };
+  const account = chosen ?? { ...fresh, kind, name: name.trim() || suggested };
   const isDoubtful = check !== undefined && !check.fits;
 
   const takeIn = () => {
@@ -102,10 +107,14 @@ export function ImportWindow({ found, data, onClose, onImport }: ImportWindowPro
             </select>
           </label>
         )}
+        {/* Only where the file leaves it open. All other files bring no question. */}
+        {!chosen && isGuessed && (
+          <KindField kind={kind} onKind={setKind} hint="The file does not say. This is our guess from its lines." />
+        )}
         {!chosen && (
           <label className="field-label">
             Name of the account
-            <input className="field" autoComplete="off" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+            <input className="field" autoComplete="off" maxLength={60} value={name} onChange={(event) => setOwn(event.target.value)} />
           </label>
         )}
         {/* Below the account, so the keyboard begins with what has to be answered. */}

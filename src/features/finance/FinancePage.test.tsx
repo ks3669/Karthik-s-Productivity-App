@@ -559,10 +559,9 @@ describe('what a chart or a filter shows', () => {
     await press(button('Show all lines'));
     await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
     expect(lines()).toHaveLength(1);
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
+    await press(button('Credit card'));
     expect(host.textContent).toContain('No line fits.');
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
     expect(lines()).toHaveLength(2);
   });
 });
