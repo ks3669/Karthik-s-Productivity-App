@@ -5,7 +5,7 @@ export interface Slice {
 }
 
 /** A tiny payment beside a huge one still has this much of the ring. With less, the lines beside it would cover it. */
-const LEAST = 0.006;
+const LEAST = 0.012;
 
 /** The slices of a ring, one after the other and as big as their amounts. None of them is too thin to be seen. */
 export function slicesOf(amounts: readonly number[]): Slice[] {
