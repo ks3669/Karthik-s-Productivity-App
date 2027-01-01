@@ -194,4 +194,82 @@ describe('Money flow', () => {
     expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(['Personal Care & Fitness $1,927']);
     vi.restoreAllMocks();
   });
+
+  describe('on the smallest phone with large letters', () => {
+    /** How much room the words of this end have, in points. One line of letters is 16. */
+    const roomOf = (label: string) => {
+      const row = [...host.querySelectorAll<HTMLElement>('.finance-flow-end')].find((one) => words(one).startsWith(label))!;
+      return Math.round((parseFloat(row.style.height) / 100) * parseFloat(host.querySelector<HTMLElement>('.finance-flow-drawing')!.style.height) * 16);
+    };
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(258);
+      // Without a browser each letter is 0.52 of the size wide: 8.45 pixels here. A line has room for 8 at the left and for 14 at the right.
+      document.documentElement.style.cssText = 'font-size: 20.8px; --text-xs: 0.78125rem; --text-2xs: 0.71875rem';
+    });
+    afterEach(() => {
+      document.documentElement.style.cssText = '';
+      vi.restoreAllMocks();
+    });
+
+    it('a name that needs three lines with its amount has room for them', async () => {
+      const small = (label: string) => ({ label, amount: 1_927_00, kind: 'use' as const });
+      flow = { ...WHOLE, total: 100_000_00, uses: [{ label: 'Housing', amount: 96_146_00, kind: 'use' }, small('Personal Care & Fitness'), small('Health')] };
+      await draw();
+      // 'Personal Care', '& Fitness' and '$1,927'.
+      expect(roomOf('Personal Care & Fitness')).toBe(48);
+      expect(roomOf('Health')).toBe(40);
+    });
+
+    it('a word that is wider than the line uses the air, then has smaller letters, and breaks only after that', async () => {
+      // 132 pixels are there with the air beside the word. 15 letters have 127, and 16 have 135, or 124 in smaller letters. 20 never fit.
+      const small = (label: string) => ({ label, amount: 1_000, kind: 'use' as const });
+      const long = ['Extraordinarily', 'Extraordinaryish', 'Extraordinarinesses!'];
+      flow = { ...WHOLE, uses: [{ label: 'Housing', amount: 1_505_052, kind: 'use' }, ...long.map(small)] };
+      await draw();
+      expect([...host.querySelectorAll('.finance-flow-text')].map(words)).toEqual(long.map((label) => `${label} $10`));
+      const isSmall = [...host.querySelectorAll<HTMLElement>('[aria-label="Went to"] .finance-flow-end')].map((one) => one.dataset.small);
+      expect(isSmall).toEqual(['false', 'false', 'true', 'true']);
+      expect(long.map(roomOf)).toEqual([40, 40, 48]);
+    });
+
+    it('a thin band leaves all of its words free, counted in the picture as wide as it really is', async () => {
+      flow = { ...WHOLE, uses: [{ label: 'Housing', amount: 1_507_052, kind: 'use' }, { label: 'Transport', amount: 1_000, kind: 'use' }] };
+      await draw();
+      // The picture is 258 * 0.6 - 10 = 144.8 pixels wide. 'Transport' has 76.05 of them, 8 up to the bar and 5 behind it.
+      const hole = host.querySelector('.finance-flow-bands[data-side="to"] clipPath path')!.getAttribute('d')!;
+      expect(Number(/M100 [\d.]+H([\d.]+)/.exec(hole)![1])).toBeCloseTo(100 - ((8 + 76.05 + 5) / 144.8) * 100, 0);
+    });
+
+    it('where money came from, only a company may end in dots, and our own words have room', async () => {
+      const source = (label: string, category?: 'Personal Care & Fitness') => ({ label, amount: 1_927_00, kind: 'source' as const, category });
+      flow = { ...WHOLE, total: 100_000_00, sources: [{ label: 'Brightwater Logistics', amount: 94_219_00, kind: 'source' }, source('Juniper Street Dental Group'), source('Personal Care & Fitness', 'Personal Care & Fitness'), source('Everything else')] };
+      await draw();
+      const all = [...host.querySelectorAll<HTMLElement>('[aria-label="Came from"] .finance-flow-end')].map((one) => [words(one), one.dataset.company]);
+      expect(all).toEqual([['Brightwater Logistics $94,219.00', 'true'], ['Juniper Street Dental Group $1,927', 'true'], ['Personal Care & Fitness $1,927', 'false'], ['Everything else $1,927', 'false']]);
+      // 'Personal', 'Care &', 'Fitness' and the amount, and 'Everything', 'else' and the amount.
+      expect([roomOf('Juniper'), roomOf('Personal'), roomOf('Everything else $1,927')]).toEqual([40, 64, 48]);
+    });
+
+    it('the name of what is missing has as many lines as it needs', async () => {
+      const gap = { label: 'More than came in', amount: 100, kind: 'from before' as const };
+      flow = { total: 300_000, sources: [{ label: 'Brightwater Logistics', amount: 299_900, kind: 'source', key: 'B' }, gap], uses: [{ label: 'Housing', amount: 300_000, kind: 'use' }] };
+      await draw();
+      // 'More', 'than', 'came in' and '$1'.
+      expect(roomOf('More than came in')).toBe(64);
+      // With a mouse it has one line, and two where the letters are too large for that.
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+      const withMouse = async (width: number) => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+        await act(async () => root.unmount());
+        root = createRoot(host);
+        await draw();
+        return [roomOf('More than came in'), host.querySelector<HTMLElement>('span.finance-flow-end')?.dataset.stacked];
+      };
+      // 'More than came in $1' is 169 pixels wide. This side has 34 % of the drawing, less 30 beside the words.
+      expect(await withMouse(619)).toEqual([24, 'false']);
+      document.documentElement.style.fontSize = '24px';
+      expect(await withMouse(619)).toEqual([32, 'true']);
+    });
+  });
 });

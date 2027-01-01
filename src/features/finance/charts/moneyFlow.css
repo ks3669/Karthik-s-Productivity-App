@@ -110,10 +110,13 @@
     left: auto;
   }
   .finance-flow-name {
+    white-space: nowrap;
+  }
+  /* Only the name of a company may end in "…". It can be pressed, and is read out. No other name hides a letter of its own. */
+  .finance-flow-end[data-company='true'] > .finance-flow-name {
     overflow: hidden;
     min-width: 0;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
   /* The quiet ink of the page is too faint on a band, so this one is only a little softer than the names. */
   .finance-flow-sum {
@@ -145,6 +148,22 @@
   .finance-flow-text > .finance-flow-name {
     white-space: normal;
   }
+  /* Our own words also stand where the money came from, like what is missing. They take as many lines as they need. */
+  [data-side='from'] > li > .finance-flow-end[data-stacked='true']:not([data-company='true']) > .finance-flow-name {
+    text-wrap: balance;
+    white-space: normal;
+  }
+  /* A single word that is wider than its side. It has smaller letters and the air beside it, and breaks only if it must. */
+  .finance-flow-end[data-small='true'] {
+    padding-inline: 13px 1px;
+  }
+  [data-side='to'] > li > .finance-flow-end[data-small='true'] {
+    padding-inline: 1px 13px;
+  }
+  .finance-flow-end[data-small='true'] .finance-flow-name {
+    font-size: var(--text-2xs);
+    overflow-wrap: anywhere;
+  }
   @media (hover: hover) {
     button.finance-flow-end:hover .finance-flow-name {
       text-decoration: underline;
@@ -153,7 +172,7 @@
     }
   }
   /* Names of companies are longer. They get two lines where the room is high enough. */
-  [data-side='from'] > li > .finance-flow-end[data-tall='true'] > .finance-flow-name {
+  .finance-flow-end[data-company='true'][data-tall='true'] > .finance-flow-name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;

@@ -52,6 +52,26 @@ it('the gap has room for three lines on a phone, however small it is', () => {
   expect(roomOfGap(24)).toBe(24);
 });
 
+it('an end whose words need more lines has room for all of them, and the drawing stays equally high', () => {
+  const { height, uses } = flowPlaces(flows['with every category'], 40, ({ label }) => (label === 'Kind 6' ? 3 : 2));
+  expect(height).toBe(flowPlaces(flows['with every category'], 40).height);
+  expect(uses[5]!.room).toBe(48);
+  expect(uses[6]!.room).toBe(40);
+  expect(uses.at(-1)!.top + uses.at(-1)!.room).toBeLessThanOrEqual(height + 0.01);
+});
+
+it('nine ends with three lines each still fit, and it ends also where nothing could fit', () => {
+  const { height, uses } = flowPlaces(flows['with every category'], 40, () => 3);
+  expect(uses.at(-1)!.top + uses.at(-1)!.room).toBeLessThanOrEqual(height + 0.01);
+  expect(flowPlaces(flows['with every category'], 40, () => 30).uses[0]!.room).toBe(480);
+});
+
+it('asks once for each name how many lines it needs, for that measures letters', () => {
+  const asked: string[] = [];
+  flowPlaces(flows['with every category'], 40, ({ label }) => asked.push(label) && 2);
+  expect(asked.sort()).toEqual(['Kind 1', 'Kind 2', 'Kind 3', 'Kind 4', 'Kind 5', 'Kind 6', 'Kind 7', 'Kind 8', 'Left', 'Pay']);
+});
+
 describe('a band and its words', () => {
   const place = (thick: number): EndPlace => ({ end: { label: 'Gas', amount: 5, kind: 'use' }, top: 80, room: 40, from: 100 - thick / 2, to: 100 + thick / 2, midFrom: 0, midTo: thick });
   const words = { wide: 87, lines: 1 };
