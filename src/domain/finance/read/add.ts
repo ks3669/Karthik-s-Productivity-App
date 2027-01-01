@@ -132,10 +132,11 @@ function freeName(text: string, from: number, taken: ReadonlySet<string>): { nam
  * The data that was given stays as it is.
  */
 export function addStatement(data: FinanceData, file: StatementFile, accountId: string, fileName: string, now: number): Added {
+  const isPdf = 'check' in file || isPrinted(fileName);
   const importId = freeName(`${accountId}|${fileName}|${now}`, 0, new Set(data.imports.map(({ id }) => id))).name;
   const old = data.rows.filter((row) => row.accountId === accountId);
   const found = newLines(file.lines, old);
-  const { fresh, known } = inOtherWords(file.lines, found, old, data.imports, 'check' in file || isPrinted(fileName));
+  const { fresh, known } = inOtherWords(file.lines, found, old, data.imports, isPdf);
   const taken = new Set(data.rows.map(({ id }) => id));
   const counts = new Map<string, number>();
   const rows = fresh.map((line): Transaction => {
@@ -146,7 +147,8 @@ export function addStatement(data: FinanceData, file: StatementFile, accountId: 
     return { ...line, id: name, accountId, importId };
   });
   const saved = data.rows.map((row) => (known.has(row) ? { ...row, alsoIn: [...(row.alsoIn ?? []), importId] } : row));
-  const record = { id: importId, accountId, fileName, at: now, lines: rows.length, ...span(file.lines) };
+  // later files are compared with it by the end of its name, and not every PDF has one
+  const record = { id: importId, accountId, fileName: isPdf && !isPrinted(fileName) ? `${fileName}.pdf` : fileName, at: now, lines: rows.length, ...span(file.lines) };
   return {
     data: {
       ...data,

@@ -30,7 +30,7 @@ export const wayOfType = (type: string): Way | undefined =>
 
 /** Money that surely comes in, on an account and on a card. Looked for first: 'ATM FEE REFUND' comes in. 'DEPOSIT' alone can be a shop. */
 const COMES_IN =
-  /\b(?:PAYROLL|DIRECT ?DEP(?:OSIT)?|DIR DEP|SALARY|(?:CHECK|MOBILE|CASH|ATM|REMOTE|BRANCH|COUNTER|ELECTRONIC) DEPOSIT|DEPOSIT FROM|REFUND|REBATE|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?FROM|PURCHASE RETURN|INTEREST (?:PAID|EARNED|PAYMENT)|PAYMENT RECEIVED|PAYMENT ?[-,]* ?THANK ?YOU)\b/;
+  /\b(?:PAYROLL|DIRECT ?DEP(?:OSIT)?|DIR DEP|SALARY|(?:CHECK|MOBILE|CASH|ATM|REMOTE|BRANCH|COUNTER|ELECTRONIC) DEPOSIT|DEPOSIT FROM|REFUND|REBATE|FEE (?:REVERSAL|REVERSED|WAIVED)|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?FROM|PURCHASE RETURN|INTEREST (?:PAID|EARNED|PAYMENT)|PAYMENT RECEIVED|PAYMENT ?[-,]* ?THANK ?YOU)\b/;
 /** Money that surely goes out. */
 const GOES_OUT = /\b(?:PURCHASE|WITHDRAWAL|(?:TRANSFER|XFER|ZELLE) (?:PAYMENT )?TO|SERVICE (?:FEE|CHARGE)|LATE FEE|ANNUAL FEE|INTEREST CHARGED?|OVERDRAFT|ATM|CHECK ?#? ?\d+)\b/;
 /** The words in the line of a paid card bill. */
@@ -102,6 +102,10 @@ export function isTurned(lines: ReadonlyArray<{ amount: Cents; description: stri
   const [usual, turned] = countWords(signed);
   return (turned > 1 && turned > lines.length / 10 && turned >= 4 * usual) || fromCardBill(signed) === 'plus is out';
 }
+
+/** What the words of finished lines say about their signs: `plus is out` means that they are the wrong way round. */
+export const wordsSay = (lines: ReadonlyArray<{ amount: Cents; description: string }>): Verdict =>
+  fromWords(lines.map(({ amount, description }) => ({ cents: amount, description, type: '', settled: true })));
 
 /**
  * What the balance says. The one of an account grows with money that comes in, but the one of a card is what somebody

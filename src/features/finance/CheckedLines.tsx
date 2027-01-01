@@ -8,6 +8,7 @@ import './checkedLines.css';
 /** What the balances of a PDF say against its lines, in words for the person who has to look at them now. */
 function doubt(check: Exclude<Check, { fits: true }>): string {
   if (check.why === 'other balance') return `A line is missing or wrong: the balance at the end comes out ${dollars(check.off)} different from the one in the PDF.`;
+  if (check.why === 'no kind') return 'These lines could not be checked: the PDF does not clearly say if it is from a bank account or a credit card, so money in and money out may be the wrong way round.';
   return check.why === 'no balance'
     ? 'These lines could not be checked: the PDF does not name a balance for its start and its end.'
     : 'These lines could not be checked: the balance at the end fits, but something else in the PDF does not.';

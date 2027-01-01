@@ -110,6 +110,20 @@ it('says so when there is nothing to check with', async () => {
   expect(list()?.open).toBe(true);
 });
 
+it('does not call it checked when the PDF does not say if it is from an account or a card', async () => {
+  const sheet = new Paper();
+  sheet.at(40, 'Northfield Bank').at(330, 'October 1, 2026 through October 31, 2026').down(20);
+  sheet.at(40, 'Pay online from your checking or savings account.').at(330, 'Member FDIC').down(20);
+  sheet.at(40, 'Previous balance').end(300, '$500.00').down().at(40, 'New balance').end(300, '$414.90').down(30);
+  sheet.at(40, 'Date').at(100, 'Description').end(480, 'Amount').down(14);
+  for (const [day, words, amount] of [['10/05', 'Card purchase Greenleaf Market', '-45.10'], ['10/12', 'ATM withdrawal', '-40.00']] as const) sheet.at(40, day).at(100, words).end(480, amount).down(14);
+  await choose('october.pdf', sheet.bytes());
+  expect(text(note())).toBe('These lines could not be checked: the PDF does not clearly say if it is from a bank account or a credit card, '
+    + 'so money in and money out may be the wrong way round. Look at the lines before you import.');
+  expect(list()?.open).toBe(true);
+  expect(answers()).toEqual(['Import 2 lines anyway', '*Cancel']);
+});
+
 it('says why a PDF cannot be read, and opens no window', async () => {
   const empty = new Paper();
   empty.pdf.rect(40, 40, 300, 300);

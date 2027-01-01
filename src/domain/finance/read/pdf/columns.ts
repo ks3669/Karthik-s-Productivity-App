@@ -13,6 +13,8 @@ export interface Column {
   right: number;
   /** It stands where its amounts are, and not only its name. */
   isPlaced?: boolean;
+  /** Which way its money went is a guess, or depends on whether this is a card. */
+  isVague?: boolean;
 }
 
 const MONEY_ROLES: ReadonlySet<Role> = new Set(['amount', 'debit', 'credit', 'balance']);
@@ -30,6 +32,9 @@ const NAMES: ReadonlyArray<[Role, RegExp]> = [
   ['amount', /\bamount\b|\bamt\b/],
   ['words', /\bdescriptions?\b|\bdetails?\b|\btransactions?\b|\bmerchant\b|\bpayee\b|\bactivity\b|\bexplanation\b/]
 ];
+
+/** What they say depends on whether the balance is a debt. */
+const VAGUE = /\bpayments?\b|\badd(?:itions?|ed)\b|\bsubtract(?:ions?|ed)\b/g;
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z#]+/g, ' ').trim();
 const roleOf = (text: string): Role => NAMES.find(([, name]) => name.test(plain(text)))?.[0] ?? 'other';
@@ -64,9 +69,12 @@ export function columnsIn(rows: readonly PaperRow[], at: number): Column[] | und
   const several = cells.filter(({ text }) => roleOf(text) === 'amount').length > 1;
   const columns = cells.map((cell): Column => {
     const alone = roleOf(cell.text);
-    const role = alone === 'other' || alone === 'day' || alone === 'check' || (alone === 'amount' && several) ? roleOf(above(rows, at, cell)) : alone;
+    const isOpen = alone === 'other' || alone === 'day' || alone === 'check' || (alone === 'amount' && several);
+    const text = isOpen ? above(rows, at, cell) : cell.text;
+    const role = roleOf(text);
     // a title above the name of the day is no name of a column
-    return { role: alone === 'day' && role !== 'booked' ? 'day' : role, x: cell.x, right: cell.right };
+    const isVague = (role === 'credit' || role === 'debit') && roleOf(plain(text).replace(VAGUE, ' ')) !== role;
+    return { role: alone === 'day' && role !== 'booked' ? 'day' : role, x: cell.x, right: cell.right, ...(isVague ? { isVague } : {}) };
   });
   const has = (...roles: Role[]) => columns.some(({ role }) => roles.includes(role));
   return has('day', 'booked', 'words') && has('amount', 'debit', 'credit', 'balance') ? columns : undefined;
@@ -122,7 +130,7 @@ export function placed(columns: readonly Column[], amounts: readonly Amount[], h
   const named = places.length === money.length ? money : places.map(nearest);
   return [
     ...columns.filter((column) => !MONEY_ROLES.has(column.role)),
-    ...places.flatMap(({ x, right }, at) => (named[at] ? [{ role: named[at].role, x, right, isPlaced: true }] : []))
+    ...places.flatMap(({ x, right }, at) => (named[at] ? [{ ...named[at], x, right, isPlaced: true }] : []))
   ];
 }
 
@@ -175,6 +183,6 @@ export function guessedColumns(rows: readonly PaperRow[]): Column[] {
   const found = guessColumns(table);
   return (['amount', 'debit', 'credit', 'balance'] as const).flatMap((role) => {
     const place = found[role] === undefined ? undefined : places[found[role] - 2];
-    return place ? [{ role, x: place.x, right: place.right, isPlaced: true }] : [];
+    return place ? [{ role, x: place.x, right: place.right, isPlaced: true, isVague: true }] : [];
   });
 }

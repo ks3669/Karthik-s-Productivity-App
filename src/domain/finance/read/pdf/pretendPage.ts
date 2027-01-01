@@ -23,9 +23,12 @@ function page(rows: ReadonlyArray<Cell[] | number>): Page {
   return { width: 612, height: 792, pieces };
 }
 
+/** All that the reader says about a paper. */
+export const open = (...pages: Array<ReadonlyArray<Cell[] | number>>) => readPages(pages.map(page));
+
 /** Whether the balances fit, and each line as one text. */
 export function read(...pages: Array<ReadonlyArray<Cell[] | number>>) {
-  const file = readPages(pages.map(page));
+  const file = open(...pages);
   if ('problem' in file) throw new Error(file.problem);
   return { fits: file.check.fits, lines: file.lines.map(({ date, description, amount }) => `${date} ${description} ${(amount / 100).toFixed(2)}`) };
 }

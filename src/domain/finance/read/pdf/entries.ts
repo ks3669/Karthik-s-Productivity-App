@@ -3,7 +3,7 @@ import { checksIn } from './checks';
 import { columnsIn, endOf, frontColumns, guessedColumns, holdsPayments, isMoneyFirst, placed, roleAt, singleColumns, type Column } from './columns';
 import { dayAt, startsPeriod, type Written } from './period';
 import { gapBefore, isWide, type PaperRow, type Piece } from './rows';
-import { BALANCE, PAPER, titleIn, TOTAL, type Title, type Way } from './titles';
+import { BALANCE, PAPER, SUM, titleIn, TOTAL, type Title, type Way } from './titles';
 
 /** What the paper has about one payment. Which way the money went may still be open. */
 export interface Entry {
@@ -17,6 +17,8 @@ export interface Entry {
   column?: Way;
   /** What the title of this part of the statement says: 'Withdrawals'. */
   way?: Way;
+  /** The way is a guess, or it is another one on a card than on an account. */
+  isVague?: boolean;
   balance?: Amount;
   checkNumber?: string;
   /** The row has no day of its own. It counts only when the balances say that it has to. */
@@ -114,14 +116,16 @@ interface Reading extends Title {
 const PAYS: ReadonlyArray<'amount' | 'debit' | 'credit'> = ['debit', 'credit', 'amount'];
 
 /** The amount and the balance of a row, by the columns they stand in. Of two columns the one counts that is not zero. */
-function moneyOf(amounts: readonly Amount[], columns: readonly Column[]): Pick<Entry, 'amount' | 'column' | 'balance'> {
+function moneyOf(amounts: readonly Amount[], columns: readonly Column[]): Pick<Entry, 'amount' | 'column' | 'balance' | 'isVague'> {
   const inColumn = (role: string) => amounts.filter((amount) => roleAt(columns, amount) === role).at(-1);
   const balance = inColumn('balance');
   const pays = PAYS.flatMap((role) => {
     const amount = inColumn(role);
     return amount ? [{ amount, ...(role === 'amount' ? {} : { column: role === 'debit' ? 'out' as const : 'in' as const }) }] : [];
   });
-  return { ...(pays.find(({ amount }) => amount.cents !== 0) ?? pays[0]), ...(balance ? { balance } : {}) };
+  const pay = pays.find(({ amount }) => amount.cents !== 0) ?? pays[0];
+  const isVague = pay?.column !== undefined && columns.some((column) => column.isVague);
+  return { ...pay, ...(isVague ? { isVague } : {}), ...(balance ? { balance } : {}) };
 }
 
 /** Leaves out what stands beside the table, like a box with the telephone number of the bank. */
@@ -151,10 +155,16 @@ function take(reading: Reading, row: PaperRow, words: readonly Piece[], about: P
   const description = [...ahead, ...said].join(' ');
   Object.assign(reading, { ahead: [], aheadX: undefined, open: undefined });
   // with a day it is a payment, whatever its words: a shop can be called Total Wine
-  if (BALANCE.test(description) || (about.isUndated && TOTAL.test(description)) || !/\p{L}/u.test(description)) return false;
+  if (BALANCE.test(description) || (about.isUndated && (TOTAL.test(description) || SUM.test(description)))) return false;
+  if (!/\p{L}/u.test(description)) {
+    // only numbers: days with their balances, or checks below a title that was not understood
+    const hasDay = !about.isUndated || words.some((_, at) => dayAt(textsOf(words), at));
+    if (hasDay && amounts.length) reading.found.push({ page: row.page, rows: [reading.at], day: about.day, description: textsOf(words).join(' ') });
+    return false;
+  }
   const entry: Entry = {
-    page: row.page, rows: [reading.at], day: about.day, description, ...moneyOf(amounts, columns),
-    ...(way ? { way } : {}), ...(checkNumber ? { checkNumber } : {}), ...(about.isUndated ? { isUndated: true } : {})
+    page: row.page, rows: [reading.at], day: about.day, description,
+    ...(way ? { way, ...(reading.isVague ? { isVague: true } : {}) } : {}), ...(checkNumber ? { checkNumber } : {}), ...(about.isUndated ? { isUndated: true } : {}), ...moneyOf(amounts, columns)
   };
   reading.found.push(entry);
   reading.open = { entry, x: texts[0]?.x ?? aheadX ?? words[0]?.x ?? 0, y: row.y, page: row.page };
@@ -197,7 +207,7 @@ function readTitle(reading: Reading, words: readonly Piece[]): boolean {
   const title = hasRate(words) || amounts > 1 || (amounts && !reading.isOn) ? undefined : titleIn(textsOf(words)) ?? titleIn(beforeNote(words));
   // 'Average daily balance' with its amount is a line of a summary, and no list begins there
   if (!title || (amounts && !title.isOn)) return false;
-  Object.assign(reading, { way: undefined }, title);
+  Object.assign(reading, { way: undefined, isVague: undefined }, title);
   return true;
 }
 

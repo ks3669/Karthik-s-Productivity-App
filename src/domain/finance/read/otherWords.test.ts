@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FINANCE, type FinanceData, type StatementLine } from '../types';
+import { EMPTY_FINANCE, type FinanceData, type StatementFile, type StatementLine } from '../types';
 import { addStatement, removeImport } from './index';
 
 const EMPTY: FinanceData = { ...EMPTY_FINANCE, accounts: [{ id: 'a', name: 'Everyday', kind: 'checking' }] };
@@ -29,6 +29,16 @@ describe('a PDF and a download of the same time', () => {
       const both = take(take(EMPTY, first[0], first[1]).data, second[0], second[1]);
       expect([both.added, both.already, both.data.rows.length]).toEqual([0, 5, 5]);
     }
+  });
+
+  it('knows a PDF again whose name does not say that it is one', () => {
+    const check = { fits: true as const, start: 0, end: 0 };
+    const paper = (data: FinanceData) => addStatement(data, { format: 'PDF', account: {}, lines: PAPER, skipped: [], check } as StatementFile, 'a', 'statement', data.imports.length + 1);
+    const paperFirst = take(paper(EMPTY).data, 'download.csv', DOWNLOAD);
+    expect([paperFirst.added, paperFirst.data.rows.length]).toEqual([0, 5]);
+    const paperLast = paper(take(EMPTY, 'download.csv', DOWNLOAD).data);
+    expect([paperLast.added, paperLast.data.rows.length]).toEqual([0, 5]);
+    expect(paperLast.data.imports.map(({ fileName }) => fileName)).toEqual(['download.csv', 'statement.pdf']);
   });
 
   it('keeps a payment that only one of them has', () => {

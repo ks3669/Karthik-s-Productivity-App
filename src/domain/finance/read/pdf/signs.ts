@@ -1,8 +1,9 @@
 import type { AccountKind, Cents, FileProblem } from '../../types';
 import { below } from '../money';
-import { signsOf } from '../sign';
+import { signsOf, wordsSay } from '../sign';
 import type { Entry } from './entries';
 import type { Named } from './facts';
+import type { Kind, Sure } from './kind';
 import type { Way } from './titles';
 
 /** A payment whose amount was found. */
@@ -48,32 +49,57 @@ function byBalance(entries: readonly Paid[], start: Cents | undefined): Cents[] 
   return amounts;
 }
 
-/** Every way to understand the signs that this kind of paper can have, the most likely first. The balances choose between them. */
-export function readingsOf(entries: readonly Paid[], kind: AccountKind | undefined, starts: readonly Named[]): Reading[] {
-  const isTold = entries.every((entry) => toldWay(entry) ?? entry.way);
+/**
+ * Whether the paper says for each line which way the money went, in words that mean the same on a card and on an account,
+ * and says it for both ways. One way alone could be a title that belongs to something else, and so could a title whose
+ * lines do not all have the same sign.
+ */
+function saysBothWays(entries: readonly Paid[]): boolean {
+  const ways = new Set(entries.map((entry) => (entry.isVague ? undefined : toldWay(entry) ?? entry.way)));
+  const below = new Set(entries.filter((entry) => !toldWay(entry)).map(({ way, amount }) => `${way} ${amount.cents < 0}`));
+  return ways.size === 2 && !ways.has(undefined) && !(['in', 'out'] as const).some((way) => below.has(`${way} true`) && below.has(`${way} false`));
+}
+
+const saidBy = (entries: readonly Paid[], amounts: readonly Cents[]) => wordsSay(entries.map(({ description }, at) => ({ description, amount: amounts[at] ?? 0 })));
+
+/** The signs of an account as they are printed. Where nothing has a minus, or the words say the opposite, this is no account. */
+function isLikely(entries: readonly Paid[], amounts: readonly Cents[], sure: Sure): boolean {
+  const words = saidBy(entries, amounts);
+  return words === 'minus is out' || (sure === 'account' && words !== 'plus is out' && amounts.some((cents) => cents < 0));
+}
+
+/**
+ * Every way to understand the signs that this kind of paper can have, the most likely first. The balances choose between
+ * them, but they can never choose between a card and an account: with all signs turned they fit as well. So when the
+ * paper does not say what it is, only what it says about each line counts, and nothing may speak against the result.
+ */
+export function readingsOf(entries: readonly Paid[], { sure, isOwed, isKept }: Kind, starts: readonly Named[]): Reading[] {
   const keep = (cents: Cents) => cents;
-  return (kind ? [kind === 'card'] : [false, true]).flatMap((isCard) => {
-    const balanced = isCard ? [] : starts.flatMap(({ cents }) => {
-      const amounts = byBalance(entries, cents) ?? byBalance([...entries].reverse(), cents)?.reverse();
-      return amounts ? [amounts] : [];
-    });
-    // without a kind only what the paper says itself counts: a plus can be a salary or a purchase
-    const written = !kind ? [] : isCard ? [turn, keep] : [keep];
-    return [
-      ...(isTold ? [byTitle(entries, keep)] : []),
-      ...written.flatMap((other) => [
-        entries.map((entry) => { const told = toldWay(entry); return told ? go(told, entry.amount.cents) : other(entry.amount.cents); }),
-        byTitle(entries, other)
-      ]),
-      ...balanced
-    ].map((amounts) => ({ amounts, isCard }));
+  if (!sure) {
+    const kinds = saysBothWays(entries) ? [...(isOwed ? [] : [false]), ...(isKept ? [] : [true])] : [];
+    return kinds.map((isCard) => ({ amounts: byTitle(entries, keep), isCard }));
+  }
+  const isTold = entries.every((entry) => toldWay(entry) ?? entry.way);
+  const printed = (other: (cents: Cents) => Cents) => [
+    entries.map((entry) => { const told = toldWay(entry); return told ? go(told, entry.amount.cents) : other(entry.amount.cents); }),
+    byTitle(entries, other)
+  ];
+  const told = isTold ? [byTitle(entries, keep)] : [];
+  if (sure === 'card') return [...told, ...printed(turn), ...printed(keep)].map((amounts) => ({ amounts, isCard: true }));
+  const balanced = starts.flatMap(({ cents }) => {
+    const amounts = byBalance(entries, cents) ?? byBalance([...entries].reverse(), cents)?.reverse();
+    return amounts ? [amounts] : [];
   });
+  const all = [...told, ...printed(keep), ...balanced];
+  return all.filter((amounts, at) => (at < told.length && sure === 'account') || isLikely(entries, amounts, sure)).map((amounts) => ({ amounts, isCard: false }));
 }
 
 /** The signs of a paper that has no balances to choose by. In doubt there is no answer, as with every other file. */
 export function likelySigns(entries: readonly Paid[], kind: AccountKind | undefined): Array<Cents | undefined> | FileProblem {
   if (entries.every((entry) => toldWay(entry) ?? entry.way) || (kind === 'card' && entries.some(({ way }) => way))) {
-    return byTitle(entries, turn);
+    const amounts = byTitle(entries, turn);
+    // a title can belong to something else, and then the words of the lines say the opposite
+    if (saidBy(entries, amounts) !== 'plus is out') return amounts;
   }
   const lines = entries.map((entry) => {
     const told = toldWay(entry);
