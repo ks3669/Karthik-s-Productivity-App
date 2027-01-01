@@ -75,7 +75,9 @@ describe('everything adds up, in every stretch', () => {
       expect(sum(uses.map(({ amount }) => amount))).toBe(total);
       expect([...sources, ...uses].every(({ amount }) => amount > 0)).toBe(true);
       expect(sum(uses.filter(({ kind }) => kind === 'use').map(({ amount }) => amount))).toBe(top.out);
-      if (sources.some(({ kind }) => kind === 'from before')) gaps++;
+      const gap = sources.find(({ kind }) => kind === 'from before');
+      if (gap) expect(gap).toEqual({ label: 'More than came in', amount: top.out - top.in, kind: 'from before' });
+      if (gap) gaps++;
     });
     expect(gaps).toBeGreaterThan(0);
   });
@@ -336,14 +338,33 @@ describe('over time and day by day, up to today', () => {
     expect(level([500])).toEqual([4]);
     expect(level([500, 0, 145000])).toEqual([1, 0, 4]);
     expect(level([300, 300, 300])).toEqual([4, 4, 4]);
-    expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4]);
+    expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
+    // each step ends exactly at a 16th, a quarter and 9 of 16 parts
+    expect(level([1600, 100, 101, 400, 401, 900, 901])).toEqual([4, 1, 2, 2, 3, 3, 4]);
+    // a day six times smaller than the rent is not as dark as the rent, even when it is among the biggest days
+    expect(level([145000, 0, 25270, 151400, 900])).toEqual([4, 0, 2, 4, 1]);
+  });
+  it('never makes a day paler than one on which less went out, and a day below half of the biggest is never the darkest', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { rows } = madeUpAccount(seed, '2025-03-01', '2026-12-31', { known: 0.8 });
+      for (const period of ['month', '3m', '6m', 'year'] as const) {
+        const days = daysOf(rows, stretchOf('2026-12', period), LATER).sort((a, b) => a.out - b.out);
+        const most = days.at(-1)!;
+        expect(most.level).toBe(4);
+        days.forEach(({ out, level: dark }, index) => {
+          expect(dark).toBeGreaterThanOrEqual(days[index - 1]?.level ?? 0);
+          expect(dark > 0).toBe(out > 0);
+          if (out * 2 < most.out) expect(dark).toBeLessThan(4);
+        });
+      }
+    }
   });
   it('takes what came back off its day, also below zero', () => {
     const back = [
       line('2026-12-01', 'HARBOR OUTFITTERS', -12000, 'Shopping'), line('2026-12-05', 'H-E-B #1', -14909, 'Groceries'),
       line('2026-12-05', 'HARBOR OUTFITTERS REFUND', 5900, 'Shopping'), line('2026-12-06', 'HARBOR OUTFITTERS REFUND', 100, 'Shopping')
     ];
-    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 9009, count: 1, level: 1 }, { day: '2026-12-06', out: -100, count: 0, level: 0 }]);
+    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 9009, count: 1, level: 4 }, { day: '2026-12-06', out: -100, count: 0, level: 0 }]);
   });
   it('keeps a big purchase on its day when even more came back in that category', () => {
     const laptops = [line('2026-12-05', 'BEST BUY 1', -200000, 'Shopping'), line('2026-12-24', 'BEST BUY 1 REFUND', 250000, 'Shopping')];

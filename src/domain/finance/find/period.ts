@@ -330,13 +330,17 @@ export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7)
   const sources: FlowEnd[] = named.map(({ label, amount, key, category }) => ({ label, amount, kind: 'source', key, ...(category ? { category } : {}) }));
   if (rest.amount > 0) sources.push({ label: REST, amount: rest.amount, kind: 'source' });
   const uses: FlowEnd[] = slicesOf(purse, most).map(({ label, amount, category }) => ({ label, amount, kind: 'use', ...(category ? { category } : {}) }));
-  if (out > into) sources.push({ label: 'From before', amount: out - into, kind: 'from before' });
+  if (out > into) sources.push({ label: 'More than came in', amount: out - into, kind: 'from before' });
   if (into > out) uses.push({ label: 'Left', amount: into - out, kind: 'left' });
   return { total: Math.max(into, out), sources, uses };
 }
 
-/** The part of the days with spending that took less, for the levels 2, 3 and 4. Half of all days are in level 1. */
-const LEVELS = [0.5, 0.8, 0.94];
+/**
+ * How dark a day is, by its amount next to the biggest day: 1 up to a 16th of it, 2 up to a quarter, 3 up to 9 of 16 parts, and 4 above.
+ * The steps grow on purpose. With even ones the day of the rent would give nearly all other days the same lightest square.
+ */
+const levelOf = (out: Cents, most: Cents): DaySquare['level'] =>
+  out <= 0 ? 0 : ([1, 2, 3] as const).find(level => 16 * out <= level * level * most) ?? 4;
 
 /**
  * Every day of the stretch with what went out on it, less what shops paid back on it. It begins with the first line, when that is
@@ -354,14 +358,6 @@ export function daysOf(rows: readonly Transaction[], stretch: Stretch, today: Da
     const lines = (byDay.get(day) ?? []).filter(row => countedAs(row).as === 'out');
     return { day, out: lines.reduce((sum, { amount }) => sum - amount, 0), count: lines.filter(({ amount }) => amount < 0).length };
   });
-  const spent = days.map(({ out }) => out).filter(out => out > 0).sort((a, b) => a - b);
-  const lower = new Map<Cents, number>();
-  spent.forEach((out, index) => { if (!lower.has(out)) lower.set(out, index); });
-  const levelOf = (out: Cents): DaySquare['level'] => {
-    if (out <= 0) return 0;
-    if (out === spent[spent.length - 1]) return 4;
-    const part = (lower.get(out) ?? 0) / (spent.length - 1);
-    return (1 + LEVELS.filter(bar => part >= bar).length) as DaySquare['level'];
-  };
-  return days.map(one => ({ ...one, level: levelOf(one.out) }));
+  const most = Math.max(0, ...days.map(({ out }) => out));
+  return days.map(one => ({ ...one, level: levelOf(one.out, most) }));
 }

@@ -57,7 +57,7 @@ export const linesOfStep = ({ from, to, isMonth }: Step, side?: 'in' | 'out'): O
 /** The lines of one day. */
 export const linesOfDay = ({ day }: Pick<DaySquare, 'day'>, follow?: Follow): Only => ({ by: 'day', day, ...(follow ? { follow } : {}) });
 
-/** The lines of one end of 'Money flow'. 'Left' and 'From before' have none of their own. */
+/** The lines of one end of 'Money flow'. 'Left' and 'More than came in' have none of their own. */
 export function linesOfEnd(end: FlowEnd, { sources, uses }: { sources: readonly FlowEnd[]; uses: readonly FlowEnd[] }): Only | null {
   if (end.kind === 'source') return { by: 'source', name: end.label === REST ? 'Other money in' : `From ${end.label}`, merchants: merchantsOf(end, sources.filter(({ kind }) => kind === 'source')) };
   if (end.kind !== 'use') return null;
@@ -195,9 +195,6 @@ export function shownWords({ find, account, category, only }: Shown, accounts: r
 /** What stays when another month or length of time is chosen. A day or a merchant belongs to what was open before. */
 export const forNewStretch = (shown: Shown): Shown =>
   shown.only && shown.only.by !== 'in' && shown.only.by !== 'out' ? { ...shown, only: null } : shown;
-
-/** The old name, until the page uses the new one. */
-export const forNewMonth = forNewStretch;
 
 /** A place without the names that 'Everything else' leaves out: they can change while its lines are open. */
 const placeWords = (only: Only): string => JSON.stringify(only, function (this: { but?: boolean }, key: string, value: unknown) {
