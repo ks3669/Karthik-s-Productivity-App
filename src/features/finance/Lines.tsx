@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { FindBox } from '../../core/ui/FindBox';
-import type { Account, Category, Stretch, Transaction } from '../../domain/finance/types';
+import type { Account, Category, Kind, Stretch, Transaction } from '../../domain/finance/types';
 import type { Save } from './change';
 import { KindDot } from './colours';
 import { LineRow } from './LineRow';
@@ -48,7 +48,7 @@ function firstDays(days: Array<[string, Transaction[]]>): Array<[string, Transac
 }
 
 /** The one category that all lines here have, so the heading can have its dot. */
-function onlyCategory({ category, only }: Shown): Category | undefined {
+function onlyCategory({ category, only }: Shown): Kind | undefined {
   if (category) return category === NO_CATEGORY ? undefined : category;
   if (only?.by !== 'bar' || only.but || only.categories.length !== 1) return undefined;
   return only.categories[0] === 'Unclear' ? undefined : only.categories[0];
