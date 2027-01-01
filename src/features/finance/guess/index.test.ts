@@ -116,6 +116,14 @@ describe('the first import', () => {
     expect(FakeWorker.all).toEqual([]);
   });
 
+  it('asks no model about an office for immigration, so its line has an answer without them too', async () => {
+    const immigration = { company: 'USCIS', companyBy: 'rule', category: 'Immigration', categoryBy: 'rule' };
+    expect(await guess.guessLines([{ description: 'USCIS ELIS 800-375-5283 DC', amount: -41000 }])).toEqual([immigration]);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockImplementation(async () => new Response('gone', { status: 404 }));
+    expect(await guess.guessLines([LINE, { description: 'USCIS DALLAS LOCKBOX', amount: -41000 }])).toEqual([{}, immigration]);
+  });
+
   it('takes the files from this device the next time, and removes old ones', async () => {
     PATHS.forEach((path) => saved.kept.set(path, onDisk(path)));
     saved.kept.set('/finance/reader-0.bin', new Uint8Array(3));

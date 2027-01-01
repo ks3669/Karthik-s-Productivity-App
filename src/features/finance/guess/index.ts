@@ -6,6 +6,7 @@ import { getFiles } from './files';
 import type { LineToGuess } from './guesser';
 import type { FromWorker, ToWorker } from './guessWorker';
 import workerUrl from './guessWorker?worker&url';
+import { immigrationLine } from './offices';
 import shipped from './shipped.json';
 
 export type { LineToGuess };
@@ -134,13 +135,13 @@ async function askModels(lines: LineToGuess[], onSome: (done: number) => void): 
  * tell. Everything runs on this device: the files come from our own site once, and no line ever leaves.
  * A part that is not sure stays empty. `onSome` is called now and then with how many lines are done.
  *
- * It never fails. When the models cannot be had, only the bank's own lines have an answer, and `guesserState` says why.
+ * It never fails. When the models cannot be had, only the lines that words decide have an answer, and `guesserState` says why.
  */
 export async function guessLines(lines: readonly LineToGuess[], onSome?: (done: number) => void): Promise<Guess[]> {
   const guesses: Guess[] = lines.map(() => ({}));
   const open: number[] = [];
   lines.forEach(({ description, amount }, i) => {
-    const own = bankLine(description, amount);
+    const own = bankLine(description, amount) ?? immigrationLine(description, amount);
     if (own) guesses[i] = own;
     else open.push(i);
   });

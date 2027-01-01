@@ -36,7 +36,7 @@ function once<T>(work: (text: string) => T): (text: string) => T {
 export const LIST_CATEGORY_BELOW = 0;
 
 /**
- * An office of the state is the exception. The reader never learned names like USCIS and guessed anything for them, also
+ * An office of the state is the exception. The reader never learned names like PACER and guessed anything for them, also
  * Health. So where it is less sure than this, the list says Government & Taxes. Above it the reader keeps the last word:
  * in 'RIVER RIDGE ESTA' it knows the rent of an estate, and the list would see the travel permit ESTA.
  */

@@ -7,6 +7,7 @@ import { applyGuesses, teach } from '../../domain/finance/find';
 import { readBackup } from '../../domain/finance/read/backup';
 import { EMPTY_FINANCE, type FinanceData, type Guess, type ImportRecord, type SaidBy, type Transaction } from '../../domain/finance/types';
 import { makeGuesser, type LineToGuess } from './guess/guesser';
+import { immigrationLine } from './guess/offices';
 import shipped from './guess/shipped.json';
 import { GUESSER_VERSION } from './guess/version';
 
@@ -107,11 +108,12 @@ describe('an import that an older guesser has read', () => {
 
   it('gets the right office from the guesser as people have it', async () => {
     const bytes = (path: string) => new Uint8Array(readFileSync(`public${path}`)).buffer;
-    answer = makeGuesser({ reader: bytes(shipped.reader.path), names: bytes(shipped.names.path), companies: bytes(shipped.companies.path) }, shipped.bar);
+    const models = makeGuesser({ reader: bytes(shipped.reader.path), names: bytes(shipped.names.path), companies: bytes(shipped.companies.path) }, shipped.bar);
+    answer = (lines) => models(lines).map((guess, at) => immigrationLine(lines[at]!.description, lines[at]!.amount) ?? guess);
     const wrong = { company: 'USCIS', companyBy: 'model', category: 'Insurance', categoryBy: 'model' } as const;
     device.set(KEY, finance([row('x', { description: 'USCIS PREMIUM PROCESSING', ...wrong }), row('mine', { description: 'USCIS PREMIUM PROCESSING', ...wrong, category: 'Education', categoryBy: 'you' })]));
     await open();
-    expect(rowNow('x')).toMatchObject({ company: 'USCIS', category: 'Government & Taxes', categoryBy: 'model' });
+    expect(rowNow('x')).toMatchObject({ company: 'USCIS', category: 'Immigration', categoryBy: 'rule' });
     expect(rowNow('mine')).toMatchObject({ company: 'USCIS', category: 'Education', categoryBy: 'you' });
   });
 
