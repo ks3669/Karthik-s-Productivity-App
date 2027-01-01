@@ -1,6 +1,6 @@
 import type { Cents, Day, Transaction } from '../types';
 import { monthOf, monthPlus, numberOf } from './days';
-import { merchantKey } from './merchant';
+import { bankWords, merchantKey } from './merchant';
 
 /** One kind of fee that the bank took, for example 'monthly service fee'. */
 export interface FeeKind {
@@ -54,7 +54,8 @@ const ONCE_A_YEAR = /\b(?:MEMBERSHIP|ANNUAL|YEARLY)\b/i;
 function feeOf({ description, amount }: Transaction): string | undefined {
   if (amount >= 0 || !A_FEE.test(description) || ONCE_A_YEAR.test(description)) return undefined;
   const [name, closer] = FEES[merchantKey(description)] ?? [];
-  return closer?.find(([has]) => has.test(description.toUpperCase()))?.[1] ?? name;
+  const words = bankWords({ description }).toUpperCase();
+  return closer?.find(([has]) => has.test(words))?.[1] ?? name;
 }
 
 interface Fee { row: Transaction; name: string }

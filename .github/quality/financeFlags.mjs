@@ -83,7 +83,8 @@ async function flags(browser, origin, { name, ...how }) {
     });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}, ${when}: the page cannot be moved sideways`);
   };
-  const showAll = async many => press(button(`Show all ${many}`));
+  // The reminders below the list can have a button with the same words.
+  const showAll = async many => press(page.locator('.finance-rest', { hasText: `Show all ${many}` }));
   const here = OLD.slice(0, 2);
 
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(button('Import statement'))]);

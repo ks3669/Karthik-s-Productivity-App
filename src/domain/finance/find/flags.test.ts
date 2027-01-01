@@ -321,3 +321,19 @@ it('finds in ten busy made-up accounts what was planned, and hardly anything els
   }
   expect(found).toEqual({ planned: 20, others: [] });
 });
+
+it('is quick with many lines, and with a text that was written to slow it down', () => {
+  const rows = [1, 2, 3, 4, 5].flatMap(seed => madeUpAccount(seed, '2024-01-01', '2026-12-31', { visits: 3 }).rows.map(row => ({ ...row, id: `${seed}-${row.id}`, accountId: String(seed) }))).slice(0, 10000);
+  const long = ['MONTHLY FEE ', 'FEE ', 'SUBSCR ', 'RETURNED CHARGE '].flatMap(piece => monthly(piece.repeat(20000 / piece.length), 9, Array.from({ length: 250 }, () => -1200)));
+  const { process } = globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } };
+  for (const many of [rows, long]) {
+    const series = findSeries(many, '2026-12-31');
+    const before = process.cpuUsage();
+    findPrices(many, series, '2026-12-31');
+    findNewCharges(many, series, '2026-12-31');
+    findFees(many);
+    const after = process.cpuUsage();
+    // 30 and 20 when this was written
+    expect((after.user + after.system - before.user - before.system) / 1000).toBeLessThan(600);
+  }
+});
