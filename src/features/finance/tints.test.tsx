@@ -2,6 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORIES, type Category, type Transaction } from '../../domain/finance/types';
+import { inkOf } from './colours';
 import { line, showChart } from './charts/chart.test.help';
 import { MoneyFlow } from './charts/MoneyFlow';
 import { WhereItWent } from './charts/WhereItWent';
@@ -14,9 +15,10 @@ import { contrast, laidOn, looks, nameOfColour, painter } from './paint.test.hel
 const FILES = ['styles/tokens.css', 'styles/base.css', 'styles/controls.css', 'features/finance/finance.css', 'features/finance/charts/card/card.css', 'features/finance/charts/whereItWent.css', 'features/finance/charts/moneyFlow.css'];
 const ENOUGH = 4.5;
 
-const kinds: Array<Category | undefined> = [...CATEGORIES.filter((kind) => kind !== 'Income' && kind !== 'Transfer' && kind !== 'Unclear'), undefined];
-/** Seven kinds have a name of their own, so four months show all of them. */
-const MONTHS = ['2026-09', '2026-10', '2026-11', '2026-12'];
+/** All that can be drawn as spending. 'Credit card' is no category, but the charts have a colour for it. */
+const kinds = [...CATEGORIES.filter((kind) => kind !== 'Income' && kind !== 'Transfer' && kind !== 'Unclear'), 'Credit card' as Category, undefined];
+/** Seven kinds have a name of their own, so five months show all of them. */
+const MONTHS = ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
 const linesOf = (month: string, at: number): Transaction[] => {
   const named = kinds.slice(at * 6, at * 6 + 6);
   const others = kinds.filter((kind) => !named.includes(kind)).slice(0, 4);
@@ -106,7 +108,8 @@ describe.each(looks())('$look, $mode', ({ look, mode }) => {
       }
     });
     expect(faint).toEqual([]);
-    expect(seen.size).toBeGreaterThan(20);
+    const missing = kinds.filter((kind) => !seen.has(`${inkOf(kind)['data-hue']} ${inkOf(kind)['data-step']}`));
+    expect(missing).toEqual([]);
   });
 
   it.each(['boxes', 'pie'])('every word of where it went can be read, as %s', (shape) => {
