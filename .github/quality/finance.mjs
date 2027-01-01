@@ -457,8 +457,8 @@ async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   await nothingLeft(`${name}: nothing is left after deleting`, true);
 }
 
-/** December of the same statement as the bank prints it, with the balance at its start and its end. */
-function paper(lines) {
+/** December of the same statement as the bank prints it, with the balance at its start and its end. `lost` is a line that is missing in print. */
+function paper(lines, lost) {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   const dollars = amount => `${amount < 0 ? '-' : ''}${(Math.abs(amount) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
   const begin = 120_455;
@@ -478,8 +478,15 @@ function paper(lines) {
   write([50, 'Beginning balance'], [300, `$${dollars(begin)}`, 'right']);
   write([50, 'Ending balance'], [300, `$${dollars(end)}`, 'right']);
   write([50, 'Date'], [100, 'Description'], [560, 'Amount', 'right']);
-  for (const { date, description, amount } of lines)
+  for (const { date, description, amount } of lines.filter(line => line !== lost))
     write([50, `${date.slice(5, 7)}/${date.slice(8)}`], [100, description.replace(/\s+/g, ' ')], [560, dollars(amount), 'right']);
+  return Buffer.from(pdf.output('arraybuffer'));
+}
+
+/** A paper that was only photographed: lines, and no letter that can be read. */
+function photo() {
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+  for (let y = 80; y < 700; y += 14) pdf.line(50, y, 560, y);
   return Buffer.from(pdf.output('arraybuffer'));
 }
 
@@ -488,9 +495,32 @@ async function aPaper(app) {
   const { page, press, words, name, toast, went } = app;
   assert.deepEqual(went.files.filter(file => /pdf/i.test(file)), [], `${name}: what reads a PDF comes only with the first PDF`);
   const lines = statement.filter(({ date }) => date.startsWith('2026-12'));
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
-  await chooser.setFiles({ name: 'checking-three-months.pdf', mimeType: 'application/pdf', buffer: paper(lines) });
   const window = page.getByRole('dialog', { name: 'Import statement' });
+  const choose = async buffer => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
+    await chooser.setFiles({ name: 'checking-three-months.pdf', mimeType: 'application/pdf', buffer });
+  };
+
+  await choose(photo());
+  const refused = page.locator('.finance-problem');
+  await refused.waitFor({ timeout: READING });
+  assert.match(await words(refused), /This PDF is a picture of paper, without words that can be read\. Download the statement as CSV or QFX/, `${name}: a PDF without words is refused, and the page says what helps`);
+  assert.equal(await window.count(), 0, `${name}: and there is nothing to import`);
+
+  // A line is missing in print. The balances do not fit then, and the window has to say so and not that it was checked.
+  await choose(paper(lines, lines[2]));
+  await window.waitFor({ timeout: READING });
+  await settled(page);
+  const said = await words(window);
+  const off = (Math.abs(lines[2].amount) / 100).toFixed(2);
+  assert(said.includes(`A line is missing or wrong: the balance at the end comes out $${off} different`) && !/Checked:/.test(said), `${name}: a PDF with a missing line is not called checked: ${said.slice(0, 300)}`);
+  assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: what the window says about the missing line can be read`);
+  await press(window.getByRole('button', { name: 'Cancel', exact: true }));
+  await window.waitFor({ state: 'detached' });
+  await page.getByText('They are never uploaded.').waitFor();
+  assert.equal(await page.locator('.finance-line').count(), 0, `${name}: nothing of it was taken in`);
+
+  await choose(paper(lines));
   await window.waitFor({ timeout: READING });
   await settled(page);
   assert.match(await words(window), /Checked: the balance at the start and these lines give the balance at the end/, `${name}: the lines fit to the balances`);

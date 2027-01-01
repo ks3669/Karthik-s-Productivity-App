@@ -7,7 +7,7 @@ import { Named, Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
 import { textWidth } from './card/textWidth';
 import { useWidth } from './card/useWidth';
-import { aroundWords, band, flowPlaces, type EndPlace, type Words } from './flowPlaces';
+import { aroundWords, band, flowPlaces, TALL, type EndPlace, type Words } from './flowPlaces';
 import './moneyFlow.css';
 
 /** Where a finger presses, or where a name has only half a phone of room, every end gets more room. */
@@ -29,8 +29,6 @@ const isSame = (one: Only | null, other: Only | null) => one !== null && JSON.st
 const WIDE = 600;
 /** What the bars and the air at both sides of a name take, in pixels. */
 const BESIDE = 30;
-/** An end with this much room has two lines for its name and one for its amount. */
-const TALL = 48;
 
 interface Columns {
   /** Where the bar in the middle stands, as a part of the width. */
@@ -53,9 +51,13 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
     middle,
     wordsOf: ({ end, room: high }) => {
       const isFrom = end.kind === 'source' || end.kind === 'from before';
-      const isStacked = isFrom ? isNarrow || high >= TALL : isLong;
-      const wide = isStacked ? Math.max(textWidth(end.label, 'xs'), textWidth(amountOf(end), 'xs')) : inOneLine(end);
-      return { isStacked, wide: Math.min(wide, room(isFrom ? middle : 1 - middle)) };
+      const most = room(isFrom ? middle : 1 - middle);
+      if (!(isFrom ? isNarrow || high >= TALL : isLong)) return { lines: 1, wide: Math.min(inOneLine(end), most) };
+      const name = textWidth(end.label, 'xs');
+      const isBroken = isFrom && high >= TALL && name > most;
+      // Broken into two even lines, the longer one has a little more than half of it.
+      const wide = Math.max(isBroken ? name * 0.6 : name, textWidth(amountOf(end), 'xs'));
+      return { lines: isBroken ? 3 : 2, wide: Math.min(wide, most) };
     }
   };
 }
@@ -210,7 +212,7 @@ function Ends({ places, flow, sum, only, at, wordsOf, onPoint, onLead }: EndsPro
       className: 'finance-flow-end',
       style,
       'data-tall': isTall,
-      'data-stacked': wordsOf(place).isStacked,
+      'data-stacked': wordsOf(place).lines > 1,
       'data-strong': end.kind === 'left',
       'data-on': key === at || isOn,
       onPointerEnter: () => onPoint(key),

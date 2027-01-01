@@ -45,9 +45,16 @@ it('a few ends fill the drawing as well as many do', () => {
   expect(uses.at(-1)!.to).toBeGreaterThan(height - 10);
 });
 
+it('the gap has room for three lines on a phone, however small it is', () => {
+  const sources: FlowEnd[] = [{ label: 'Pay', amount: 499_000, kind: 'source' }, { label: 'More than came in', amount: 1_000, kind: 'from before' }];
+  const roomOfGap = (low: number) => flowPlaces({ total: 500_000, sources, uses: flowWith([500_000], 500_000).uses }, low).sources[1]!.room;
+  expect(roomOfGap(40)).toBe(48);
+  expect(roomOfGap(24)).toBe(24);
+});
+
 describe('a band and its words', () => {
   const place = (thick: number): EndPlace => ({ end: { label: 'Gas', amount: 5, kind: 'use' }, top: 80, room: 40, from: 100 - thick / 2, to: 100 + thick / 2, midFrom: 0, midTo: thick });
-  const words = { wide: 87, isStacked: false };
+  const words = { wide: 87, lines: 1 };
 
   it('a thin one is left out behind its words, and only there', () => {
     // 200 pixels are 100 parts: 87 for the words, 8 up to them and 5 behind them are half of it.
@@ -55,7 +62,7 @@ describe('a band and its words', () => {
     expect(aroundWords(place(4), 'from', words, 200, 450)).toBe('M0 0H100V450H0ZM0 91.0H50.0V109.0H0Z');
   });
   it('with the amount below the name the hole is two lines high', () => {
-    expect(aroundWords(place(4), 'to', { ...words, isStacked: true }, 200, 450)).toContain('M100 83.0H50V117.0H100Z');
+    expect(aroundWords(place(4), 'to', { ...words, lines: 2 }, 200, 450)).toContain('M100 83.0H50V117.0H100Z');
   });
   it('words wider than the band leave nothing of it there', () => {
     expect(aroundWords(place(4), 'to', words, 60, 450)).toContain('M100 91.0H0V109.0H100Z');

@@ -37,8 +37,8 @@ const cutAmounts = page => card(page).evaluate(part => {
 });
 
 /**
- * What is wrong with the names of the money flow: a kind of spending that is cut off, or a band that runs behind its own
- * words and is thinner than the letters. That looks like a line that crosses them out.
+ * What is wrong with the names of the money flow: one that is cut off, or a band that runs behind its own words and is thinner
+ * than the letters. That looks like a line that crosses them out. Only the name of a company may end in "…". It can be pressed.
  */
 const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll('.finance-flow-ends > ul')].flatMap(side => {
   const bands = part.querySelectorAll(`.finance-flow-bands[data-side="${side.dataset.side}"] > path`);
@@ -47,7 +47,8 @@ const flowFaults = page => card(page).evaluate(part => [...part.querySelectorAll
     name.scrollIntoView({ block: 'center' });
     const [bar, words] = [end.querySelector('i'), name].map(one => one.getBoundingClientRect());
     const isCrossed = bar.height < 11 && document.elementsFromPoint(words.left + words.width / 2, bar.top + bar.height / 2).includes(bands[at]);
-    const isCut = side.dataset.side === 'to' && name.scrollWidth > name.clientWidth + 1;
+    const isCompany = side.dataset.side === 'from' && end.querySelector('button');
+    const isCut = !isCompany && (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
     return [isCut && `"${name.textContent}" is cut off`, isCrossed && `"${name.textContent}" is crossed out by its band`].filter(Boolean);
   });
 }));
