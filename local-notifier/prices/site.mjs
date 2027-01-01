@@ -13,8 +13,8 @@ import { companyIn, companyOf, hostIn, isNamed, isNamedLonger, lettersOf, shortN
 
 /** These answers say that the site exists and does not want programs. */
 export const SENT_AWAY = [401, 403, 429, 503];
-/** A page that stands in the way of programs, though it answers as if all were well. */
-const IS_GUARD = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)|\bcaptcha\b/i;
+/** The title of a page that stands in the way of programs, though it answers as if all were well. */
+const GUARD_TITLE = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)|\bcaptcha\b/i;
 /** An address that nobody uses and somebody sells. */
 const IS_FOR_SALE = /\b(?:domain|website|\.(?:com|org|net|co|io|app))\b.{0,40}\b(?:for sale|is parked|parked (?:free|domain)|is available for purchase)\b|\bbuy this domain\b|\bparked domain\b|\bdomain name for sale\b/i;
 const SELLERS = new Set(['hugedomains.com', 'sedo.com', 'dan.com', 'afternic.com', 'godaddy.com', 'namecheap.com', 'domainmarket.com', 'buydomains.com', 'uniregistry.com', 'atom.com', 'squadhelp.com', 'brandbucket.com']);
@@ -23,6 +23,14 @@ const OTHER_ENDINGS = ['co', 'app', 'io'];
 
 /** True for an answer that is a web page with something on it. */
 export const isPage = ({ status, type, text }) => status >= 200 && status < 300 && (/html/.test(type) || (!type && /<html/i.test(text))) && text.length > 0;
+
+/** A guard shows its test and hardly anything else. A page that tells people about such tests has a menu or a long text. */
+const GUARD_HAS = { links: 5, letters: 2_000 };
+/**
+ * True for a page that only tests whether a person is there. It means the same as the answer 403, whoever sends it.
+ * @param {import('./html.mjs').Seen} seen
+ */
+export const isGuard = ({ title, links, blocks }) => GUARD_TITLE.test(title) && links.length <= GUARD_HAS.links && blocks.join(' ').length <= GUARD_HAS.letters;
 
 /**
  * Opens a front page, after its rules were read.
@@ -40,7 +48,7 @@ async function open(url, asker) {
   const seen = readHtml(page.text, page.cut);
   if (IS_FOR_SALE.test(`${seen.title} ${seen.blocks.slice(0, 5).join(' ').slice(0, 400)}`)) return {};
   // The guard can stand on the address of the firm that makes it. It is the site that was asked that does not want us.
-  if (IS_GUARD.test(seen.title)) return { refuses: siteAt(url) };
+  if (isGuard(seen)) return { refuses: siteAt(url) };
   // It can send on to another host, and that one has rules of its own.
   if (!(await asker.rulesOf(page.url)).mayRead(page.url)) return { refuses: at };
   return { home: { asked: url, url: page.url, seen } };

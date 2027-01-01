@@ -114,6 +114,41 @@ describe('the rules of a site', () => {
     expect((await look({ site: 'quillmart.example' }, guarded)).looked).toEqual({ state: 'refuses', site: 'quillmart.example' });
     expect((await look('Quillmart', at('quillmart', page('Just a moment...', 'Checking your browser')))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
+
+  describe('when a page only tests whether somebody is human', () => {
+    const PATHS = ['/student', '/students', '/military', '/discounts', '/pricing', '/plans', '/education', '/student-discount'];
+    const TEST = 'https://check.guards.example/?a=1';
+    const everywhere = (place, more) => at('quillmart', page('Quillmart', '<p>Hello</p>'), { ...Object.fromEntries(PATHS.map((path) => [path, place])), ...more });
+    const menu = ['Books', 'Lamps', 'Chairs', 'Tables', 'Pens', 'Help'].map((word) => `<a href="/${word}">${word}</a>`).join(' ');
+    const offer = '<p>Students save 20% on every order.</p>';
+
+    it.each([
+      ['the site itself', page('Are you a robot?', '<p>Press and hold the button.</p>'), {}],
+      ['the firm that makes the test', { to: TEST }, { [TEST]: page('Guards Captcha Page', '<p>We think that you are a bot.</p>'), 'https://check.guards.example/robots.txt': OPEN }]
+    ])('says that the site refuses when %s sends one for every page but the first', async (_, place, guards) => {
+      expect((await look('Quillmart', { ...everywhere(place), ...guards })).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+    });
+
+    it('does not count it as a page that was read, and still shows what other pages say', async () => {
+      const test = page('Just a moment...', '<p>Checking your browser.</p>');
+      expect((await look('Quillmart', everywhere(test, { '/pricing': page('Prices', '<p>A lamp costs $20.</p>') }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 2 });
+      expect((await look('Quillmart', everywhere(test, { '/student': page('Students', offer) }))).looked).toMatchObject({ state: 'found', pages: 2 });
+    });
+
+    it.each([
+      ['speaks of robots and captchas in its text', page('Students', `<p>This form is protected by a captcha. Are you a robot? Please verify you are human.</p>${offer}`)],
+      ['is about captchas and has a menu', page('Why do I see a captcha?', `${menu}<p>It keeps robots away.</p>${offer}`)],
+      ['is about captchas and has a long text', page('Why do I see a captcha?', `<p>${'It keeps robots away. '.repeat(120)}</p>${offer}`)]
+    ])('still reads a page that %s', async (_, student) => {
+      const { looked } = await look('Quillmart', everywhere({ status: 404 }, { '/student': student }));
+      expect(looked.offers).toEqual([{ groups: ['students'], said: 'Students save 20% on every order.', link: 'https://www.quillmart.com/student' }]);
+    });
+
+    it('still reads a front page that speaks of them', async () => {
+      const home = page('Quillmart', `<p>We make a captcha that robots cannot solve. Are you human?</p>${offer}`);
+      expect((await look('Quillmart', at('quillmart', home))).looked).toMatchObject({ state: 'found', pages: 1 });
+    });
+  });
 });
 
 describe('whose site it is', () => {

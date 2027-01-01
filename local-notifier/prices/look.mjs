@@ -4,7 +4,7 @@ import { readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
 import { TELLING, guessesFor, inOrder, isStudentGuess, keyOf, linksIn } from './pages.mjs';
-import { SENT_AWAY, findSite, isPage } from './site.mjs';
+import { SENT_AWAY, findSite, isGuard, isPage } from './site.mjs';
 
 /** So many pages are asked for at the same moment. What they link to can still be read after them. */
 const AT_ONCE = 4;
@@ -48,24 +48,26 @@ async function readPages(home, asker) {
   const isOne = new URL(home.asked).host.replace(/^www\./, '') === new URL(home.url).host.replace(/^www\./, '');
   const fronts = (isOne ? [home.url] : [home.asked, home.url]).filter((url) => companyOf(new URL(url).hostname) === site);
   let picks = [...links, ...guessesFor(fronts, links)];
-  const statuses = [];
+  const sentAway = [];
   while (pages.length < MOST.pages && asker.left() > 0) {
     const next = await nextOf(inOrder(picks, known, pages.map(({ url }) => url)), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
     if (!next.length) break;
     next.forEach(({ url }) => known.add(keyOf(url)));
     const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));
-    statuses.push(...answers.map(({ status }) => status));
     for (const [at, answer] of answers.entries()) {
+      const seen = isPage(answer) ? readHtml(answer.text, answer.cut) : undefined;
+      // Others say with a number what a guard says with a page, often from the address of the firm that makes it.
+      const isAway = SENT_AWAY.includes(answer.status) || Boolean(seen && isGuard(seen));
+      sentAway.push(isAway);
       const end = keyOf(answer.url);
       const isSame = pages.some(({ url }) => keyOf(url) === end);
-      if (!isPage(answer) || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
-      const seen = readHtml(answer.text, answer.cut);
+      if (!seen || isAway || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
       pages.push({ url: answer.url, asked: next[at].url, seen });
       known.add(end);
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
     }
   }
-  return { site, pages, isShut: statuses.length > 2 && statuses.every((status) => SENT_AWAY.includes(status)) };
+  return { site, pages, isShut: sentAway.length > 2 && sentAway.every(Boolean) };
 }
 
 async function look(ask, asker) {
