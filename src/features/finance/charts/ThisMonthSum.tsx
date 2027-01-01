@@ -1,8 +1,7 @@
 import type { Day, Stretch, StretchSum } from '../../../domain/finance/types';
 import type { Only } from '../shown';
 import { dayAndYear, dollars, monthName, timeWords, wholeDollars } from '../words';
-import { textWidth } from './card/textWidth';
-import { useWidth } from './card/useWidth';
+import { useHasRoom } from './card/useHasRoom';
 
 interface ThisMonthSumProps {
   sum: StretchSum;
@@ -35,17 +34,14 @@ const QUIET = 7 * 86_400_000;
 export const beginWords = (begin: Day | undefined, { from }: Pick<Stretch, 'from'>): string =>
   begin && Date.parse(begin) - Date.parse(from) > QUIET ? `Your lines begin on ${dayAndYear(begin)}.` : '';
 
-/** The space between two of the numbers, in pixels. */
-const APART = 14;
-
 /** What came in, what went out and what is left. The first two lead to their lines. */
 export function ThisMonthSum({ sum, stretch, begin, today, onLead }: ThisMonthSumProps) {
-  const [place, width] = useWidth();
   // A whole year on a small phone: where the cents have no room, none of the three has them. The lines have them all.
-  const needed = [sum.in, sum.out, sum.left].reduce((all, one) => all + textWidth(dollars(one), 'xl') + APART, 0);
-  const words = needed > width ? wholeDollars : dollars;
+  const withCents = [sum.in, sum.out, sum.left].map(dollars);
+  const [room, hasRoom] = useHasRoom(withCents.join(' '));
+  const words = hasRoom ? dollars : wholeDollars;
   return (
-    <section ref={place} className="finance-sum" aria-label={timeWords(stretch.months)}>
+    <section className="finance-sum" aria-label={timeWords(stretch.months)}>
       <div>
         <button type="button" onClick={() => onLead({ by: 'in' })}>
           <span>In</span>{' '}
@@ -59,6 +55,10 @@ export function ThisMonthSum({ sum, stretch, begin, today, onLead }: ThisMonthSu
           <span>Left</span>{' '}
           <span className="finance-number">{words(sum.left)}</span>
         </p>
+      </div>
+      {/* Only to measure. The words stand in an attribute, so nobody finds or hears them twice. */}
+      <div ref={room} className="finance-sum-room" aria-hidden="true">
+        <div>{withCents.map((one, at) => <b key={at} data-words={one} />)}</div>
       </div>
       <p className="finance-quiet">{sentence(sum, stretch, today)} {beginWords(begin, stretch)}</p>
     </section>

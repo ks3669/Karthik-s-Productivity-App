@@ -44,20 +44,22 @@ function columnsOf(uses: readonly FlowEnd[], width: number, isRoomy: boolean): C
   const isNarrow = width < WIDE;
   const middle = isNarrow ? 0.4 : 0.34;
   const amountOf = ({ amount }: FlowEnd) => short(amount);
-  const inOneLine = (end: FlowEnd) => textWidth(`${end.label} ${amountOf(end)}`, 'xs');
+  // A name gets stronger letters once it is pressed. It has room for those from the beginning, so nothing moves then.
+  const nameOf = ({ label }: FlowEnd) => textWidth(label, 'xs', 600);
+  const inOneLine = (end: FlowEnd) => nameOf(end) + textWidth(` ${amountOf(end)}`, 'xs');
   const most = { from: width * middle - BESIDE.from, to: width * (1 - middle) - BESIDE.to };
   const isLong = isRoomy && uses.some((end) => inOneLine(end) > most.to);
   // Broken into two even lines, the longer one has a little more than half of it.
   const half = (words: number) => words * 0.6;
   const from = (end: FlowEnd, high: number): Words => {
     if (!isNarrow && high < TALL) return { lines: 1, wide: inOneLine(end) };
-    const [name, amount] = [textWidth(end.label, 'xs'), textWidth(amountOf(end), 'xs')];
+    const [name, amount] = [nameOf(end), textWidth(amountOf(end), 'xs')];
     const isBroken = high >= TALL && name > most.from;
     return { lines: isBroken ? 3 : 2, wide: Math.max(isBroken ? half(name) : name, amount) };
   };
   const to = (end: FlowEnd): Words => {
     if (!isLong) return { lines: 1, wide: inOneLine(end) };
-    const [name, amount] = [textWidth(end.label, 'xs'), textWidth(amountOf(end), 'xs')];
+    const [name, amount] = [nameOf(end), textWidth(amountOf(end), 'xs')];
     return name > most.to ? { lines: 2, wide: half(inOneLine(end)), isText: true } : { lines: 2, wide: Math.max(name, amount) };
   };
   return {

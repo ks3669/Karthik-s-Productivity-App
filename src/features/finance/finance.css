@@ -159,13 +159,35 @@
     font-size: var(--text-ui);
     line-height: 1.25rem;
   }
-  .finance-sum .finance-number {
+  .finance-sum :is(.finance-number, [data-words]) {
     font-family: var(--head);
     font-size: var(--text-xl);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
     line-height: 1.5;
+    white-space: nowrap;
   }
-  .finance-sum > div > p > .finance-number {
+  .finance-sum > div > p > .finance-number,
+  .finance-sum-room > div > :last-child {
     font-weight: 600;
+  }
+  /* The same three once more with their cents, as wide as they need to be. Nobody sees them. `useHasRoom` compares them
+     with the room that there is. */
+  .finance-sum > .finance-sum-room {
+    display: block;
+    overflow: hidden;
+    height: 0;
+    max-width: none;
+    visibility: hidden;
+  }
+  .finance-sum-room > div {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: inherit;
+    width: max-content;
+  }
+  .finance-sum-room [data-words]::before {
+    content: attr(data-words);
   }
   .finance-sum > .finance-quiet {
     margin-top: 6px;
