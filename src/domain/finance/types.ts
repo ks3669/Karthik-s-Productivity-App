@@ -230,3 +230,105 @@ export interface MonthSum {
   out: Cents;
   byCategory: Partial<Record<Category, Cents>>;
 }
+
+/** How much time the page shows: the chosen month alone, or the 3, 6 or 12 months that end with it. */
+export type Period = 'month' | '3m' | '6m' | 'year';
+
+/** The time the page shows, and the same length of time right before it, to compare with. */
+export interface Stretch {
+  period: Period;
+  /** The months it covers, oldest first: ['2026-10', '2026-11', '2026-12']. */
+  months: string[];
+  /** Its first and its last day. The last day can lie after today. */
+  from: Day;
+  to: Day;
+  before: { months: string[]; from: Day; to: Day };
+}
+
+/** One side by side of money: what came in, what went out, what is left of it. `left` can be below zero. */
+export interface InOut {
+  in: Cents;
+  out: Cents;
+  left: Cents;
+}
+
+/** The three numbers on top of the page. `before` is missing when the time before has no line. */
+export interface StretchSum extends InOut {
+  before?: InOut;
+}
+
+/** Chart 'Where it went': one category of spending with the companies inside it, all biggest first. */
+export interface Part {
+  label: string;
+  /** Missing for 'Everything else' and for lines without a category. */
+  category?: Category;
+  amount: Cents;
+  /** Its part of all that went out in the stretch, from 0 to 1. */
+  share: number;
+  /** How many payments. */
+  count: number;
+  inside: PartInside[];
+}
+
+/** One company inside a category, or 'Everything else' of it (then without a key). */
+export interface PartInside {
+  label: string;
+  /** The merchant key that `keyOf` gives, to lead to its lines. */
+  key?: string;
+  amount: Cents;
+  /** Its part of the category, from 0 to 1. */
+  share: number;
+  count: number;
+}
+
+/** Chart 'In and out': one week (Monday to Sunday) or one month of the stretch. */
+export interface Step extends InOut {
+  from: Day;
+  to: Day;
+  /** True when the step is a whole month, false when it is a week. */
+  isMonth: boolean;
+}
+
+/** What the line of 'Over time' follows. */
+export type Follow = 'out' | 'in' | 'left';
+
+/** Chart 'Over time': the running sum up to and with one day, and the same for the time before. */
+export interface RunningDay {
+  day: Day;
+  /** Missing for the days that have not come yet. */
+  total?: Cents;
+  /** As far into the time before as this day is into the stretch. Missing when that time has no line. */
+  before?: Cents;
+  /** What this day alone changed. */
+  added: Cents;
+}
+
+/** Chart 'Money flow': one end of the flow. */
+export interface FlowEnd {
+  label: string;
+  amount: Cents;
+  /**
+   * 'source' is money that came in, 'use' is spending, 'left' is what stays when more came in than went out, and
+   * 'from before' fills the gap when more went out than came in.
+   */
+  kind: 'source' | 'use' | 'left' | 'from before';
+  /** For a use: its category, as in `Part`. */
+  category?: Category;
+  /** For a source: the merchant key that `keyOf` gives. */
+  key?: string;
+}
+
+/** Both sides add up to `total`. */
+export interface Flow {
+  total: Cents;
+  sources: FlowEnd[];
+  uses: FlowEnd[];
+}
+
+/** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, among the most of this stretch. */
+export interface DaySquare {
+  day: Day;
+  out: Cents;
+  count: number;
+  level: 0 | 1 | 2 | 3 | 4;
+}
