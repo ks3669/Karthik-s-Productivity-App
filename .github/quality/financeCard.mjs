@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { until } from './account.mjs';
-import { onTop, settled } from './leaves.mjs';
+import { onTop, settled, stepsAreMade } from './leaves.mjs';
 
 // The card with the five charts. What a chart says is counted again from the file of the bank, and what it leads to has
 // to add up to what it said. `finance.mjs` calls this on its way, so every request is read here as well.
@@ -195,13 +195,46 @@ const along = (page, next = 'ArrowRight') => card(page).getByRole('slider').eval
 }, next);
 /** The place of the second highest amount. The highest is often on the very first day, and a mistake by one place would not show there. */
 const secondOf = amounts => amounts.indexOf([...amounts].sort((a, b) => b - a)[1]);
-/** A press of the finger or the mouse on one of so many places. `isEnd` is true when the first and the last stand at the very ends. */
-async function pressPlace({ page, screen }, at, many, isEnd) {
+/** So many pixels a press can be heard beside the finger: a whole one, and a bit for rounding. */
+const BESIDE = 1.1;
+/**
+ * A press of the finger or the mouse on one of so many places, and the place that the chart has then. `isEnd` is true when
+ * the first and the last stand at the very ends.
+ *
+ * Only Chromium hands on parts of a pixel. In Firefox and in Safari's engine the page hears of a whole one, and a day of a
+ * year is narrower than that on a phone. So the page is asked where it heard the press. That has to be at most one pixel
+ * away from the finger, and the chart has to have exactly the place that is there. Where the places are wide enough for a
+ * finger to choose between them, it has to be the one that was meant.
+ */
+async function pressPlace({ page, screen }, at, many, isEnd, where) {
   const plot = card(page).getByRole('slider');
   await plot.scrollIntoViewIfNeeded();
   const { width, height } = await plot.boundingBox();
-  const position = { x: isEnd ? Math.min(width - 1, Math.max(1, (width * at) / (many - 1))) : (width * (at + 0.5)) / many, y: height / 2 };
-  await (screen.hasTouch ? plot.tap({ position }) : plot.click({ position }));
+  // `part` is how far to the right it is, from 0 to 1.
+  const placeAt = part => (isEnd ? Math.round(part * (many - 1)) : Math.min(many - 1, Math.floor(part * many)));
+  const x = isEnd ? Math.min(width - 1, Math.max(1, (width * at) / (many - 1))) : (width * (at + 0.5)) / many;
+  await plot.evaluate(part => {
+    part.onpointerdown = part.onpointermove = ({ clientX }) => {
+      const box = part.getBoundingClientRect();
+      part.heardAt = (clientX - box.left) / box.width;
+    };
+  });
+  await (screen.hasTouch ? plot.tap({ position: { x, y: height / 2 } }) : plot.click({ position: { x, y: height / 2 } }));
+  const { heard, now } = await plot.evaluate(part => ({ heard: part.heardAt, now: Number(part.ariaValueNow) - 1 }));
+  const said = `${where}: pressed at ${x.toFixed(2)} of ${width.toFixed(1)} px, heard at ${(heard * width).toFixed(2)}, meant place ${at} and got ${now} of ${many}`;
+  assert(Math.abs(heard * width - x) <= BESIDE, `${said}: the press is heard where it was`);
+  assert.equal(now, placeAt(heard), `${said}: the chart has the place below the finger`);
+  if ([x - BESIDE, x + BESIDE].every(beside => placeAt(beside / width) === at)) assert.equal(now, at, `${said}: a place this wide is always met`);
+  if (now !== at) console.log(`${said}. That is beside it, because a place is only ${(width / many).toFixed(2)} px wide`);
+  return now;
+}
+/** Goes on to a place with the arrow keys. A mouse that still rests on the chart could be read out instead, so it leaves first. */
+async function keysTo({ page, screen }, at, where) {
+  const plot = card(page).getByRole('slider');
+  const now = () => plot.evaluate(part => Number(part.ariaValueNow) - 1);
+  if (!screen.hasTouch) await page.mouse.move(0, 0);
+  for (let left = at - await now(); left; left -= Math.sign(left)) await plot.press(left > 0 ? 'ArrowRight' : 'ArrowLeft');
+  assert.equal(await now(), at, `${where}: the arrow keys go to the place beside`);
 }
 
 /** Each side of "In and out" can be left out, but never both: the chart would be empty. */
@@ -233,7 +266,7 @@ const leads = {
     await switches(app, where);
     // The week or month in which most went out.
     const most = steps.reduce((best, [, out = 0], at) => (out > (steps[best][1] ?? 0) ? at : best), 0);
-    await pressPlace(app, most, steps.length);
+    assert.equal(await pressPlace(app, most, steps.length, false, where), most, `${where}: the press meets its columns`);
     assert.deepEqual(amountsIn(await reading(app)), steps[most], `${where}: the line says what the pressed columns say`);
     assert.equal((await follow(app, way(page, /^Show this (week|month)$/), where)).net, Math.abs(steps[most][2]), `${where}: its lines add up to it`);
   },
@@ -248,8 +281,12 @@ const leads = {
       if (name !== 'Money out') continue;
       const up = days.map((words, at) => amountsIn(words)[0] - (at ? amountsIn(days[at - 1])[0] : 0));
       const most = secondOf(up);
-      await pressPlace(app, most, days.length, true);
-      assert.equal(amountsIn(await reading(app))[0], amountsIn(days[most])[0], `${where}: the line says what the pressed day says`);
+      const pressed = await pressPlace(app, most, days.length, true, where);
+      const dayAndSum = words => [words.match(/^Up to (\w+, \w+ \d+)/)[1], amountsIn(words)[0]];
+      assert.deepEqual(dayAndSum(await reading(app)), dayAndSum(days[pressed]), `${where}: the line says what the pressed day says`);
+      // No finger can choose between two days on the same pixel. So the arrow keys go on to the one whose lines are looked at.
+      if (pressed !== most) await keysTo(app, most, where);
+      assert.deepEqual(dayAndSum(await reading(app)), dayAndSum(days[most]), `${where}: the line says what the day of the second highest amount says`);
       assert.equal((await follow(app, way(page, /^Show this day, /), where)).net, up[most], `${where}: the lines of that day add up to what it changed`);
     }
   },
@@ -314,7 +351,12 @@ export async function dayInCalendar(app) {
   await card(page).waitFor({ state: 'detached' });
   // On a phone it is a page of its own that lies on top.
   await page.locator('.cal-day.is-open[data-day="2026-12-09"]').or(onTop(page).getByText(/\bDec(ember)? 9\b/)).first().waitFor();
-  if (await onTop(page).count()) await press(onTop(page).locator('.leaf-back'));
+  if (await onTop(page).count()) {
+    await press(onTop(page).locator('.leaf-back'));
+    await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
+  }
+  // Safari's engine makes the step back a moment later, and it would lead away from Finance again.
+  await stepsAreMade(page);
   await go('Finance', card(page));
   assert.equal(await card(page).getByRole('button', { name: 'Chart: Day by day', exact: true }).count(), 1, `${name}: the chart is still the same`);
   await page.reload();
@@ -332,6 +374,8 @@ export async function withLessMotion({ page, name }) {
     assert.equal(moving, 0, `${name}: nothing moves when ${chart} comes`);
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // A phone has no mouse. The one that pressed here would rest on the charts that come next, and they read out what it points at.
+  await page.mouse.move(0, 0);
 }
 
 /**
