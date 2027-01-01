@@ -42,3 +42,16 @@ export function shapeOf({ from, to }: Slice): string {
   const isLarge = to - from > 0.5;
   return `M${spot(from, outer)}${arc(to, outer, isLarge, true)}L${spot(to, inner)}${arc(from, inner, isLarge, false)}Z`;
 }
+
+/** The slice that a key goes to. They lie in a circle, so after the last one comes the first one again. */
+export function sliceBeside(many: number, at: number, key: string): number {
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown': return (at + 1) % many;
+    case 'ArrowLeft':
+    case 'ArrowUp': return (at + many - 1) % many;
+    case 'Home': return 0;
+    case 'End': return many - 1;
+    default: return at;
+  }
+}

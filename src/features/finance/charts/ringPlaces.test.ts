@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { RING, shapeOf, slicesOf } from './ringPlaces';
+import { RING, shapeOf, sliceBeside, slicesOf } from './ringPlaces';
 
 const sizes = (amounts: readonly number[]) => slicesOf(amounts).map(({ from, to }) => to - from);
 
@@ -37,4 +37,11 @@ it('begins at the top, goes with the clock, and takes the long way for more than
   expect(shapeOf({ from: 0, to: 0.25 })).toBe('M125 3A122 122 0 0 1 247 125L203 125A78 78 0 0 0 125 47Z');
   expect(shapeOf({ from: 0, to: 0.75 })).toBe('M125 3A122 122 0 1 1 3 125L47 125A78 78 0 1 0 125 47Z');
   expect(RING.outer * 2).toBeLessThan(RING.size);
+});
+
+it('goes round with the keys, and after the last slice comes the first one', () => {
+  const from = (at: number) => ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End', 'a'].map((key) => sliceBeside(4, at, key));
+  expect(from(0)).toEqual([1, 1, 3, 3, 0, 3, 0]);
+  expect(from(3)).toEqual([0, 0, 2, 2, 0, 3, 3]);
+  expect(sliceBeside(1, 0, 'ArrowRight')).toBe(0);
 });

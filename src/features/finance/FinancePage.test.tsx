@@ -442,7 +442,7 @@ describe('the time that the page shows', () => {
 
   it('has the sum first, then the card, what comes back, and all lines last', async () => {
     await open(small);
-    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'drawer', 'finance-lines']);
+    expect(order()).toEqual(['finance-month', 'seg', 'finance-sum', 'finance-card', 'seg', 'drawer', 'finance-lines']);
     expect(document.querySelectorAll('.finance-card')).toHaveLength(1);
     const last = [...document.querySelectorAll('.finance section')].at(-1);
     expect(last?.getAttribute('aria-labelledby')).toBe('finance-lines');
@@ -552,18 +552,44 @@ describe('what a chart or a filter shows', () => {
     expect(now()).toBe(small);
   });
 
-  it('finds by words, by category and by account', async () => {
+  it('finds by words and by category, and leaves the account to the row at the top', async () => {
     await open(small);
     await type(document.querySelector('input[type=search]'), 'netflix');
     expect(lines()).toHaveLength(1);
     await press(button('Show all lines'));
     await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
     expect(lines()).toHaveLength(1);
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
+    await type(document.querySelector('input[type=search]'), 'netflix');
     expect(host.textContent).toContain('No line fits.');
+    expect([...document.querySelectorAll('.finance-tools select')].map((one) => one.getAttribute('aria-label'))).toEqual(['Category']);
+  });
+});
+
+describe('the colour of a category', () => {
+  const dots = (part: Element | null | undefined) => [...(part?.querySelectorAll('.dot') ?? [])].map((dot) => `${dot.getAttribute('data-hue')} ${dot.getAttribute('data-step')}`);
+  const lineOf = (name: string) => lines().find((line) => text(line).startsWith(name));
+
+  it('stands as a dot in front of the category of a line, and a line without one has no dot', async () => {
+    await open({ ...small, rows: [...small.rows, row('x1', '2026-12-03', 'ZQX', -100)] });
+    expect(dots(lineOf('Corner Cup'))).toEqual(['orange 2']);
+    expect(dots(lineOf('Netflix'))).toEqual(['purple 2']);
+    expect(dots(lineOf('Zqx') ?? lineOf('ZQX'))).toEqual([]);
+  });
+
+  it('stands in front of the heading when all lines below have that category', async () => {
+    await open(small);
+    const head = () => document.querySelector('#finance-lines');
+    expect(dots(head())).toEqual([]);
+    await type(document.querySelector('.finance-choice > select[aria-label=Category]'), 'Housing');
+    expect([heading(), dots(head())]).toEqual(['Housing', ['green 0']]);
     await press(button('Show all lines'));
-    await type(document.querySelector('.finance-choice > select[aria-label=Account]'), 'b');
-    expect(lines()).toHaveLength(2);
+    await press(boxes().find((one) => one.getAttribute('aria-label')!.startsWith('Housing')));
+    await press(button('Show these lines'));
+    expect([heading(), dots(head())]).toEqual(['Housing', ['green 0']]);
+    await type(document.querySelector('input[type=search]'), 'x');
+    await press(button('Show all lines'));
+    await press(document.querySelector<HTMLElement>('.finance-sum button'));
+    expect(dots(head())).toEqual([]);
   });
 });
 

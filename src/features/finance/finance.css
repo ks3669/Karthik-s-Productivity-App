@@ -171,6 +171,10 @@
   .finance-sum-room > div > :last-child {
     font-weight: 600;
   }
+  /* With only credit cards what was spent is the number that counts, and not the last one. */
+  .finance-sum > [data-look='card'] > p > .finance-number {
+    font-weight: 400;
+  }
   /* The same three once more with their cents, as wide as they need to be. Nobody sees them. `useHasRoom` compares them
      with the room that there is. */
   .finance-sum > .finance-sum-room {
@@ -191,6 +195,11 @@
   }
   .finance-sum > .finance-quiet {
     margin-top: 6px;
+  }
+  .finance-sum > .finance-missing {
+    max-width: 38rem;
+    margin-top: 2px;
+    text-wrap: pretty;
   }
   .finance-costs {
     isolation: isolate;
@@ -527,101 +536,6 @@
     .finance .btn.plain,
     .finance-more .link-btn {
       min-height: 40px;
-    }
-  }
-}
-
-/* ---------- The colours of the categories (draft) ---------- */
-@layer components {
-  .finance [data-hue='green'] { --hue: var(--hue-green); --strong: var(--dot-green); }
-  .finance [data-hue='orange'] { --hue: var(--hue-orange); --strong: var(--dot-orange); }
-  .finance [data-hue='teal'] { --hue: var(--hue-teal); --strong: var(--dot-teal); }
-  .finance [data-hue='pink'] { --hue: var(--hue-pink); --strong: var(--dot-pink); }
-  .finance [data-hue='purple'] { --hue: var(--hue-purple); --strong: var(--dot-purple); }
-  .finance [data-hue='yellow'] { --hue: var(--hue-yellow); --strong: var(--dot-yellow); }
-  .finance [data-hue='blue'] { --hue: var(--hue-blue); --strong: var(--dot-blue); }
-  .finance [data-hue='gray'] { --hue: var(--hue-gray); --strong: var(--dot-gray); }
-  .finance [data-step='0'] { --part: 1; --part-dot: 1; }
-  .finance [data-step='1'] { --part: 0.74; --part-dot: 0.78; }
-  .finance [data-step='2'] { --part: 0.52; --part-dot: 0.6; }
-  .finance [data-step='3'] { --part: 0.38; --part-dot: 0.48; }
-  .finance .dot[data-hue] {
-    --dot: color-mix(in srgb, var(--strong) calc(100% * var(--part-dot)), var(--pal-card));
-  }
-
-  /* ---------- Accounts (draft) ---------- */
-  .finance-which {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 4px;
-    margin: 6px -12px 2px;
-  }
-  .finance-missing {
-    max-width: 38rem;
-    text-wrap: pretty;
-  }
-  .finance-sum > .finance-missing {
-    margin-top: 2px;
-  }
-  .finance-by > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 0 24px;
-    padding: 8px 0 9px;
-  }
-  .finance-by .finance-quiet {
-    text-wrap: balance;
-  }
-  .finance-by > div + div {
-    border-top: 1px solid var(--hair);
-  }
-  .finance-by-name {
-    appearance: none;
-    justify-self: start;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: var(--text-row);
-    line-height: var(--text-row--line-height);
-  }
-  .finance-by-name:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
-  .finance-by dl {
-    grid-area: 1 / 2 / span 2;
-    display: grid;
-    grid-template-columns: 9rem 9rem;
-    gap: 0 24px;
-    margin: 0;
-    text-align: end;
-  }
-  .finance-by dt {
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-  }
-  .finance-by dd {
-    margin: 0;
-    font-size: var(--text-row);
-    line-height: var(--text-row--line-height);
-  }
-  @media (max-width: 700px) {
-    .finance-by > div {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .finance-by dl {
-      grid-area: auto;
-      grid-template-columns: 1fr 1fr;
-      margin-top: 2px;
-      text-align: start;
-    }
-    .finance-by dd {
-      text-align: start;
     }
   }
 }
