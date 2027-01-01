@@ -1,5 +1,5 @@
-import { countedAs, keyOf, type AccountSum, type OneAccount } from '../../domain/finance/find';
-import type { Account, Cents, Stretch, Transaction } from '../../domain/finance/types';
+import type { AccountSum, OneAccount } from '../../domain/finance/find';
+import type { Account, Cents, Stretch } from '../../domain/finance/types';
 import { useNarrow } from '../../core/ui/useNarrow';
 import { accountWords } from './accountNames';
 import { dollars, inTime } from './words';
@@ -105,21 +105,3 @@ export function ByAccount({ accounts, sums, stretch, onOnly }: ByAccountProps) {
     </section>
   );
 }
-
-/* What follows is from the draft. It goes as soon as `ThisMonthSum` takes its numbers from `byAccount`. */
-export const isOnlyCards = (accounts: readonly Account[]): boolean => accounts.length > 0 && accounts.every(({ kind }) => kind === 'card');
-export function besides(rows: readonly Transaction[], { from, to }: Pick<Stretch, 'from' | 'to'>) {
-  const all = { toCard: 0, toOwn: 0, paid: 0, cameBack: 0 };
-  for (const row of rows) {
-    if (row.date < from || row.date > to) continue;
-    const counted = countedAs(row);
-    if (counted.as === 'neither') {
-      if (row.amount > 0) all.paid += row.amount;
-      else if (keyOf(row) === 'BANK CARD PAYMENT') all.toCard -= row.amount;
-      else all.toOwn -= row.amount;
-    } else if (counted.as === 'out' && row.amount > 0) all.cameBack += row.amount;
-  }
-  return all;
-}
-export const besideWords = ({ kind }: Account, { toCard, toOwn, cameBack }: ReturnType<typeof besides>): string =>
-  besideSentence({ back: cameBack, paid: 0, toCards: toCard, toOwn }, kind === 'card', 1);

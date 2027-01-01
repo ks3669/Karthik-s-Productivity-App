@@ -7,13 +7,15 @@
     /* The words of the first one begin where all other words begin. */
     margin: 6px -12px 2px;
   }
-  /* A person can give an account a long name. */
+  /* A person can give an account a long name. It goes on in a second line, so that its digits are never cut off. */
   .finance-which > .chip {
     max-width: 100%;
+    text-align: start;
+    white-space: normal;
   }
   .finance-which > .chip > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   /* ---------- By account ---------- */

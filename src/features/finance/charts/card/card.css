@@ -1,12 +1,13 @@
 /* The card with the charts, and what all five of them share: their inks, the reading line, the level lines and the
    list beside a drawing. What only one chart has stands in a file of its own. */
 @layer components {
-  /* Two inks have a meaning: green came in, grey went out. Parts of a whole are tints of the ink of the words.
-     They are mixed with the card and not see-through, so they stay the same on top of each other. */
+  /* Two inks have a meaning: green came in, grey went out. The categories have their own colours (`finance.css`).
+     All of them are mixed with the card and not see-through, so they stay the same on top of each other. */
   .finance-card {
-    --fill: 18%;
-    --fill-pie: 44%;
-    --fill-flow: 18%;
+    /* So much of the colour of its category has an area: soft in the large ones, and more in the ring, because it is thin. */
+    --fill: 32%;
+    --fill-ring: 44%;
+    --fill-lit: 58%;
     --ink-in: var(--area);
     --ink-out: color-mix(in srgb, var(--pal-text) 54%, var(--pal-card));
     --ink-line: var(--pal-text);

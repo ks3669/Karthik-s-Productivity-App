@@ -1,5 +1,5 @@
 import { REST, countedAs, keyOf, plainName, sidesInStep, sidesOf, sourcesOf } from '../../domain/finance/find';
-import type { Account, Category, Day, DaySquare, FlowEnd, Follow, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
+import type { Account, Category, Day, DaySquare, FlowEnd, Follow, Kind, Part, PartInside, Step, Stretch, Transaction } from '../../domain/finance/types';
 import { accountWords } from './accountNames';
 import { dayWords, monthOf, monthWords, yearOf } from './words';
 
@@ -8,7 +8,7 @@ export const NO_CATEGORY = 'none';
 
 /** Categories of spending: these, or all but these. */
 interface Kinds {
-  categories: Category[];
+  categories: Kind[];
   but?: boolean;
 }
 

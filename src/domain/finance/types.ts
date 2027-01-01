@@ -19,6 +19,12 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 
 /**
+ * What a chart can show as one kind of spending. 'Credit card' is no category of a line: it is a payment to a card whose own
+ * lines are not here, so nobody knows what was bought with it.
+ */
+export type Kind = Category | 'Credit card';
+
+/**
  * Who said what a line is. Only `model` gets the pink stars.
  *  - `you`: the person chose it. Nothing ever overrules that.
  *  - `list`: the company stands in our list and no model had a hand in it. Nothing says this today.
@@ -195,7 +201,7 @@ export interface ThisMonth {
 export interface Slice {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
-  category?: Category;
+  category?: Kind;
   amount: Cents;
   share: number;
 }
@@ -245,7 +251,7 @@ export interface StretchSum extends InOut {
 export interface Part {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
-  category?: Category;
+  category?: Kind;
   amount: Cents;
   /** Its part of all that went out in the stretch, from 0 to 1. */
   share: number;
@@ -300,7 +306,7 @@ export interface FlowEnd {
    */
   kind: 'source' | 'use' | 'left' | 'from before';
   /** For a use: its category, as in `Part`. For a source only when a whole category is one: more came back in it than was spent. */
-  category?: Category;
+  category?: Kind;
   /** For a source: what tells it from the others. Mostly the merchant key that `keyOf` gives. */
   key?: string;
 }

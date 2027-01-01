@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { FindBox } from '../../core/ui/FindBox';
-import type { Account, Category, Stretch, Transaction } from '../../domain/finance/types';
+import type { Account, Category, Kind, Stretch, Transaction } from '../../domain/finance/types';
 import type { Save } from './change';
+import { KindDot } from './colours';
 import { LineRow } from './LineRow';
 import { ALL, isAll, isGuessedKind, isGuessedName, knownCategory, NO_CATEGORY, pick, shownWords, type Only, type Shown } from './shown';
 import { useGoesOn } from './useGoesOn';
-import { accountWords, count, dayAndYear, monthOf, sumWords, weekdayWords, yearOf } from './words';
+import { count, dayAndYear, monthOf, sumWords, weekdayWords, yearOf } from './words';
 
 interface LinesProps {
   rows: readonly Transaction[];
@@ -46,6 +47,13 @@ function firstDays(days: Array<[string, Transaction[]]>): Array<[string, Transac
   return end < 0 ? days : days.slice(0, end + 1).map(([day, lines]) => [day, lines.slice(0, MOST_OF_A_DAY)]);
 }
 
+/** The one kind of spending that all lines here have, so the heading can have its dot. */
+function onlyCategory({ category, only }: Shown): Kind | undefined {
+  if (category) return category === NO_CATEGORY ? undefined : category;
+  if (only?.by !== 'bar' || only.but || only.categories.length !== 1) return undefined;
+  return only.categories[0] === 'Unclear' ? undefined : only.categories[0];
+}
+
 /** The lines of the time that is shown, or of what a chart led to, grouped by day. Nothing stands below them. */
 export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, onShow, heading, isHeld }: LinesProps) {
   // "Show all" counts for what is shown right now. Another time or filter begins short again.
@@ -64,12 +72,13 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
   const drawn = allFor === what ? days : firstDays(days);
   const left = picked.length - drawn.reduce((sum, [, lines]) => sum + lines.length, 0);
   const everything = isAll(shown);
+  const category = onlyCategory(shown);
   const spansYears = yearOf(stretch.from) !== yearOf(stretch.to) || shown.only?.by === 'merchant' || shown.only?.by === 'rows';
 
   return (
     <section ref={whole} className="finance-part" aria-labelledby="finance-lines">
       <div className="finance-head">
-        <h2 id="finance-lines" ref={heading} tabIndex={-1}>{shownWords(shown, accounts)}</h2>
+        <h2 id="finance-lines" ref={heading} tabIndex={-1}>{category && <KindDot category={category} />}{shownWords(shown, accounts)}</h2>
         <span className="finance-count" role="status">
           {everything ? picked.length.toLocaleString('en-US') : count(picked.length, 'line')}
           {!everything && picked.length > 0 && `, ${sumWords(picked.map(({ amount }) => amount))}`}
@@ -96,16 +105,6 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
           options={categories.map((one) => [one, one === NO_CATEGORY ? 'No category' : one])}
           onChange={(category) => onShown({ ...shown, only: null, category: category as Category })}
         />
-        {/* The row at the top of the page chooses the account. */}
-        {accounts.length > 99 && (
-          <Choice
-            label="Account"
-            all="All accounts"
-            value={shown.account}
-            options={accounts.map((one) => [one.id, accountWords(one)])}
-            onChange={(account) => onShown({ ...shown, account })}
-          />
-        )}
       </div>
       {picked.length === 0 && <p className="finance-quiet">No line fits.</p>}
       {/* Once for the whole list. Most lines have stars, so the rows themselves stay quiet. */}

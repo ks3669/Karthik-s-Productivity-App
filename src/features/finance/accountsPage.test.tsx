@@ -171,6 +171,39 @@ describe('the row of accounts', () => {
   });
 });
 
+describe('the sum at the top', () => {
+  const own = { kind: 'checking', name: 'Everyday', lastDigits: '4821' } as const;
+  it('speaks of a card as a card, and of an account as an account', async () => {
+    await open();
+    await take(BANK, CARD);
+    expect(top()).toMatch(/^In\s?\$4,3.*Out.*Left/);
+    await press(button('Credit card ··9931', row()!));
+    expect(top()).toMatch(/^Spent\s?\$\d.*Paid to the card/);
+    expect(top()).not.toMatch(/came in|Only your credit/);
+    await press(button('Bank account ··4821', row()!));
+    expect(top()).toMatch(/^In\s?\$4,338\.72\s?Out\s?\$1,836\.76/);
+  });
+
+  it('says what is missing when only a card was ever imported', async () => {
+    await open();
+    await take(CARD);
+    expect(top()).toContain('Only your credit card is here, so you see what you spent.');
+    await take(BANK);
+    expect(top()).not.toContain('Only your credit card is here');
+  });
+
+  it('says the own name of an account wherever the account stands', async () => {
+    await open();
+    await take(BANK, CARD);
+    saved.set(KEY, { ...now(), accounts: now().accounts.map((one) => (one.lastDigits === '4821' ? { ...one, ...own } : one)) });
+    await act(async () => root.render(null));
+    forgetFinance();
+    await open();
+    expect(inRow()[1]).toBe('Everyday ··4821');
+    expect(byAccount()[0]![0]).toBe('Everyday ··4821');
+  });
+});
+
 describe('the kind of an account', () => {
   const OPEN = 'Date,Description,Amount\n12/21/2026,GREENLEAF MARKET 04 AUSTIN TX,84.12\n12/19/2026,TST* BLUE LANTERN NOODLES,42.03\n12/18/2026,AUTOPAY PAYMENT,-412.36\n12/12/2026,NETFLIX.COM,15.49\n';
 

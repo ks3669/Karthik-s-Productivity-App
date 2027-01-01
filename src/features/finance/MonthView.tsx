@@ -6,7 +6,7 @@ import { isStill } from '../../core/ui/isStill';
 import { byAccount, findDoubles, findHigh, findSeries, linesBegin, lookOf, stretchSum, type OneAccount } from '../../domain/finance/find';
 import type { FinanceData, Stretch, Transaction } from '../../domain/finance/types';
 import { accountWords } from './accountNames';
-import { ByAccount } from './Accounts';
+import { ByAccount, besideOf, besideSentence } from './Accounts';
 import type { Save } from './change';
 import { ChartCard } from './charts/card/ChartCard';
 import { ComesBack } from './charts/ComesBack';
@@ -43,7 +43,9 @@ export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, on
   const accounts = useMemo(() => (only ? data.accounts.filter(({ id }) => id === only) : data.accounts), [data.accounts, only]);
   const looked = useMemo(() => ({ ...data, rows }), [data, rows]);
   const sums = useMemo(() => byAccount(data, stretch), [data, stretch]);
-  const isCard = lookOf(data, only) === 'card';
+  const look = lookOf(data, only);
+  const beside = useMemo(() => besideOf(sums.filter(({ account }) => !only || account.id === only)), [sums, only]);
+  const cards = data.accounts.filter(({ kind }) => kind === 'card').length;
   const month = stretch.months.at(-1) ?? newest;
   const [isOpen, setIsOpen] = useState(false);
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
@@ -83,8 +85,10 @@ export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, on
         begin={begin}
         today={today}
         onLead={leadTo}
-        rows={rows}
-        accounts={accounts}
+        look={look}
+        paid={beside.paid}
+        cards={only ? 1 : cards}
+        beside={accounts.length === 1 ? besideSentence(beside, look === 'card', cards) : undefined}
         isMissingBank={lookOf(data) === 'card'}
       />
       {accounts.length > 1 && <ByAccount accounts={accounts} sums={sums} stretch={stretch} onOnly={onOnly} />}
@@ -103,7 +107,7 @@ export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, on
       />
       <ChartCard
         ref={card}
-        card={isCard ? (accounts.length === 1 ? accountWords(accounts[0]!) : 'Credit cards') : undefined}
+        card={look === 'card' ? (accounts.length === 1 ? accountWords(accounts[0]!) : 'Credit cards') : undefined}
         rows={rows}
         stretch={stretch}
         today={today}

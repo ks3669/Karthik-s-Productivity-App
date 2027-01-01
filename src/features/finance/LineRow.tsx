@@ -50,8 +50,7 @@ export const LineRow = memo(function LineRow({ row, rows, account, startsOpen = 
             {category && (
               <span className="tag">
                 <KindDot category={category} />
-                {category}
-                {isGuessedKind(row) && <span className="ai finance-by-model"><Stars /></span>}
+                {isGuessedKind(row) ? <span className="ai finance-by-model">{category}<Stars /></span> : category}
               </span>
             )}
             {row.note && <span className="finance-note">{row.note}</span>}
