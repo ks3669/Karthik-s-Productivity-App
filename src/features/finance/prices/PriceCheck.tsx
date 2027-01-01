@@ -146,17 +146,21 @@ function WhenRead({ site, read }: { site: string; read: string }) {
 /** For a company whose website was not found. Only the bare name of the site leaves, whatever was typed or pasted. */
 function TheirAddress({ name, onAsk }: { name: string; onAsk: (ask: Ask) => void }) {
   const [typed, setTyped] = useState('');
-  const site = siteIn(typed);
+  const field = useRef<HTMLInputElement>(null);
   const about = useId();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        const site = siteIn(typed);
+        // What is no address is not sent. Whoever presses too early goes on typing.
         if (site) onAsk({ site });
+        else field.current?.focus();
       }}
     >
       <div className="finance-price-line">
         <input
+          ref={field}
           className="field finance-price-field"
           inputMode="url"
           autoComplete="off"
@@ -170,7 +174,7 @@ function TheirAddress({ name, onAsk }: { name: string; onAsk: (ask: Ask) => void
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
-        <button type="submit" className="btn" disabled={!site}>Read it</button>
+        <button type="submit" className="btn">Read it</button>
       </div>
       <p id={about} className="finance-quiet">Only that address leaves this device.</p>
     </form>

@@ -231,9 +231,12 @@ it('takes the address that somebody types, and sends only the name of the site',
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, typed);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  for (const typed of ['ironwood', 'pat@ironwoodfitness.example']) {
+  const many = asked.length;
+  for (const typed of ['', 'ironwood', 'pat@ironwoodfitness.example']) {
     await type(typed);
-    expect(button('Read it').disabled, typed).toBe(true);
+    await press('Read it');
+    expect(asked, `"${typed}" is not sent`).toHaveLength(many);
+    expect(document.activeElement).toBe(host.querySelector('input'));
   }
   await type('https://www.IronwoodFitness.example/join?me=Pat');
   await press('Read it');
