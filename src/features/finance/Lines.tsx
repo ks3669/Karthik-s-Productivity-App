@@ -19,6 +19,8 @@ interface LinesProps {
   save: Save;
   onShow: (view: AppView) => void;
   heading: RefObject<HTMLHeadingElement | null>;
+  /** What a model guesses can still come. The place for its sentence is kept free. */
+  isHeld: boolean;
 }
 
 /** So many lines are drawn at first, and then the rest of their day. */
@@ -45,7 +47,7 @@ function firstDays(days: Array<[string, Transaction[]]>): Array<[string, Transac
 }
 
 /** The lines of the time that is shown, or of what a chart led to, grouped by day. Nothing stands below them. */
-export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, onShow, heading }: LinesProps) {
+export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, onShow, heading, isHeld }: LinesProps) {
   // "Show all" counts for what is shown right now. Another time or filter begins short again.
   const [allFor, setAllFor] = useState('');
   const whole = useRef<HTMLElement>(null);
@@ -114,7 +116,7 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
       </div>
       {picked.length === 0 && <p className="finance-quiet">No line fits.</p>}
       {/* Once for the whole list. Most lines have stars, so the rows themselves stay quiet. */}
-      {picked.some((row) => isGuessedName(row) || isGuessedKind(row)) && (
+      {(isHeld || picked.some((row) => isGuessedName(row) || isGuessedKind(row))) && (
         <p className="finance-quiet finance-guessed">The stars mark what our model guessed. Open a line to change it.</p>
       )}
       {drawn.map(([day, lines]) => (

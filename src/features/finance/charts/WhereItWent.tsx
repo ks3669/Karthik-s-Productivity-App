@@ -15,6 +15,8 @@ import './whereItWent.css';
 
 /** From this width on, in pixels, the names and numbers stand in a list beside the drawing. */
 const WIDE = 560;
+/** So much of the width the drawing has then. The words above it have the same, and the buttons stand above the list. */
+const MAP = 0.6;
 /** The height of the drawing. It never depends on the amounts, so nothing below it moves. */
 const HEIGHT = { wide: 250, narrow: 260 };
 /** How much ink each box has, the biggest first, in percent. */
@@ -38,17 +40,18 @@ function aboutWords(one: One, out: Cents, whole?: string): string {
   return `${shareWords(one.share)} of ${whole ?? `the ${wholeDollars(out)} that went out`}, in ${count(one.count, 'payment')}`;
 }
 
-/** What the two buttons beside the words need, in pixels. On a phone they have a line of their own. */
-const BUTTONS = 255;
-
-/** What the reading line says about one box. Where not all of it has room, it says the same with fewer words. */
-function readingWords(one: One, out: Cents, whole: string | undefined, width: number) {
-  const [amount, all] = [dollars(one.amount), aboutWords(one, out, whole)];
-  const fits = width < WIDE ? textWidth(all, 'ui') < width : textWidth(`${one.label} ${amount} ${all}`, 'ui') < width - BUTTONS;
+/**
+ * What the reading line says about one box. Where not all boxes have room for all of it, each says the same with fewer
+ * words, so the sentence does not change its form while somebody goes from box to box.
+ */
+function readingWords(one: One, all: readonly One[], out: Cents, whole: string | undefined, width: number) {
+  const begins = (some: One) => `${some.label} ${dollars(some.amount)}`;
+  const hasRoom = all.every((some) =>
+    textWidth(width < WIDE ? aboutWords(some, out, whole) : `${begins(some)} ${aboutWords(some, out, whole)}`, 'ui') < (width < WIDE ? width : width * MAP - 14));
   return (
     <>
-      <span><strong>{one.label}</strong> {amount}</span>{' '}
-      <span>{fits ? all : `${shareWords(one.share)} of ${whole ?? 'what went out'}, ${count(one.count, 'payment')}`}</span>
+      <span><strong>{one.label}</strong> {dollars(one.amount)}</span>{' '}
+      <span>{hasRoom ? aboutWords(one, out, whole) : `${shareWords(one.share)} of ${whole ?? 'what went out'}, ${count(one.count, 'payment')}`}</span>
     </>
   );
 }
@@ -97,10 +100,10 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
 
   return (
     <div ref={place}>
-      <Reading words={readingWords(read, out, split?.label, width)}>
+      <Reading words={readingWords(read, all, out, split?.label, width)}>
         <button type="button" className="btn plain is-strong" onClick={showLines}>Show these lines</button>
         {canSplit && <button type="button" className="btn plain is-strong" onClick={() => turn(chosen.label)}>Split by company</button>}
-        {split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to all categories</button>}
+        {split && <button type="button" className="btn plain is-strong" onClick={() => turn(null)}>Back to categories</button>}
       </Reading>
       <div className="finance-where" data-wide={isWide || undefined}>
         <Boxes
@@ -108,7 +111,7 @@ export function WhereItWent({ rows, stretch, onLead }: ChartProps) {
           ref={drawing}
           all={all}
           chosen={chosen}
-          size={isWide ? [Math.round(width * 0.6), HEIGHT.wide] : [width, HEIGHT.narrow]}
+          size={isWide ? [Math.round(width * MAP), HEIGHT.wide] : [width, HEIGHT.narrow]}
           name={split ? `${split.label} by company` : 'Where it went, by category'}
           wordsOf={(one) => `${one.label} ${dollars(one.amount)}, ${aboutWords(one, out, split?.label)}`}
           hasList={isWide}
@@ -185,9 +188,9 @@ function Boxes({ ref, all, chosen, size: [width, height], name, wordsOf, hasList
           </button>
         ))}
       </div>
-      {!hasList && unnamed.length > 0 && (
+      {!hasList && (
         <p className="finance-unnamed" aria-hidden="true">
-          Too small to name above:{' '}
+          {unnamed.length > 0 && 'Too small to name above: '}
           {unnamed.map(({ one: { label, amount } }, at) => (
             <span key={label}>{at > 0 && ', '}{label} <b>{wholeDollars(amount)}</b></span>
           ))}

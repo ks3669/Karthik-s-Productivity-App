@@ -268,7 +268,7 @@ describe('taking in a file', () => {
     expect(lines().length).toBeGreaterThan(0);
     await act(async () => finish());
     await settle();
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
     expect(asked).toEqual([LINES]);
   });
@@ -302,7 +302,7 @@ describe('taking in a file', () => {
     expect(status()).toBe(`Reading ${LINES} lines on this device…`);
     await act(async () => finish());
     await settle();
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
   });
 
   it('reads the lines after all when somebody asks again', async () => {
@@ -314,7 +314,7 @@ describe('taking in a file', () => {
     guesser = { is: 'ready' };
     guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
     await press(button('Try again'));
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(button('Try again')).toBeUndefined();
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
   });
@@ -355,6 +355,53 @@ describe('taking in a file', () => {
     expect(now().rows).toHaveLength(2);
     await press(button('Undo'));
     expect(now().rows).toHaveLength(8);
+  });
+});
+
+describe('a page that stays still while the models read', () => {
+  const READ = { company: 'Harbor Outfitters', companyBy: 'model', category: 'Personal Care & Fitness', categoryBy: 'model' } as const;
+  /** What stands on the page, and what keeps a place for what is still to come. */
+  const places = () => ({
+    look: text(document.querySelector('.finance-found')),
+    stars: text(document.querySelector('.finance-guessed')),
+    parts: order()
+  });
+
+  it('has a place for everything that is still to come, and opens what was found only after a press', async () => {
+    let finish = () => {};
+    guesses = (all) => new Promise((resolve) => { finish = () => resolve(all.map(() => READ)); });
+    const twice = ['a', 'b'].map((id) => row(id, '2026-12-19', 'HARBOR OUTFITTERS AUSTIN TX', -4820));
+    await open({ ...small, imports: [{ ...small.imports[0]!, read: undefined }], rows: [...small.rows, ...twice] });
+    const before = places();
+    expect(status()).toBe('Reading 10 lines on this device…');
+    expect(before.look).toBe('To look at when all lines are read');
+    expect(before.stars).toBe('The stars mark what our model guessed. Open a line to change it.');
+    await act(async () => finish());
+    await settle();
+    expect(status()).toBe('All lines are read.');
+    expect(places()).toEqual({ ...before, look: 'To look at Show what was found' });
+    expect(document.querySelector('.finance-check')).toBeNull();
+    const show = button('Show what was found')!;
+    show.focus();
+    await press(show);
+    expect(document.querySelectorAll('.finance-check').length).toBeGreaterThan(0);
+    expect(document.activeElement?.closest('.finance-check')).not.toBeNull();
+  });
+
+  it('is the usual page again when another time is chosen', async () => {
+    await open({ ...small, imports: [{ ...small.imports[0]!, read: undefined }] });
+    expect(status()).toBe('All lines are read.');
+    expect(places().look).toBe('To look at nothing was found');
+    expect(document.querySelector('.finance-held')).not.toBeNull();
+    await press(button('Back to November 2026'));
+    expect(status()).toBe('');
+    expect(document.querySelector('.finance-held')).toBeNull();
+    expect(document.querySelector('.finance-found')).toBeNull();
+  });
+
+  it('is never held when nothing is read', async () => {
+    await open(small);
+    expect(document.querySelector('.finance-held')).toBeNull();
   });
 });
 
@@ -766,7 +813,7 @@ describe('what cannot be saved', () => {
     guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
     canSave = true;
     await press(button('Try again'));
-    expect(status()).toBe('');
+    expect(status()).toBe('All lines are read.');
     expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
   });
 });

@@ -20,10 +20,12 @@ import { KINDS } from './readFile';
 import { useReading, type NotRead, type Reading } from './reading';
 import { RestoreQuestion } from './RestoreQuestion';
 import { ALL, forNewMonth, pick } from './shown';
+import { Still } from './Still';
 import { useFinance } from './store';
 import { Unreadable } from './Unreadable';
 import { useDrop } from './useDrop';
 import { useGoesOn } from './useGoesOn';
+import { useHeld, type Held } from './useHeld';
 import { spanOf, useImport, withFile, type Found } from './useImport';
 import { count, monthOf } from './words';
 import './finance.css';
@@ -63,6 +65,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
   // Nothing can be saved over what cannot be read, so no file is taken in either.
   const isOver = useDrop((file) => { if (!unreadable) void open(file); }) && !unreadable;
   const reading = useReading(data, loaded);
+  const [held, letGo] = useHeld(data, reading.many);
   const page = useRef<HTMLElement>(null);
   const goesOn = useGoesOn();
   /** For what goes away with its answer: a line at the top, or the empty page. */
@@ -83,10 +86,12 @@ export function FinancePage({ onShow }: FinancePageProps) {
   /** The time that everything on the page is about. It ends with the chosen month. */
   const stretch = useMemo(() => stretchOf(month, period), [month, period]);
   const toMonth = (next: string) => {
+    letGo();
     setChosen(next);
     setShown(forNewMonth);
   };
   const toPeriod = (next: Period) => {
+    letGo();
     setPeriod(next);
     setShown(forNewMonth);
   };
@@ -139,23 +144,26 @@ export function FinancePage({ onShow }: FinancePageProps) {
           <EmptyPage data={data} isBusy={isBusy} onChoose={choose} onMoved={toPage} />
         )}
         {!isAccounts && !isEmpty && (
-          <>
+          <div className={held ? 'finance-held' : undefined}>
             <div className="finance-top">
               <MonthChooser months={months} month={month} period={period} onMonth={toMonth} />
               <PeriodSwitch period={period} onPeriod={toPeriod} />
             </div>
-            <HowItGoes isBusy={isBusy} reading={reading} />
-            <MonthView
-              data={data}
-              newest={newest}
-              stretch={stretch}
-              shown={shown}
-              onShown={setShown}
-              today={today}
-              save={save}
-              onShow={onShow}
-            />
-          </>
+            <HowItGoes isBusy={isBusy} reading={reading} held={held} />
+            <Still when={data.imports.filter(({ read }) => read).length}>
+              <MonthView
+                data={data}
+                newest={newest}
+                stretch={stretch}
+                shown={shown}
+                onShown={setShown}
+                today={today}
+                save={save}
+                onShow={onShow}
+                held={held}
+              />
+            </Still>
+          </div>
         )}
       </div>
       {isOver && <p className="finance-drop" role="status">Let go to read this file on your device</p>}
@@ -169,7 +177,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
 }
 
 /** What is being read right now, or what is missing and how to get it. */
-function HowItGoes({ isBusy, reading }: { isBusy: boolean; reading: Reading }) {
+function HowItGoes({ isBusy, reading, held }: { isBusy: boolean; reading: Reading; held: Held }) {
   const { many, isLoading, notRead, tryAgain } = reading;
   const isMissing = !isBusy && !many && notRead !== null;
   const place = useRef<HTMLParagraphElement>(null);
@@ -180,6 +188,7 @@ function HowItGoes({ isBusy, reading }: { isBusy: boolean; reading: Reading }) {
         {isBusy && 'Reading the file…'}
         {!isBusy && many > 0 && (isLoading ? 'Loading our model onto this device…' : `Reading ${count(many, 'line')} on this device…`)}
         {isMissing && NOT_READ[notRead]}
+        {!isBusy && !isMissing && held === 'read' && 'All lines are read.'}
       </p>
       {isMissing && (
         <button

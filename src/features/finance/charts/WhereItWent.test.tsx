@@ -59,7 +59,7 @@ it('has a box for every category, and begins with the biggest one', async () => 
     'Transport $9.00, 1% of the $1,600 that went out, in 1 payment',
     'No category $1.00, <1% of the $1,600 that went out, in 1 payment'
   ]);
-  expect(reading()).toBe('Housing $900.00 56% of the $1,600 that went out, in 1 payment');
+  expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
   // One company is all of it, so there is nothing to split.
   expect(buttons()).toEqual(['Show these lines']);
   // Only one of them is on the way of the Tab key.
@@ -76,7 +76,7 @@ it('splits a category by company, leads to the lines of one company, and goes ba
   ]);
   // The pressed button is gone, and the keyboard goes on with the first company.
   expect(document.activeElement).toBe(boxes()[0]);
-  expect(buttons()).toEqual(['Show these lines', 'Back to all categories']);
+  expect(buttons()).toEqual(['Show these lines', 'Back to categories']);
   await press(document.querySelector<HTMLElement>('.finance-reading button')!);
   const only = led[0]!;
   expect(pick(rows, stretch, { ...ALL, only }).map(({ id }) => id)).toEqual(['2', '3']);
@@ -148,8 +148,12 @@ it('names below the drawing what had no room in it, on a phone', async () => {
   expect(text(document.querySelector('.finance-unnamed'))).toBe('Too small to name above: Transport $9, No category $1');
 });
 
-it('says the same with fewer words where there is less room', async () => {
-  wide.mockReturnValue(580);
+it('says all of it where there is room, and with fewer words where there is not', async () => {
+  wide.mockReturnValue(1000);
+  await draw(rows);
+  expect(reading()).toBe('Housing $900.00 56% of the $1,600 that went out, in 1 payment');
+  wide.mockReturnValue(702);
+  await act(async () => root.render(null));
   await draw(rows);
   expect(reading()).toBe('Housing $900.00 56% of what went out, 1 payment');
   // Somebody who listens has all the room there is.
