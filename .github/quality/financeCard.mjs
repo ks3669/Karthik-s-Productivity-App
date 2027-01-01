@@ -100,11 +100,37 @@ async function linesOf(page) {
   return (await more.count()) ? Number((await more.innerText()).match(/[\d,]+/)[0].replaceAll(',', '')) : page.locator('.finance-day .finance-line').count();
 }
 
-/** In, out and left on top of the page. Where three long numbers have no room on a phone, none of them has cents. */
-export async function sumsAre({ page, name }, { in: into, out }, title) {
-  const sums = await page.locator('.finance-sum .finance-number').allInnerTexts();
-  const as = sums.some(one => one.includes('.')) ? amount => amount : amount => Math.round(amount / 100) * 100;
-  assert.deepEqual(sums.map(cents), [into, out, into - out].map(as), `${name}: in, out and left of ${title}`);
+const exact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const whole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+/**
+ * How many pixels the three numbers on top leave over when all of them have cents. Less than nothing is how many are missing.
+ * A copy of their row is measured, in the letters that this browser really draws. What the page itself measured is not asked.
+ */
+const spareWithCents = (page, amounts) => page.locator('.finance-sum > div').evaluate((row, words) => {
+  const copy = row.cloneNode(true);
+  copy.querySelectorAll('.finance-number').forEach((number, at) => { number.textContent = words[at]; });
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width: 'max-content', maxWidth: 'none', gridTemplateColumns: 'repeat(3, max-content)' });
+  row.after(copy);
+  const needed = copy.getBoundingClientRect().width;
+  copy.remove();
+  return row.getBoundingClientRect().width - needed;
+}, amounts);
+
+/**
+ * In, out and left on top of the page. On a computer they always have cents. On a phone they have them wherever there is
+ * room for all three, and where there is none, no one has them. Within one pixel either is right.
+ */
+export async function sumsAre({ page, name, screen }, { in: into, out }, title) {
+  const where = `${name}, ${page.viewportSize().width} wide: in, out and left of ${title}`;
+  const amounts = [into, out, into - out].map(amount => amount / 100);
+  const [withCents, without] = [exact, whole].map(money => amounts.map(amount => money.format(amount)));
+  const spare = await spareWithCents(page, withCents);
+  const shown = (await page.locator('.finance-sum .finance-number').allInnerTexts()).map(one => one.trim());
+  const room = `${Math.abs(spare).toFixed(1)} px ${spare < 0 ? 'missing' : 'to spare'}`;
+  console.log(`${where}: ${shown.join(', ')}. With cents: ${room}`);
+  if (screen.name === 'desktop' || spare > 1) assert.deepEqual(shown, withCents, `${where} have cents (${room})`);
+  else if (spare < -1) assert.deepEqual(shown, without, `${where} have no cents (${room})`);
+  else assert([withCents, without].some(one => one.join() === shown.join()), `${where} say ${shown.join(', ')}`);
 }
 
 /**
@@ -312,7 +338,7 @@ export async function withLessMotion({ page, name }) {
  * Whatever is read out above a drawing, the card keeps its height. So nothing moves away under a finger. Also on the smallest
  * phones, and with larger letters, where the words need one line more.
  */
-export async function staysPut(app) {
+export async function staysPut(app, statement) {
   const { page, name } = app;
   const { width, height } = page.viewportSize();
   for (const [size, letters] of [[{ width, height }, ''], [{ width: 320, height: 640 }, '130%']]) {
@@ -320,6 +346,7 @@ export async function staysPut(app) {
     await page.evaluate(letters => { document.documentElement.style.fontSize = letters; }, letters);
     for (const time of [TIMES[0], TIMES[3]]) {
       await show(app, time);
+      await sumsAre(app, countedFrom(statement, time[2]), time[1]);
       for (const chart of CHARTS) {
         await choose(app, chart);
         await settled(page);

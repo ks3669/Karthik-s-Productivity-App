@@ -287,7 +287,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
     if (screen === DESKTOP) await onlyKeys(app);
     else {
       await withLessMotion(app);
-      await staysPut(app);
+      await staysPut(app, statement);
     }
     await dayInCalendar(app);
     await isRead(app);
