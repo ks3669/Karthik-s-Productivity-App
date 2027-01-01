@@ -1,4 +1,4 @@
-/* Where it went: boxes as big as their amounts, in tints of the ink of the words. */
+/* Where it went: boxes or a ring, as big as their amounts, in soft tints of the colours of their categories. */
 @layer components {
   .finance-where[data-wide] {
     display: grid;
@@ -22,7 +22,7 @@
     overflow: hidden;
     border: 0;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--hue) calc(var(--fill) * var(--part)), var(--pal-card));
+    background: color-mix(in srgb, var(--kind) var(--fill), var(--pal-card));
     color: var(--pal-text);
     font: inherit;
     font-size: var(--text-ui);
@@ -30,59 +30,6 @@
     text-align: start;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-  body[data-theme-palette='monochrome'] .finance-boxes > button {
-    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
-  }
-  body[data-theme-palette='monochrome'][data-active-mode='dark'] .finance-boxes > button {
-    background: color-mix(in srgb, var(--pal-text) var(--strength-dark), var(--pal-card));
-  }
-  .finance-pie {
-    position: relative;
-    display: grid;
-    place-items: center;
-  }
-  .finance-pie path {
-    fill: color-mix(in srgb, var(--hue) calc(var(--fill-pie) * var(--part)), var(--pal-card));
-    stroke: var(--pal-card);
-    stroke-width: 2px;
-    stroke-linejoin: round;
-    cursor: pointer;
-  }
-  body[data-theme-palette='monochrome'] .finance-pie path {
-    fill: color-mix(in srgb, var(--pal-text) calc(var(--strength) * 2.2), var(--pal-card));
-  }
-  body[data-theme-palette='monochrome'][data-active-mode='dark'] .finance-pie path {
-    fill: color-mix(in srgb, var(--pal-text) calc(var(--strength-dark) * 1.8), var(--pal-card));
-  }
-  /* A coloured dot is no key to a grey drawing. */
-  body[data-theme-palette='monochrome'] .finance-where .dot {
-    display: none;
-  }
-  .finance-pie path[data-on] {
-    stroke: var(--ink-chosen);
-    stroke-width: 1.5px;
-  }
-  .finance-pie > p {
-    position: absolute;
-    display: grid;
-    justify-items: center;
-    margin: 0;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-    pointer-events: none;
-  }
-  .finance-pie > p > strong {
-    color: var(--pal-text);
-    font-family: var(--head);
-    font-size: var(--text-xl);
-    line-height: 1.75rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .finance-where:not([data-wide]) > .finance-beside {
-    margin-top: 14px;
   }
   .finance-boxes > button[data-words='none'] {
     padding: 0;
@@ -143,5 +90,82 @@
     color: var(--pal-text);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- The same as a ring ---------- */
+  .finance-pie {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .finance-pie > svg {
+    max-width: 100%;
+    height: auto;
+  }
+  .finance-pie path {
+    fill: color-mix(in srgb, var(--kind) var(--fill-ring), var(--pal-card));
+    stroke: var(--pal-card);
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .finance-pie path:hover {
+      fill: color-mix(in srgb, var(--kind) var(--fill-lit), var(--pal-card));
+    }
+  }
+  .finance-pie path:focus {
+    outline: none;
+  }
+  .finance-pie .finance-pie-line {
+    fill: none;
+    stroke: var(--ink-chosen);
+    stroke-width: 1.5px;
+    pointer-events: none;
+  }
+  /* The keyboard is always on the chosen one, so the line around it says so. */
+  .finance-pie :focus-visible ~ .finance-pie-line {
+    stroke: var(--pal-accent);
+    stroke-width: 3.5px;
+  }
+  .finance-pie > p {
+    position: absolute;
+    display: grid;
+    justify-items: center;
+    max-width: 136px;
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-align: center;
+    text-wrap: balance;
+    pointer-events: none;
+  }
+  .finance-pie > p > strong {
+    color: var(--pal-text);
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  /* On a phone the names stand below the ring. */
+  .finance-where:not([data-wide]) > .finance-beside {
+    margin-top: 14px;
+  }
+
+  /* ---------- The look without colours: the ink of the words, the biggest first ---------- */
+  body[data-theme-palette='monochrome'] .finance-boxes > button {
+    background: color-mix(in srgb, var(--pal-text) var(--strength), var(--pal-card));
+  }
+  body[data-theme-palette='monochrome'][data-active-mode='dark'] .finance-boxes > button {
+    background: color-mix(in srgb, var(--pal-text) var(--strength-dark), var(--pal-card));
+  }
+  body[data-theme-palette='monochrome'] .finance-pie path[role] {
+    fill: color-mix(in srgb, var(--pal-text) var(--strength-ring), var(--pal-card));
+  }
+  /* A coloured dot is no key to a grey drawing. */
+  body[data-theme-palette='monochrome'] .finance-where .dot {
+    display: none;
   }
 }

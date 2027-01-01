@@ -169,3 +169,17 @@ describe('Over time', () => {
     expect(chart.host.querySelector('.finance-quiet')?.textContent).toBe('Nothing went out during October 2026.');
   });
 });
+
+describe('Over time with only credit cards', () => {
+  it('follows what was spent, and has nothing to choose', () => {
+    chart.draw(TWO_MONTHS);
+    follow('in');
+    expect(chart.reading()).toContain('December $2,148.36');
+    chart.draw(TWO_MONTHS, 'month', '2026-12', '2027-01-01', 'Credit card ··9931');
+    expect(chart.host.querySelector('[aria-haspopup=listbox]')).toBeNull();
+    expect(chart.reading()).toContain('December $1,714.98');
+    // With a bank account again, the choice is still what it was.
+    chart.draw(TWO_MONTHS);
+    expect(chart.reading()).toContain('December $2,148.36');
+  });
+});
