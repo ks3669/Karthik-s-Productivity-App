@@ -95,6 +95,18 @@ it('reads amounts that stand in the last row of a payment, whatever its words ar
   });
 });
 
+it('reads titles that are printed twice to look bold, and words that come in pieces', () => {
+  const bold = (x: number, ...pieces: string[]): Cell[] => pieces.flatMap((text, at): Cell[] => {
+    const from = x + pieces.slice(0, at).join('').length * 4;
+    return [[from, text], [from + 0.4, text]];
+  });
+  expect(read([
+    ...ACCOUNT, ...balances('$1,000.00', '$2,180.00'), 20, bold(40, 'Depo', 'sits'), [[40, 'Date'], [90, 'Description'], [-570, 'Amount']],
+    [[40, '06/0'], [56, '5'], [90, 'North'], [110, 'wind Payroll'], [550, '00.00'], [538, '1,2']], 20,
+    bold(40, 'With', 'draw', 'als'), [[40, '06/08'], [90, 'CORNER FUEL'], [-570, '20.00']]
+  ])).toEqual({ fits: true, lines: ['2026-06-05 Northwind Payroll 1200.00', '2026-06-08 CORNER FUEL -20.00'] });
+});
+
 it('gives a payment its own day when the end of a page cuts it in two', () => {
   const head: Cell[][] = [[[40, 'Harbor Savings Bank'], [500, 'Page 2 of 2']]];
   expect(read(

@@ -44,10 +44,14 @@ function wordsOf({ text, x, right, y, height }: Piece, from: number): Placed[] {
  */
 function inOrder(words: readonly Placed[]): Piece[] {
   const row: Placed[] = [];
+  const once: Placed[] = [];
   for (const word of [...words].sort((a, b) => a.x - b.x)) {
+    // both copies can be cut into pieces, so they are compared before the pieces are put together
+    if (!once.some(({ text, x }) => text === word.text && Math.abs(x - word.x) < word.height * 0.15)) once.push(word);
+  }
+  for (const word of once) {
     const before = row.at(-1);
     const gap = before ? word.x - before.right : Infinity;
-    if (row.some(({ text, x }) => text === word.text && Math.abs(x - word.x) < word.height * 0.15)) continue;
     if (before && before.from !== word.from && Math.abs(gap) < word.height * 0.08) {
       before.text += word.text;
       before.right = word.right;
