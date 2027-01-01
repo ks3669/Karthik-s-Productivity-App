@@ -1,0 +1,166 @@
+/* Money flow: soft bands from where the money came from, through one bar that holds all of it, to where it went. */
+@layer components {
+  .finance-flow {
+    /* Where the bar in the middle stands. */
+    --flow-middle: 34%;
+    --flow-bar: 5px;
+    margin-top: 10px;
+  }
+  .finance-flow-heads {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-2xs);
+    line-height: var(--text-2xs--line-height);
+  }
+  .finance-flow-drawing {
+    position: relative;
+  }
+  .finance-flow-bands {
+    position: absolute;
+    inset-block: 0;
+    height: 100%;
+  }
+  .finance-flow-bands[data-side='from'] {
+    left: var(--flow-bar);
+    width: calc(var(--flow-middle) - var(--flow-bar));
+  }
+  .finance-flow-bands[data-side='to'] {
+    left: calc(var(--flow-middle) + var(--flow-bar));
+    width: calc(100% - var(--flow-middle) - 2 * var(--flow-bar));
+  }
+  .finance-flow-bands > path {
+    fill: color-mix(in srgb, var(--pal-text) 8%, var(--pal-card));
+  }
+  .finance-flow-bands > path[data-in='true'] {
+    fill: color-mix(in srgb, var(--area) 15%, var(--pal-card));
+  }
+  .finance-flow-bands > path[data-on='true'] {
+    fill: color-mix(in srgb, var(--pal-text) 14%, var(--pal-card));
+  }
+  .finance-flow-bands > path[data-in='true'][data-on='true'] {
+    fill: color-mix(in srgb, var(--area) 24%, var(--pal-card));
+  }
+  .finance-flow-all {
+    position: absolute;
+    left: var(--flow-middle);
+    width: var(--flow-bar);
+    border-radius: 2px;
+    background: var(--pal-outline);
+  }
+
+  /* ---------- The ends: a bar as thick as the amount, and its words on the band ---------- */
+  .finance-flow-ends > ul {
+    position: absolute;
+    inset-block: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .finance-flow-ends > ul[data-side='from'] {
+    left: 0;
+    width: calc(var(--flow-middle) - 4px);
+  }
+  .finance-flow-ends > ul[data-side='to'] {
+    right: 0;
+    width: calc(100% - var(--flow-middle) - var(--flow-bar) - 4px);
+  }
+  .finance-flow-end {
+    appearance: none;
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    gap: 0 4px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    line-height: 1rem;
+    text-align: start;
+  }
+  button.finance-flow-end {
+    cursor: pointer;
+  }
+  button.finance-flow-end:focus-visible {
+    outline-offset: -2px;
+  }
+  [data-side='to'] > li > .finance-flow-end {
+    justify-content: flex-end;
+    text-align: end;
+  }
+  .finance-flow-end > i {
+    position: absolute;
+    left: 0;
+    width: var(--flow-bar);
+    border-radius: 2px;
+    background: var(--pal-outline);
+  }
+  .finance-flow-end > i[data-in='true'] {
+    background: var(--area);
+  }
+  [data-side='to'] > li > .finance-flow-end > i {
+    right: 0;
+    left: auto;
+  }
+  .finance-flow-name {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The quiet ink of the page is too faint on a band, so this one is only a little softer than the names. */
+  .finance-flow-sum {
+    color: color-mix(in srgb, var(--pal-text) 80%, var(--pal-card));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .finance-flow-end[data-strong='true'] > .finance-flow-name,
+  button.finance-flow-end[aria-pressed='true'] > .finance-flow-name {
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    button.finance-flow-end:hover > .finance-flow-name {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+  }
+  /* At the left the amount stands below the name where there is room for two lines. */
+  [data-side='from'] > li > .finance-flow-end[data-tall='true'] {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  [data-side='from'] > li > .finance-flow-end[data-tall='true'] > .finance-flow-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  @media (max-width: 700px) {
+    .finance-flow {
+      --flow-middle: 40%;
+    }
+    [data-side='from'] > li > .finance-flow-end {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+    }
+    .finance-flow-name {
+      max-width: 100%;
+    }
+    /* Two lines, so nothing below moves when one end is read out. */
+    .finance-flow-reading {
+      align-content: flex-start;
+      min-height: 3.25rem;
+    }
+  }
+}
