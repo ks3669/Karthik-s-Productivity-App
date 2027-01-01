@@ -5,6 +5,7 @@ import type { Account, Category, Kind, Stretch, Transaction } from '../../domain
 import type { Save } from './change';
 import { KindDot } from './colours';
 import { LineRow } from './LineRow';
+import { PriceCheck } from './prices';
 import { ALL, isAll, isGuessedKind, isGuessedName, knownCategory, NO_CATEGORY, pick, shownWords, type Only, type Shown } from './shown';
 import { useGoesOn } from './useGoesOn';
 import { count, dayAndYear, monthOf, sumWords, weekdayWords, yearOf } from './words';
@@ -96,6 +97,7 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
           </button>
         )}
       </div>
+      <PriceCheck rows={rows} stretch={stretch} only={shown.only} />
       <div className="finance-tools">
         <FindBox value={shown.find} onChange={(find) => onShown({ ...shown, find })} label="Find a line" />
         <Choice

@@ -1,0 +1,85 @@
+/* The look for a lower price, below the heading of one company's lines. Plain words and the usual buttons. */
+@layer components {
+  .finance-price {
+    margin: 2px 0 14px;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+  }
+  /* The keyboard waits here for the answer. It cannot be pressed, so it has no frame. */
+  .finance-price:focus {
+    outline: none;
+  }
+  .finance-price p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  /* As high as the row with the button, so the lines below stay where they are while somebody waits. */
+  .finance-price-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 36px;
+  }
+  .finance-price-offer + .finance-price-offer {
+    margin-top: 18px;
+  }
+  .finance-price-offer > h3 {
+    margin: 2px 0 0;
+    font: inherit;
+  }
+  .finance-price-said {
+    max-width: 64ch;
+  }
+  .finance-price .finance-price-terms {
+    max-width: 72ch;
+    margin-top: 3px;
+  }
+  .finance-price-answers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .finance-price-quiet {
+    display: flex;
+    gap: 4px;
+  }
+  /* A quiet button at the beginning has its words where the words above it begin. */
+  .finance-price-quiet:first-child {
+    margin-inline-start: -14px;
+  }
+  /* A long address ends with dots. Its beginning says where it leads. */
+  .finance-price-open {
+    max-width: 100%;
+  }
+  .finance-price-open > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .finance-price .finance-price-field {
+    flex: 0 1 300px;
+    min-width: 0;
+    min-height: 34px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .finance-price-field::placeholder {
+    color: var(--pal-text-muted);
+    opacity: 1;
+  }
+
+  @media (max-width: 700px) {
+    /* The two quiet ones stay together on a line of their own, so none is left alone under the button. */
+    .finance-price-answers:not(.is-short) > .finance-price-quiet {
+      flex-basis: 100%;
+      margin-inline-start: -14px;
+    }
+    .finance-price .finance-price-field {
+      flex-basis: 210px;
+      min-height: 40px;
+    }
+  }
+}
