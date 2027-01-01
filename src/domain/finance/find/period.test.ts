@@ -75,7 +75,9 @@ describe('everything adds up, in every stretch', () => {
       expect(sum(uses.map(({ amount }) => amount))).toBe(total);
       expect([...sources, ...uses].every(({ amount }) => amount > 0)).toBe(true);
       expect(sum(uses.filter(({ kind }) => kind === 'use').map(({ amount }) => amount))).toBe(top.out);
-      if (sources.some(({ kind }) => kind === 'from before')) gaps++;
+      const gap = sources.find(({ kind }) => kind === 'from before');
+      if (gap) expect(gap).toEqual({ label: 'More than came in', amount: top.out - top.in, kind: 'from before' });
+      if (gap) gaps++;
     });
     expect(gaps).toBeGreaterThan(0);
   });
@@ -158,6 +160,17 @@ describe('where it went', () => {
     // the month of the refund alone has it as money in, as before
     expect(stretchSum(rows, stretchOf('2026-12', 'month'))).toMatchObject({ in: 41280, out: 700 });
   });
+  it('puts the lines of a category that adds up to nothing into no other category', () => {
+    const shops = [line('2026-12-20', 'MACYS', -5000, 'Shopping', { company: 'Macys' }), line('2026-12-22', 'NORDSTROM REFUND', 5000, 'Shopping', { company: 'Nordstrom' })];
+    const health = [line('2026-12-03', 'OAK PHARMACY', -3000, 'Health', { company: 'Oak Pharmacy' }), line('2026-12-04', 'BRIGHT DENTAL', -4000, 'Health', { company: 'Bright Dental' })];
+    const rows = [line('2026-12-02', 'H-E-B #1', -20000, 'Groceries'), ...health, ...shops];
+    const last = partsOf(rows, stretch).at(-1)!;
+    expect([last.label, last.count, last.inside.map(({ label, amount }) => [label, amount])]).toEqual(['Health', 2, [['Bright Dental', 4000], ['Oak Pharmacy', 3000]]]);
+    // with 'Everything else' beside it they are there, where the list has them too
+    const few = partsOf(rows, stretch, 1);
+    expect(few.map(({ label, amount, count }) => [label, amount, count])).toEqual([['Groceries', 20000, 1], ['Everything else', 7000, 3]]);
+    expect(partsOf(shops, stretch)).toEqual([]);
+  });
   it('never draws a company below zero: it goes to the others', () => {
     const rows = [shop('2026-10-02', 'TARGET 1', -50000), shop('2026-10-03', 'WALMART 1', -10000), shop('2026-10-04', 'PETCO 1', 2000)];
     expect(partsOf(rows, stretch)[0]?.inside.map(({ label, amount }) => [label, amount])).toEqual([['Target', 50000], [REST, 8000]]);
@@ -170,6 +183,12 @@ describe('where it went', () => {
     expect(inside(8).map(({ label }) => label)).not.toContain(REST);
     expect(inside(9).map(({ label }) => label).filter(label => label === REST)).toHaveLength(1);
     expect([inside(8).length, inside(9).length]).toEqual([8, 8]);
+  });
+  it('puts more companies together when a phone asks for fewer, with all their payments', () => {
+    const rows = [shop('2026-12-02', 'TARGET', -9000), shop('2026-12-02', 'WALMART', -500), shop('2026-12-03', 'COSTCO', -400), shop('2026-12-04', 'PETCO', -300), shop('2026-12-05', 'PETCO', 300)];
+    const few = partsOf(rows, stretch, 7, 1)[0]!;
+    expect(few.inside.map(({ label, amount, count }) => [label, amount, count])).toEqual([['Target', 9000, 1], [REST, 900, 3]]);
+    expect(partsOf(rows, stretch)[0]).toEqual({ ...few, inside: expect.arrayContaining([expect.objectContaining({ label: 'Costco', amount: 400 })]) });
   });
 });
 
@@ -255,7 +274,7 @@ describe('the time before', () => {
     expect(before(groceries('2026-12-30'))).toBeUndefined();
   });
   it('is missing when one of the accounts only begins later', () => {
-    const card = line('2026-12-09', 'TARGET 1', -9000, 'Shopping', { accountId: 'card' });
+    const card = line('2026-12-29', 'TARGET 1', -9000, 'Shopping', { accountId: 'card' });
     expect(before([...groceries('2026-11-03', '2026-12-30'), card])).toBeUndefined();
     expect(before([...groceries('2026-11-03', '2026-12-30'), card, { ...card, id: 'x', date: '2026-10-09' }])).toEqual({ in: 0, out: 1000, left: -1000 });
   });
@@ -265,10 +284,22 @@ describe('the time before', () => {
     const rows = [...groceries('2026-11-03', '2026-12-30'), card, older];
     expect(before(rows)).toBeUndefined();
     expect(runningOf(rows, december, 'out', LATER).some(day => 'before' in day)).toBe(false);
-    expect(before([...rows, { ...card, id: 'now', date: '2026-12-09' }])).toEqual({ in: 0, out: 10000, left: -10000 });
+    expect(before([...rows, { ...card, id: 'now', date: '2026-12-29' }])).toEqual({ in: 0, out: 10000, left: -10000 });
     // an account that only moved money changes nothing, and neither does one that was quiet in both times
     const savings = line('2026-11-15', 'Online Transfer from CHK ...1234', 30000, 'Transfer', { accountId: 'savings' });
     expect(before([...groceries('2026-11-03', '2026-12-30'), savings, older])).toEqual({ in: 0, out: 1000, left: -1000 });
+  });
+  it('is missing when the lines of one account end too early, like a card whose statement closed on the 10th', () => {
+    const on = (accountId: string, ...dates: string[]) => dates.map(date => line(date, 'H-E-B #1', -1000, 'Groceries', { accountId }));
+    const whole = on('one', '2026-11-02', '2026-11-29', '2026-12-04', '2026-12-31');
+    const closed = on('two', '2026-11-03', '2026-11-12', '2026-11-28', '2026-12-10');
+    expect(before([...whole, ...closed])).toBeUndefined();
+    expect(before([...whole, ...closed, ...on('two', '2026-12-28')])).toEqual({ in: 0, out: 5000, left: -5000 });
+    // its next statement says as well that nothing is missing
+    expect(before([...whole, ...closed, ...on('two', '2027-01-09')])).toEqual({ in: 0, out: 5000, left: -5000 });
+    // savings between which only own money moves: nothing of them counts, so nothing can be missing
+    const savings = ['2026-11-15', '2026-12-15'].map(date => line(date, 'Online Transfer from CHK ...1234', 30000, 'Transfer', { accountId: 'savings' }));
+    expect(before([...whole, ...savings])).toEqual({ in: 0, out: 2000, left: -2000 });
   });
   it('has the whole month before on its last day', () => {
     const { rows } = madeUpAccount(2, '2025-03-01', '2026-12-20');
@@ -336,14 +367,33 @@ describe('over time and day by day, up to today', () => {
     expect(level([500])).toEqual([4]);
     expect(level([500, 0, 145000])).toEqual([1, 0, 4]);
     expect(level([300, 300, 300])).toEqual([4, 4, 4]);
-    expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4]);
+    expect(level([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])).toEqual([2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
+    // each step ends exactly at a 16th, a quarter and 9 of 16 parts
+    expect(level([1600, 100, 101, 400, 401, 900, 901])).toEqual([4, 1, 2, 2, 3, 3, 4]);
+    // a day six times smaller than the rent is not as dark as the rent, even when it is among the biggest days
+    expect(level([145000, 0, 25270, 151400, 900])).toEqual([4, 0, 2, 4, 1]);
+  });
+  it('never makes a day paler than one on which less went out, and a day below half of the biggest is never the darkest', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { rows } = madeUpAccount(seed, '2025-03-01', '2026-12-31', { known: 0.8 });
+      for (const period of ['month', '3m', '6m', 'year'] as const) {
+        const days = daysOf(rows, stretchOf('2026-12', period), LATER).sort((a, b) => a.out - b.out);
+        const most = days.at(-1)!;
+        expect(most.level).toBe(4);
+        days.forEach(({ out, level: dark }, index) => {
+          expect(dark).toBeGreaterThanOrEqual(days[index - 1]?.level ?? 0);
+          expect(dark > 0).toBe(out > 0);
+          if (out * 2 < most.out) expect(dark).toBeLessThan(4);
+        });
+      }
+    }
   });
   it('takes what came back off its day, also below zero', () => {
     const back = [
       line('2026-12-01', 'HARBOR OUTFITTERS', -12000, 'Shopping'), line('2026-12-05', 'H-E-B #1', -14909, 'Groceries'),
       line('2026-12-05', 'HARBOR OUTFITTERS REFUND', 5900, 'Shopping'), line('2026-12-06', 'HARBOR OUTFITTERS REFUND', 100, 'Shopping')
     ];
-    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 9009, count: 1, level: 1 }, { day: '2026-12-06', out: -100, count: 0, level: 0 }]);
+    expect(daysOf(back, december, '2026-12-31').slice(4, 6)).toEqual([{ day: '2026-12-05', out: 9009, count: 1, level: 4 }, { day: '2026-12-06', out: -100, count: 0, level: 0 }]);
   });
   it('keeps a big purchase on its day when even more came back in that category', () => {
     const laptops = [line('2026-12-05', 'BEST BUY 1', -200000, 'Shopping'), line('2026-12-24', 'BEST BUY 1 REFUND', 250000, 'Shopping')];
