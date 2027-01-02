@@ -1,5 +1,6 @@
 import { isSameOriginRequest } from '../local-notifier/authGuard.mjs';
 import { isAnswer, isAsk, isLooked } from '../local-notifier/prices/answer.mjs';
+import { takeOneLook } from '../local-notifier/prices/ceiling.mjs';
 import { makeGet } from '../local-notifier/prices/fetching.mjs';
 import { LIMITS, makeCodes, makeHostLimit, makeKept, makeLimits, senderOf } from '../local-notifier/prices/limits.mjs';
 import { lookFor } from '../local-notifier/prices/look.mjs';
@@ -90,8 +91,14 @@ async function lookWithin(ask, sender) {
   }
 }
 
-/** Looks once and keeps the answer, unless the next look may find more. */
+/**
+ * Looks once and keeps the answer, unless the next look may find more. First the database counts the look. Without a
+ * clear yes from there, no website is asked.
+ */
 async function look(ask, key, sender) {
+  const room = await takeOneLook();
+  if (room === 'failed') throw new Error('Not counted');
+  if (room !== 'on') return LATER;
   const { looked, mayGiveMore, isHostFull } = await lookWithin(ask, sender);
   if (!isLooked(looked)) throw new Error('Not an answer');
   if (isHostFull) return LATER;
@@ -123,8 +130,8 @@ async function answerFor(ask, sender) {
  * name, or the address of its website when a person typed one. So an outsider can choose any host: what keeps that
  * from leading inside a network is the check in `fetching.mjs`, at the moment of connecting.
  *
- * It is for everybody, also without an account, so it reads no cookie and no sign-in. It saves nothing. It writes
- * nothing to a log either, also not when something fails.
+ * It is for everybody, also without an account, so it reads no cookie and no sign-in. All that it saves is that there
+ * was one look more today (`ceiling.mjs`). It writes nothing to a log, also not when something fails.
  *
  * Vercel has records of its own that we cannot empty: for a short time its dashboard can show the owner of the site
  * which websites a function has called. The name of a company can be guessed from that, but not who asked.
