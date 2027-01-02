@@ -27,6 +27,7 @@ set role table_owner;
 \ir ../account-storage.sql
 \ir ../delete-account.sql
 \ir ../smart-search.sql
+\ir ../price-check.sql
 \ir ../instant-devices.sql
 reset role;
 
@@ -40,6 +41,9 @@ insert into looking.open_to_people values
  ('function enable_workspace_vault(uuid,jsonb,jsonb,jsonb)'),('function vault_private_keys()'),
  ('function smart_search_choose(boolean)'),('function smart_search_codes(text,jsonb)'),('function smart_search_save(text,jsonb)'),
  ('function smart_search_spend(integer,integer,boolean)'),('function smart_search_state()');
+-- What everybody may use, also without an account. It must take nothing and give nothing about anybody.
+create table looking.open_to_everybody(what text primary key);
+insert into looking.open_to_everybody values('function price_check_take()');
 
 create function looking.problems() returns setof text language sql set search_path=public,pg_catalog as $$
  with places as (select oid,nspname from pg_namespace where nspname !~ '^pg_' and nspname not in ('information_schema','auth','realtime','looking')),
@@ -56,9 +60,10 @@ create function looking.problems() returns setof text language sql set search_pa
  select 'No row security on '||oid::regclass from tables where relkind in ('r','p') and not relrowsecurity
  union all select 'A view shows rows with the rights of its owner: '||oid::regclass from tables
   where relkind='v' and not coalesce('security_invoker=true'=any(reloptions),false) and has_table_privilege('authenticated',oid,'SELECT')
- union all select 'Open without an account: '||what from rights where who='anon'
+ union all select 'Open without an account: '||what from rights where who='anon' and what not in (select what from looking.open_to_everybody)
  union all select 'Open to signed-in people: '||what from rights where who='authenticated' and what not in (select what from looking.open_to_people)
  union all select 'Not there any more: '||what from looking.open_to_people where what not in (select what from rights where who='authenticated')
+ union all select 'Not open to everybody any more: '||what from looking.open_to_everybody where what not in (select what from rights where who='anon')
  union all select 'Runs with the rights of its owner and an open search path: '||oid::regprocedure from functions
   where prosecdef and not exists(select from unnest(coalesce(proconfig,'{}')) c where c like 'search_path=%')
  union all select 'A rule that does not ask whose row it is: '||policyname||' on '||schemaname||'.'||tablename from pg_policies
@@ -105,6 +110,10 @@ select looking.notices('create policy all_ears on realtime.messages for select t
 select looking.notices('create policy loud on realtime.messages for insert to authenticated with check (true)','opens a channel to others: loud');
 select looking.notices('grant select(value) on public.playground_kv to anon','Open without an account: column of playground_kv: SELECT');
 select looking.notices('revoke select on public.playground_kv from authenticated','Not there any more: table playground_kv: SELECT');
+select looking.notices('grant execute on function public.price_check_take() to authenticated','Open to signed-in people: function price_check_take()');
+select looking.notices('revoke execute on function public.price_check_take() from anon','Not open to everybody any more: function price_check_take()');
+select looking.notices('create function public.price_check_take(site text) returns text language sql as ''select site''','Open without an account: function price_check_take(text)');
+select looking.notices('grant select on account_private.price_check_days to anon','Open without an account: table account_private.price_check_days: SELECT');
 
 -- And in real life: Ben tries everything with Ann's row, and somebody without an account tries both.
 insert into auth.users(id,email_confirmed_at,raw_user_meta_data,email) values
