@@ -207,7 +207,11 @@ one company, for a look at that company's own price pages (the last two points b
   (`site.mjs`), and goes on only with one whose front page says that it is this company. So an address of another
   business can get a request for its rules and its front page; the page always shows which site was read. No search
   service and no list kept by somebody else is asked. The program keeps each site's rules for programs (`robots.txt`)
-  and answers with the page's own sentences and a link to each. There are six answers: found, nothing, refuses,
+  and answers with the page's own sentences and a link to each. It reads a host's rules before it asks that host for
+  anything else, also when another site sends it on there (`asker.mjs`). It has no clock: the server tells it the
+  day, so that an offer that is over is not shown (`dates.mjs`). Text that nobody sees on the page is not read
+  (`html.mjs`), and a sentence is shown only when nothing in it or around it speaks against it (`doubt.mjs`,
+  `neighbours.mjs`, `giver.mjs`): when in doubt, nothing is shown. There are six answers: found, nothing, refuses,
   unreadable (the pages hold no words without a browser), no site, and later (too many looks). Only
   `local-notifier/prices/fetching.mjs` connects to an
   outside site. An outsider can choose the host, so it checks the machine's address at the moment of connecting and
