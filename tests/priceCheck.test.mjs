@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const reader = vi.hoisted(() => ({ lookFor: vi.fn() }));
 const fetching = vi.hoisted(() => ({ get: vi.fn() }));
+const ceiling = vi.hoisted(() => ({ takeOneLook: vi.fn() }));
 vi.mock('../local-notifier/prices/look.mjs', () => reader);
+vi.mock('../local-notifier/prices/ceiling.mjs', () => ceiling);
 vi.mock('../local-notifier/prices/fetching.mjs', async (original) => ({
   ...await original(), makeGet: () => (...asked) => fetching.get(...asked)
 }));
@@ -47,6 +49,7 @@ beforeEach(async () => {
   ({ default: handler } = await import('../api/price-check.js'));
   reader.lookFor.mockReset().mockResolvedValue(nothing);
   fetching.get.mockReset().mockImplementation(async (url) => page(url));
+  ceiling.takeOneLook.mockReset().mockResolvedValue('on');
   logs.forEach((name) => vi.spyOn(console, name));
   written = pipes.map((name) => vi.spyOn(process[name], 'write'));
 });
@@ -54,6 +57,8 @@ afterEach(() => {
   // No question and no failure may leave a trace in the server's log.
   logs.forEach((name) => expect(console[name]).not.toHaveBeenCalled());
   written.forEach((write) => expect(write).not.toHaveBeenCalled());
+  // And the count in the database never hears anything about a look.
+  ceiling.takeOneLook.mock.calls.forEach((handed) => expect(handed).toEqual([]));
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -93,6 +98,7 @@ describe('what the price check answers', () => {
 
 describe('what it refuses before it looks', () => {
   afterEach(() => {
+    expect(ceiling.takeOneLook).not.toHaveBeenCalled();
     expect(reader.lookFor).not.toHaveBeenCalled();
     expect(fetching.get).not.toHaveBeenCalled();
   });
@@ -339,6 +345,22 @@ describe('the limits', () => {
     expect((await ask('One more again')).status).toBe(200);
   });
 
+  it('let one sender look 20 times in a day, and leave the rest of the day to others', async () => {
+    for (let at = 0; at < 20; at += 1) {
+      vi.setSystemTime(NOW + at * 60_000);
+      expect((await ask(`Company ${at}`)).status).toBe(200);
+    }
+    for (const later of [3_600_000, 12 * 3_600_000, 24 * 3_600_000 - 1]) {
+      vi.setSystemTime(NOW + later);
+      expect(await ask('One more')).toMatchObject(LATER);
+    }
+    // What was refused took nothing from the day of everybody.
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(20);
+    expect((await ask('One more', { from: '198.51.100.8' })).status).toBe(200);
+    vi.setSystemTime(NOW + 24 * 3_600_000);
+    expect((await ask('Another')).status).toBe(200);
+  });
+
   it('cannot be passed by a header that the sender writes', async () => {
     await many(12);
     for (const headers of [{ 'x-forwarded-for': '1.2.3.4, 198.51.100.7' }, { 'x-real-ip': '1.2.3.4' }, { 'x-vercel-forwarded-for': '1.2.3.4' }, { forwarded: 'for=1.2.3.4' }]) {
@@ -424,6 +446,132 @@ describe('the limits', () => {
   });
 });
 
+describe('the number of looks in a day, which the database counts', () => {
+  const nobodyIsAsked = () => {
+    expect(reader.lookFor).not.toHaveBeenCalled();
+    expect(fetching.get).not.toHaveBeenCalled();
+  };
+
+  it('is asked once for a look, before the reader starts', async () => {
+    let allow;
+    ceiling.takeOneLook.mockReturnValue(new Promise((done) => { allow = () => done('on'); }));
+    const answer = ask('Lingopath');
+    await vi.advanceTimersByTimeAsync(2999);
+    nobodyIsAsked();
+    allow();
+    expect((await answer).status).toBe(200);
+    expect(reader.lookFor).toHaveBeenCalledTimes(1);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['resting', 'closed'])('says later when it is %s, asks nobody and keeps no answer', async (state) => {
+    ceiling.takeOneLook.mockResolvedValue(state);
+    expect(await ask('Lingopath')).toMatchObject(LATER);
+    expect(await send({ site: 'lingopath.example' })).toMatchObject(LATER);
+    nobodyIsAsked();
+    ceiling.takeOneLook.mockResolvedValue('on');
+    expect((await ask('Lingopath')).status).toBe(200);
+  });
+
+  it.each([
+    ['failed', async () => 'failed'], ['an error', async () => { throw new Error('Tunehaven'); }], ['an error at once', () => { throw new Error('Tunehaven'); }]
+  ])('fails on %s, asks nobody and keeps no answer', async (_, take) => {
+    ceiling.takeOneLook.mockImplementation(take);
+    expect(await ask('Tunehaven')).toMatchObject(FAILED);
+    expect(await send({ site: 'tunehaven.example' })).toMatchObject(FAILED);
+    nobodyIsAsked();
+    ceiling.takeOneLook.mockResolvedValue('on');
+    expect((await ask('Tunehaven')).status).toBe(200);
+  });
+
+  it.each([undefined, null, true, 'ON', 'yes', ['on'], { state: 'on' }])('lets nobody look when it says %j', async (strange) => {
+    ceiling.takeOneLook.mockResolvedValue(strange);
+    expect((await ask('Lingopath')).status).not.toBe(200);
+    nobodyIsAsked();
+  });
+
+  it('is not touched by a kept answer, which is there also on a full day', async () => {
+    await ask('Lingopath');
+    ceiling.takeOneLook.mockClear().mockResolvedValue('resting');
+    vi.setSystemTime(NOW + 599_999);
+    expect(await ask('LINGOPATH', { from: '203.0.113.1' })).toMatchObject({ status: 200, body: nothing });
+    expect(ceiling.takeOneLook).not.toHaveBeenCalled();
+    vi.setSystemTime(NOW + 600_000);
+    expect(await ask('Lingopath')).toMatchObject(LATER);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts one look for everybody who asks for a company at the same moment', async () => {
+    let finish;
+    const gate = new Promise((done) => { finish = done; });
+    reader.lookFor.mockImplementation(async () => { await gate; return nothing; });
+    const all = ['Lingopath', 'lingopath', 'LINGOPATH'].map((name, at) => ask(name, { from: `203.0.113.${at}` }));
+    finish();
+    expect((await Promise.all(all)).map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not touched by what the limits of a sender refuse', async () => {
+    for (let at = 0; at < 12; at += 1) await ask(`Company ${at}`);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(12);
+    for (let at = 0; at < 5; at += 1) expect(await ask(`Another ${at}`)).toMatchObject(LATER);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(12);
+  });
+
+  it('is not touched by what is too much at the same moment, for one sender and for all', async () => {
+    let finish;
+    const gate = new Promise((done) => { finish = done; });
+    reader.lookFor.mockImplementation(async () => { await gate; return nothing; });
+    const open = [ask('Company 0'), ask('Company 1')];
+    expect(await ask('Company 2')).toMatchObject(LATER);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(2);
+    for (let at = 2; at < 10; at += 1) open.push(ask(`Company ${at}`, { from: `203.0.113.${at}` }));
+    expect(await ask('One more', { from: '203.0.113.99' })).toMatchObject(LATER);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(10);
+    finish();
+    await Promise.all(open);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(10);
+  });
+
+  it('has counted a look that fails, or that finds no room at the website: that is only known on the way', async () => {
+    reader.lookFor.mockRejectedValueOnce(new Error('no'));
+    expect(await ask('Lingopath')).toMatchObject(FAILED);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(1);
+    fetching.get.mockImplementation(async (url, { mayAsk }) => (mayAsk('victim.example') ? page(url) : { status: 0, url, type: '', text: '' }));
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      for (let at = 0; at < 14; at += 1) await get(`https://victim.example/${at}`);
+      return nothing;
+    });
+    for (let at = 0; at < 4; at += 1) expect((await ask(`Company ${at}`)).status).toBe(200);
+    expect(await ask('Company 4')).toMatchObject(LATER);
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(6);
+  });
+
+  it('hears the same few words for every company, also with the real way of asking', async () => {
+    const { takeOneLook } = await vi.importActual('../local-notifier/prices/ceiling.mjs');
+    ceiling.takeOneLook.mockImplementation(takeOneLook);
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'public-key');
+    const database = vi.fn(async () => new Response('"on"'));
+    vi.stubGlobal('fetch', database);
+    try {
+      const headers = { cookie: 'who=ann', authorization: 'Bearer of-ann' };
+      expect((await ask('Tunehaven', { headers })).status).toBe(200);
+      expect((await send({ site: 'lingopath.example' }, { headers, from: '203.0.113.1' })).status).toBe(200);
+      const [first, second] = database.mock.calls.map(([address, { signal: _, ...request }]) => JSON.stringify([address, request]));
+      expect(database).toHaveBeenCalledTimes(2);
+      expect(first).toBe(second);
+      expect(first).not.toMatch(/tunehaven|lingopath|ann|203\.0|198\.51/i);
+      database.mockResolvedValue(new Response('{"message":"no such function"}', { status: 404 }));
+      expect(await ask('Reelbox')).toMatchObject(FAILED);
+      expect(reader.lookFor).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('the kept answers', () => {
   it('read one company once in 10 minutes and say when that was', async () => {
     await ask('Lingopath');
@@ -443,7 +591,8 @@ describe('the kept answers', () => {
 
   it('are shared by people who ask at the same moment', async () => {
     let finish;
-    reader.lookFor.mockImplementation(() => new Promise((done) => { finish = () => done(nothing); }));
+    const gate = new Promise((done) => { finish = done; });
+    reader.lookFor.mockImplementation(async () => { await gate; return nothing; });
     const both = [ask('Lingopath'), ask('lingopath', { from: '203.0.113.1' })];
     finish();
     expect((await Promise.all(both)).map(({ status }) => status)).toEqual([200, 200]);

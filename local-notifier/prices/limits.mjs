@@ -7,15 +7,16 @@ import { BoundedTtlCache } from '../ttlCache.mjs';
  *
  * What this cannot do: every running copy of the function counts for itself and begins at zero. When many people ask
  * at once, Vercel starts more copies, and each of them allows the full number again. So this stops one person or one
- * broken program, and it slows down somebody who means harm. It is no fixed upper limit for the whole site.
+ * broken program, and it slows down somebody who means harm. The fixed upper limit for the whole site is the number of
+ * looks in a day, which the database counts (`ceiling.mjs`).
  */
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 export const LIMITS = {
-  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 60, ms: DAY }],
-  // All senders together. This is also the most that somebody with many addresses can take from what the site may use
-  // for nothing. The app has few people yet.
+  // The database allows 60 looks a day for everybody together. One sender gets a third of them at most, in this copy.
+  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 20, ms: DAY }],
+  // All senders together, in this copy. The database allows far fewer in a day, unless its number is raised.
   all: [{ most: 60, ms: 10 * MINUTE }, { most: 600, ms: DAY }],
   // Looks that run at the same moment: altogether, because each can hold several pages in memory, and for one sender,
   // so that nobody fills all places with slow ones.
