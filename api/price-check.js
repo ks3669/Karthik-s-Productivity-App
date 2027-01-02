@@ -41,13 +41,14 @@ const keyOf = ({ name, site }) => (site ? `site ${site}` : `name ${name.normaliz
 
 /**
  * Lets the reader look, within a number of requests and a time. `mayGiveMore` is true when a page did not come and could
- * come the next time. A look that has used up its requests would end the same way again, so that is no reason.
+ * come the next time, or was still on its way when the reader had finished. A look that has used up its requests would end the same way again, so that is no reason.
  */
 async function lookWithin(ask, sender) {
   const stop = new AbortController();
   const hosts = new Set();
   let calls = 0;
   let requests = 0;
+  let open = 0;
   let mayGiveMore = false;
   let isHostFull = false;
   const mayAsk = (host) => {
@@ -58,12 +59,15 @@ async function lookWithin(ask, sender) {
     isHostFull ||= !isFine;
     return isFine;
   };
-  const counted = async (url) => {
+  // Of what the reader passes along, only its own question counts. It cannot change the limits.
+  const counted = async (url, options) => {
     calls += 1;
+    open += 1;
     const isLate = stop.signal.aborted;
     const page = isLate || calls > MOST_CALLS
       ? { status: 0, url: String(url), type: '', text: '', ...(isLate && { again: true }) }
-      : await get(url, { signal: stop.signal, mayAsk });
+      : await get(url, { signal: stop.signal, mayAsk, mayFollow: options?.mayFollow });
+    open -= 1;
     mayGiveMore ||= page.again === true;
     return page;
   };
@@ -73,8 +77,10 @@ async function lookWithin(ask, sender) {
     timers.push(setTimeout(() => failed(new Error('Too long')), LOOK_MS));
   });
   try {
-    const looked = await Promise.race([lookFor(ask, { get: counted }), tooLong]);
-    return { looked, mayGiveMore, isHostFull };
+    // The reader has no clock. The day tells it which offers are over.
+    const today = new Date().toISOString().slice(0, 10);
+    const looked = await Promise.race([lookFor(ask, { get: counted, today }), tooLong]);
+    return { looked, mayGiveMore: mayGiveMore || open > 0, isHostFull };
   } finally {
     timers.forEach(clearTimeout);
     // A page the reader did not wait for is not asked any longer.

@@ -57,7 +57,8 @@ const toTheSite = (options) => net.connect({
   })
 });
 
-const get = (url, more) => makeGet({ lookUp, connect: toTheSite })(url, more);
+/** With a reader that says yes to every hop. What happens without one, and after a no, has its own tests. */
+const get = (url, more) => makeGet({ lookUp, connect: toTheSite })(url, { mayFollow: () => true, ...more });
 
 beforeEach(() => {
   asked = [];
@@ -213,7 +214,7 @@ describe('being sent on', () => {
     const opened = [];
     const mayAsk = vi.fn(() => true);
     const connect = (options) => { opened.push(`${options.host}:${options.port}`); return toTheSite(options); };
-    expect(await makeGet({ lookUp, connect })('https://shop.example/', { mayAsk })).toEqual({ status: 200, url: 'https://shop.example/plans', type: 'text/html', text: '<p>Here.</p>' });
+    expect(await makeGet({ lookUp, connect })('https://shop.example/', { mayAsk, mayFollow: () => true })).toEqual({ status: 200, url: 'https://shop.example/plans', type: 'text/html', text: '<p>Here.</p>' });
     expect(opened).toEqual(['shop.example:443', 'www.shop.example:443', 'shop.example:443']);
     expect(mayAsk).toHaveBeenCalledTimes(3);
     // Only a hop: the first address is asked as it is, or not at all.
@@ -233,6 +234,112 @@ describe('being sent on', () => {
     expect(await get('https://shop.example/', { mayAsk })).toStrictEqual(noAnswer('https://shop.example/'));
     expect(mayAsk.mock.calls.flat()).toEqual(['shop.example', 'www.shop.example', 'victim.example']);
     expect(lookedUp).not.toContain('victim.example');
+  });
+});
+
+describe('the rules of a host are read before anybody is sent on to it', () => {
+  const start = 'https://shop.example/';
+  const forbidden = (url) => ({ status: 0, url, type: '', text: '', forbidden: true });
+  const sendOn = (...to) => {
+    const left = [...to];
+    answerWith = (req, res) => (left.length ? res.writeHead(302, { location: left.shift() }).end() : page('<p>Here.</p>')(req, res));
+  };
+  beforeEach(() => {
+    for (const host of ['a.example', 'b.example', 'c.example', 'victim.example']) names[host] = [[PUBLIC]];
+    names['inside.example'] = [['10.0.0.1']];
+  });
+
+  it('asks the reader for each address of a chain of three, before anything is opened there', async () => {
+    sendOn('http://a.example/one#top', 'https://b.example/two', '/three');
+    const opened = [];
+    const order = [];
+    const connect = (options) => { opened.push(options.host); order.push(`open ${options.host}`); return toTheSite(options); };
+    const mayFollow = async (url) => {
+      order.push(`may ${url}`);
+      await new Promise((done) => { setTimeout(done, 20); });
+      return true;
+    };
+    expect(await makeGet({ lookUp, connect })(start, { mayFollow })).toStrictEqual({ status: 200, url: 'https://b.example/three', type: 'text/html', text: '<p>Here.</p>' });
+    expect(order).toEqual([
+      'open shop.example', 'may https://a.example/one', 'open a.example', 'may https://b.example/two', 'open b.example', 'may https://b.example/three', 'open b.example'
+    ]);
+  });
+
+  it('never asks a host after a no, and says which address that was', async () => {
+    sendOn('https://a.example/one', 'https://victim.example/two?x=1', '/three');
+    const mayAsk = vi.fn(() => true);
+    expect(await get(start, { mayAsk, mayFollow: (url) => !url.includes('victim') })).toStrictEqual(forbidden('https://victim.example/two?x=1'));
+    expect(lookedUp).toEqual(['shop.example', 'a.example']);
+    expect(asked.map(({ host }) => host)).toEqual(['shop.example', 'a.example']);
+    // What was not asked is not counted as a request either.
+    expect(mayAsk).toHaveBeenCalledTimes(2);
+  });
+
+  it('can say no to another page of the same host', async () => {
+    sendOn('/private');
+    expect(await get(start, { mayFollow: (url) => !url.endsWith('/private') })).toStrictEqual(forbidden('https://shop.example/private'));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('goes on to nowhere when there is nobody to ask', async () => {
+    sendOn('https://victim.example/');
+    expect(await makeGet({ lookUp, connect: toTheSite })(start)).toStrictEqual(forbidden('https://victim.example/'));
+    sendOn('/home');
+    expect(await makeGet({ lookUp, connect: toTheSite })(start, { mayFollow: undefined })).toStrictEqual(forbidden('https://shop.example/home'));
+    expect(asked).toHaveLength(2);
+    expect(lookedUp).not.toContain('victim.example');
+  });
+
+  it.each([
+    ['throws', () => { throw new Error('no'); }], ['fails', () => Promise.reject(new Error('no'))], ['says nothing', () => undefined],
+    ['says something else than yes', () => 'yes'], ['says 1', async () => 1], ['gives an object', () => ({ allow: true })], ['is no function', true], ['is nothing', null]
+  ])('takes it for a no when the reader %s', async (_, mayFollow) => {
+    sendOn('https://victim.example/');
+    expect(await get(start, { mayFollow })).toStrictEqual(forbidden('https://victim.example/'));
+    expect(lookedUp).toEqual(['shop.example']);
+  });
+
+  it('asks nobody about the first address, or about one that is refused anyway', async () => {
+    const mayFollow = vi.fn(() => true);
+    await get(start, { mayFollow });
+    for (const location of ['https://127.0.0.1/', 'http://localhost/', 'https://shop.example:8080/', 'ftp://shop.example/', '']) {
+      sendOn(location);
+      expect(await get(start, { mayFollow })).toStrictEqual(noAnswer(start));
+    }
+    expect(mayFollow).not.toHaveBeenCalled();
+    // And not about a fourth hop, which is never made.
+    sendOn('/1', '/2', '/3', '/4');
+    expect(await get(start, { mayFollow })).toStrictEqual(noAnswer(start));
+    expect(mayFollow.mock.calls.flat()).toEqual(['/1', '/2', '/3'].map((path) => `https://shop.example${path}`));
+  });
+
+  it('reaches no machine inside, whatever the reader says', async () => {
+    sendOn('https://inside.example/');
+    expect(await makeGet({ lookUp, connect: throughTheRealSocket })('https://inside.example/', { mayFollow: () => true })).toStrictEqual(noAnswer('https://inside.example/'));
+    expect(await get(start, { mayFollow: () => true })).toStrictEqual(noAnswer(start));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('lets the reader ask for the rules with the same get meanwhile, with hops of its own', async () => {
+    const rules = { 'shop.example/': 'https://a.example/', 'a.example/': 'https://b.example/', 'b.example/': 'https://c.example/' };
+    answerWith = (req, res) => {
+      const { host } = req.headers;
+      const isRules = req.url.startsWith('/robots.txt');
+      // The rules of every host need three hops themselves.
+      const hop = Number(req.url.split('?')[1] ?? 0);
+      const next = isRules ? hop < 3 && `/robots.txt?${hop + 1}` : rules[host + req.url];
+      if (next) res.writeHead(302, { location: next }).end();
+      else page('hi')(req, res);
+    };
+    const read = [];
+    const mayFollow = async (url) => {
+      const one = await get(`https://${new URL(url).host}/robots.txt`, { mayFollow: () => true });
+      read.push([one.status, one.url]);
+      return one.status === 200;
+    };
+    expect(await get(start, { mayFollow })).toMatchObject({ status: 200, url: 'https://c.example/' });
+    expect(read).toEqual(['a', 'b', 'c'].map((host) => [200, `https://${host}.example/robots.txt?3`]));
+    expect(asked).toHaveLength(4 + 3 * 4);
   });
 });
 
@@ -488,7 +595,7 @@ describe('a slow site', () => {
     void promise.then((answer) => { seen.isOver = true; seen.answer = answer; });
     return seen;
   };
-  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); });
 
   it('has four seconds to begin', async () => {
     answerWith = () => {};
@@ -512,6 +619,59 @@ describe('a slow site', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await until(() => seen.isOver);
     expect(seen.answer.status).toBe(0);
+  });
+
+  it('is not held up by a reader who never answers, and a late yes changes nothing', async () => {
+    answerWith = (_, res) => res.writeHead(302, { location: '/next' }).end();
+    let sayYes;
+    const seen = state(get('https://shop.example/', { mayFollow: () => new Promise((done) => { sayYes = () => done(true); }) }));
+    await until(() => sayYes);
+    await vi.advanceTimersByTimeAsync(PAGE.mindMs - 1);
+    expect(seen.isOver).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => seen.isOver);
+    expect(seen.answer).toStrictEqual({ status: 0, url: 'https://shop.example/next', type: '', text: '', forbidden: true });
+    sayYes();
+    for (let turn = 0; turn < 20; turn += 1) await new Promise((done) => { setImmediate(done); });
+    expect(asked).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not pay for the time in which the reader reads the rules, but keeps what it has used itself', async () => {
+    let waiting;
+    answerWith = (req, res) => { waiting = () => (req.url === '/' ? res.writeHead(302, { location: '/next' }).end() : page('hi')(req, res)); };
+    const slow = async (ownMs) => {
+      waiting = undefined;
+      asked = [];
+      let sayYes;
+      const seen = state(get('https://shop.example/', { mayFollow: () => new Promise((done) => { sayYes = () => done(true); }) }));
+      await until(() => waiting);
+      await vi.advanceTimersByTimeAsync(3000);
+      waiting();
+      waiting = undefined;
+      await until(() => sayYes);
+      await vi.advanceTimersByTimeAsync(3900);
+      sayYes();
+      await until(() => waiting);
+      await vi.advanceTimersByTimeAsync(ownMs);
+      if (!seen.isOver) waiting();
+      await until(() => seen.isOver);
+      return seen.answer;
+    };
+    expect(await slow(900)).toMatchObject({ status: 200, text: 'hi' });
+    expect(await slow(1000)).toStrictEqual(notNow('https://shop.example/'));
+  });
+
+  it('is given up when the look ends while the reader still thinks, and that is no answer of the rules', async () => {
+    answerWith = (_, res) => res.writeHead(302, { location: '/next' }).end();
+    const stop = new AbortController();
+    let isAsked = false;
+    const seen = state(get('https://shop.example/', { signal: stop.signal, mayFollow: () => { isAsked = true; return new Promise(() => {}); } }));
+    await until(() => isAsked);
+    stop.abort();
+    await until(() => seen.isOver);
+    expect(seen.answer).toStrictEqual(notNow('https://shop.example/'));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('has four more for its page, however it drips', async () => {

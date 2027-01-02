@@ -63,12 +63,27 @@ describe('what the price check answers', () => {
     reader.lookFor.mockResolvedValue(looked);
     const wasRead = state === 'found' || state === 'nothing';
     expect(await ask('Tunehaven')).toMatchObject({ status: 200, body: wasRead ? { ...looked, read: '2027-01-01T22:19:30.000Z' } : looked });
-    expect(reader.lookFor).toHaveBeenCalledWith({ name: 'Tunehaven' }, { get: expect.any(Function) });
+    expect(reader.lookFor).toHaveBeenCalledWith({ name: 'Tunehaven' }, { get: expect.any(Function), today: '2027-01-01' });
   });
 
   it('takes the moment at the end of the look', async () => {
     reader.lookFor.mockImplementation(async () => { vi.setSystemTime(NOW + 5000); return nothing; });
     expect((await ask('Lingopath')).body.read).toBe('2027-01-01T22:19:35.000Z');
+  });
+
+  it('tells the reader the day of the server, in UTC', async () => {
+    const days = [];
+    reader.lookFor.mockImplementation(async (_, { today }) => { days.push(today); return nothing; });
+    for (const moment of ['2027-01-01T23:59:59.999Z', '2027-01-02T00:00:00.000Z', '2028-02-29T12:00:00.000Z']) {
+      vi.setSystemTime(new Date(moment));
+      await ask('Lingopath');
+      vi.setSystemTime(Date.now() + 600_000);
+    }
+    // The second moment is still within ten minutes of the first, so the kept answer is given there.
+    expect(days).toEqual(['2027-01-01', '2028-02-29']);
+    vi.setSystemTime(new Date('2028-03-01T00:00:00.000Z'));
+    await ask('Tunehaven');
+    expect(days.at(-1)).toBe('2028-03-01');
   });
 
   it('takes the body as words too', async () => {
@@ -251,6 +266,23 @@ describe('one look', () => {
     expect(await answer).toMatchObject(FAILED);
     expect(signal.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('hands on the question whether a page may be followed, and nothing else that the reader says', async () => {
+    const mayFollow = () => true;
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      await get('https://lingopath.example/', { mayFollow, mayAsk: () => true, signal: new AbortController().signal, lookUp: () => {} });
+      await get('https://lingopath.example/');
+      await get('https://lingopath.example/', null);
+      return nothing;
+    });
+    expect((await ask('Lingopath')).status).toBe(200);
+    const [first, second, third] = fetching.get.mock.calls.map(([, options]) => options);
+    expect(Object.keys(first).sort()).toEqual(['mayAsk', 'mayFollow', 'signal']);
+    expect(first.mayFollow).toBe(mayFollow);
+    expect(first.mayAsk).toBe(second.mayAsk);
+    expect(first.signal).toBe(second.signal);
+    expect([second.mayFollow, third.mayFollow]).toEqual([undefined, undefined]);
   });
 
   it('leaves no page open that the reader did not wait for', async () => {
@@ -450,6 +482,15 @@ describe('the kept answers', () => {
     }
   });
 
+  it('are never from a look that ended while a page was still on its way', async () => {
+    // Like rules that came so late that the reader was told no: the next time they may come.
+    fetching.get.mockImplementation(() => new Promise(() => {}));
+    reader.lookFor.mockImplementation(async (_, { get }) => { void get('https://lingopath.example/robots.txt'); return { state: 'refuses', site: 'lingopath.example' }; });
+    await ask('Lingopath');
+    await ask('Lingopath');
+    expect(reader.lookFor).toHaveBeenCalledTimes(2);
+  });
+
   it('are also from a look that got a final no, or used up its requests: the next one would end the same way', async () => {
     fetching.get.mockResolvedValue({ status: 0, url: 'https://lingopath.example/', type: '', text: '' });
     reader.lookFor.mockImplementation(async (_, { get }) => {
@@ -465,7 +506,7 @@ describe('the kept answers', () => {
 describe('a website and a name', () => {
   it('passes a typed address on to the reader as it is', async () => {
     expect(await send({ site: 'lingopath.example' })).toMatchObject({ status: 200, body: { ...nothing, read: '2027-01-01T22:19:30.000Z' } });
-    expect(reader.lookFor).toHaveBeenCalledWith({ site: 'lingopath.example' }, { get: expect.any(Function) });
+    expect(reader.lookFor).toHaveBeenCalledWith({ site: 'lingopath.example' }, { get: expect.any(Function), today: '2027-01-01' });
   });
 
   it('are never mixed up, and a website is kept for 10 minutes too', async () => {
@@ -526,7 +567,7 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
     // A reader that trusts what it is told: it asks the home page and one more.
     reader.lookFor.mockImplementation(async (asked, { get }) => {
       const host = asked.site ?? `${asked.name.toLowerCase()}.example`;
-      for (const path of ['', 'student']) pages.push(await get(`https://${host}/${path}`));
+      for (const path of ['', 'student']) pages.push(await get(`https://${host}/${path}`, { mayFollow: () => true }));
       return pages.at(-2).status === 200 ? { state: 'nothing', site: host, pages: 1 } : { state: 'no-site' };
     });
   });
@@ -578,7 +619,7 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
     let next = 0;
     answerWith = (req, res) => { next += 1; res.writeHead(302, { location: `https://a${next}.victim.example/` }).end(); };
     reader.lookFor.mockImplementation(async (asked, { get }) => {
-      await Promise.all(Array.from({ length: 14 }, (__, at) => get(`https://inside.example/${at}`)));
+      await Promise.all(Array.from({ length: 14 }, (__, at) => get(`https://inside.example/${at}`, { mayFollow: () => true })));
       return { state: 'no-site' };
     });
     // Twelve looks at once and one after the other, each with another question, as the sender of them would try it.
@@ -588,6 +629,56 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
     expect(arrived.length).toBeLessThanOrEqual(60);
     // At most 6 hosts for a look: the one that was asked, and five of the other one.
     expect(new Set(arrived.map((one) => one.split('/')[0]).filter((host) => host.endsWith('victim.example'))).size).toBeLessThanOrEqual(10);
+  });
+
+  /** A reader that reads the rules of a host before it lets anybody go there. These hosts forbid everything or nothing. */
+  const careful = async (asked, { get }) => {
+    const host = asked.site ?? `${asked.name.toLowerCase()}.example`;
+    const rules = new Map();
+    const mayFollow = async (url) => {
+      const { host: next } = new URL(url);
+      if (!rules.has(next)) rules.set(next, get(`https://${next}/robots.txt`));
+      return !(await rules.get(next)).text.includes('Disallow: /');
+    };
+    for (let at = 0; at < 3; at += 1) pages.push(await get(`https://${host}/${at}`, { mayFollow }));
+    return { state: 'refuses', site: 'inside.example' };
+  };
+
+  it('is never sent on to a host whose rules forbid it: only the rules are read there, and once', async () => {
+    addresses = { 'inside.example': [['93.184.215.14']] };
+    reader.lookFor.mockImplementation(careful);
+    answerWith = (req, res) => {
+      if (req.url === '/robots.txt') return res.writeHead(200, { 'content-type': 'text/plain' }).end(req.headers.host.startsWith('no.') ? 'User-agent: *\nDisallow: /' : 'User-agent: *\nAllow: /');
+      const next = { 'inside.example': 'https://yes.victim.example/', 'yes.victim.example': 'https://no.victim.example/secret' }[req.headers.host];
+      return res.writeHead(302, { location: next }).end();
+    };
+    expect((await send(body)).body).toEqual({ state: 'refuses', site: 'inside.example' });
+    expect(pages).toEqual(Array(3).fill({ status: 0, url: 'https://no.victim.example/secret', type: '', text: '', forbidden: true }));
+    expect(arrived.filter((one) => one.startsWith('no.'))).toEqual(['no.victim.example/robots.txt']);
+    // Two requests for each page, and the rules of two hosts: all of it counts as sent.
+    expect(arrived).toHaveLength(3 * 2 + 2);
+    // A no from the rules is final, so the answer is kept.
+    await send(body);
+    expect(reader.lookFor).toHaveBeenCalledTimes(1);
+  });
+
+  it('pays for the rules from the same budget', async () => {
+    addresses = { 'inside.example': [['93.184.215.14']] };
+    let next = 0;
+    answerWith = (req, res) => {
+      if (req.url === '/robots.txt') return res.writeHead(200, { 'content-type': 'text/plain' }).end('');
+      next += 1;
+      return res.writeHead(302, { location: `https://a${next}.victim.example/` }).end();
+    };
+    reader.lookFor.mockImplementation(async (asked, { get }) => {
+      const mayFollow = async (url) => (await get(`https://${new URL(url).host}/robots.txt`)).status === 200;
+      for (let at = 0; at < 14; at += 1) pages.push(await get(`https://inside.example/${at}`, { mayFollow }));
+      return { state: 'no-site' };
+    });
+    expect((await send(body)).status).toBe(200);
+    expect(arrived.length).toBeLessThanOrEqual(30);
+    expect(new Set(arrived.map((one) => one.split('/')[0])).size).toBeLessThanOrEqual(6);
+    expect(fetching.get.mock.calls.length).toBe(14);
   });
 
   it('is asked with https where a site still sends on to http', async () => {

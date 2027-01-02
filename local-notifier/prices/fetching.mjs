@@ -6,13 +6,14 @@ import tls from 'node:tls';
 import zlib from 'node:zlib';
 
 /**
- * How long and how large anything may be. The time until the answer begins is for all hops together. `bytes` is the
+ * How long and how large anything may be. The time until the answer begins is for all hops together, without the time in
+ * which the reader makes up its mind about the next address: for that it has `mindMs` each time. `bytes` is the
  * size of a page after unpacking. `rawBytes` is all that may come over one connection, as it comes: an answer can also
  * go on for ever without giving a single letter of a page. `notes` are answers that only say "the real one comes later".
  * `wrapping` is what may come around the page: a page that is sent one letter at a time has more of it than letters, and
  * every piece costs work.
  */
-export const PAGE = { beginMs: 4000, bodyMs: 4000, bytes: 1_500_000, rawBytes: 4_000_000, wrapping: 200_000, notes: 10, hops: 3, address: 2000 };
+export const PAGE = { beginMs: 4000, mindMs: 4000, bodyMs: 4000, bytes: 1_500_000, rawBytes: 4_000_000, wrapping: 200_000, notes: 10, hops: 3, address: 2000 };
 
 const KINDS = ['text/html', 'application/xhtml+xml', 'text/plain', 'application/json'];
 const SENT_ON = [301, 302, 303, 307, 308];
@@ -177,15 +178,60 @@ function askOnce(url, { lookUp, connect, signal, giveUp }) {
   });
 }
 
-/** Asks an address and goes along when it sends us on. Every hop is checked in full again. */
+/** A time that can stand still for a while. At its end it calls `ring`. */
+function makeClock(ms, ring) {
+  let left = ms;
+  let since;
+  let timer;
+  return {
+    run() {
+      since = performance.now();
+      timer = setTimeout(ring, Math.max(0, left));
+    },
+    hold() {
+      clearTimeout(timer);
+      left -= performance.now() - since;
+    }
+  };
+}
+
+/**
+ * Asks the reader whether we may go on to an address: it knows the rules of each host for programs, or reads them now.
+ * Only a clear yes in time is one. So two hosts that wait for each other's rules cannot hold us up for long.
+ */
+async function isAllowed(url, { mayFollow, signal }) {
+  let timer;
+  const noAnswer = new Promise((done) => {
+    timer = setTimeout(() => done(false), PAGE.mindMs);
+    signal.addEventListener('abort', () => done(false), { once: true });
+  });
+  try {
+    return await Promise.race([mayFollow(url.href), noAnswer]) === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Asks an address and goes along when it sends us on. Every hop is checked in full again, and the reader is asked first.
+ * When it says no, `forbidden` is the address that was not asked.
+ */
 async function follow(first, tools) {
   let url = openUrl(first);
-  for (let hop = 0; url && hop <= PAGE.hops; hop += 1) {
+  for (let hop = 0; url; hop += 1) {
     if (!tools.mayAsk(url.hostname)) break;
     const { answer, pieces } = await askOnce(url, tools);
     if (!SENT_ON.includes(answer.statusCode)) return { answer, pieces, url };
     answer.destroy();
     url = answer.headers.location ? nextUrl(answer.headers.location, url) : null;
+    if (!url || hop === PAGE.hops) break;
+    tools.clock.hold();
+    const isFine = await isAllowed(url, tools);
+    if (tools.signal.aborted) throw tools.signal.reason;
+    if (!isFine) return { forbidden: url };
+    tools.clock.run();
   }
   throw new Final('Refused');
 }
@@ -231,7 +277,9 @@ function textOf({ bytes, isCut }, contentType) {
  * connection. No cookie is kept or sent.
  *
  * Besides the address, `get` takes what the server needs: a `signal` that ends it early, and `mayAsk(host)`, which is
- * asked before every hop and can say no.
+ * asked before every request and can say no. And it takes what the reader needs: `mayFollow(address)`, which is asked
+ * before we go on to where a site sends us, so that no page is asked before the rules of its host were read. Without it
+ * we go on to nowhere. A no gives `status` 0 with that address and `forbidden: true`.
  *
  * @param {{ lookUp?: typeof dns.lookup, connect?: (options: object) => net.Socket }} [transport]
  * @returns {import('./look.mjs').Get}  Asks one address. It never throws: no answer is `status` 0. A page that says
@@ -241,19 +289,23 @@ function textOf({ bytes, isCut }, contentType) {
  *   could not be looked up just now.
  */
 export function makeGet({ lookUp = dns.lookup, connect = tls.connect } = {}) {
-  return async (address, { signal, mayAsk = () => true } = {}) => {
+  return async (address, { signal, mayAsk = () => true, mayFollow = () => false } = {}) => {
     const stop = new AbortController();
-    let timer = setTimeout(() => stop.abort(), PAGE.beginMs);
+    const clock = makeClock(PAGE.beginMs, () => stop.abort());
+    const bodyClock = makeClock(PAGE.bodyMs, () => stop.abort());
     const ended = signal ? AbortSignal.any([stop.signal, signal]) : stop.signal;
     try {
-      const { answer, pieces, url } = await follow(address, { lookUp, connect, mayAsk, signal: ended, giveUp: (why) => stop.abort(why) });
+      clock.run();
+      const last = await follow(address, { lookUp, connect, mayAsk, mayFollow, clock, signal: ended, giveUp: (why) => stop.abort(why) });
+      if (last.forbidden) return { status: 0, url: last.forbidden.href, type: '', text: '', forbidden: true };
+      const { answer, pieces, url } = last;
       const contentType = String(answer.headers['content-type'] || '');
       const type = contentType.split(';')[0].trim().toLowerCase();
       const status = answer.statusCode;
       if (status < 200 || status > 299) return { status, url: url.href, type, text: '' };
       if (!KINDS.includes(type)) throw new Final('Not a page');
-      clearTimeout(timer);
-      timer = setTimeout(() => stop.abort(), PAGE.bodyMs);
+      clock.hold();
+      bodyClock.run();
       const body = await bytesOf({ answer, pieces });
       // A page that names no length ends when the connection does. So one that we gave up, or that broke, looks whole.
       if (ended.aborted) throw ended.reason;
@@ -263,7 +315,8 @@ export function makeGet({ lookUp = dns.lookup, connect = tls.connect } = {}) {
       const why = stop.signal.aborted ? stop.signal.reason : error;
       return { status: 0, url: String(address), type: '', text: '', ...(!isFinal(why) && { again: true }) };
     } finally {
-      clearTimeout(timer);
+      clock.hold();
+      bodyClock.hold();
       // Whatever is still open is closed: the rest of a page that was too large, or one that nobody wants.
       stop.abort();
     }
