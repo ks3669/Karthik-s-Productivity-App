@@ -73,9 +73,16 @@ async function start(browser, origin, name, screen) {
     await page.waitForTimeout(Math.max(0, last + 400 - Date.now()));
     if (name !== 'keyboard') await (screen.hasTouch ? one.tap() : one.click());
     else {
-      // From wherever the keyboard is now, the Tab key has to come to it.
-      for (let i = 0; i < 60 && !await one.evaluate(it => it === document.activeElement); i += 1) await page.keyboard.press('Tab');
-      assert(await one.evaluate(it => it === document.activeElement), `the Tab key comes to ${one}`);
+      // From wherever the keyboard is now, the Tab key has to come to it: backwards with Shift when it stands before that place,
+      // as a person goes. Never the long way round the whole page, which has another length in every browser.
+      const there = () => one.evaluate(it => it === document.activeElement);
+      const back = await one.evaluate(it => Boolean(it.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const went = [];
+      for (let i = 0; i < 60 && !await there(); i += 1) {
+        await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+        went.push(await page.evaluate(() => (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim() || document.activeElement.tagName).slice(0, 30)));
+      }
+      assert(await there(), `the Tab key comes to ${one}, and it went to: ${went.join(', ')}`);
       await page.keyboard.press('Enter');
     }
     last = Date.now();
@@ -166,6 +173,8 @@ async function found(app) {
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(() => document.activeElement.textContent), words, 'the Tab key goes on with the answer');
     }
+    await page.keyboard.press('Tab');
+    assert(!await part.evaluate(one => one.contains(document.activeElement)), 'and after its last button the Tab key leaves the answer');
   }
   // On a phone the two quiet buttons have a line of their own, and elsewhere they stand beside the other one.
   const [first, again, not] = await Promise.all([link, button('Look again'), button('Not their site')].map(one => one.boundingBox()));
