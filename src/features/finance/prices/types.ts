@@ -28,6 +28,8 @@ export type Answer =
   | { state: 'found'; site: string; pages: number; read: string; offers: Offer[] }
   | { state: 'nothing'; site: string; pages: number; read: string }
   | { state: 'refuses'; site: string }
+  /** The site answers, but its pages hold no words for a program: scripts draw them in a browser. */
+  | { state: 'unreadable'; site: string }
   | { state: 'no-site' }
   | { state: 'later' };
 
@@ -94,7 +96,8 @@ export function isAnswer(answer: unknown): answer is Answer {
       return hasOnly(answer, 'state', 'site', 'pages', 'read', 'offers') && isRead() &&
         Array.isArray(offers) && offers.length >= 1 && offers.length <= MOST.offers && offers.every((offer) => isOffer(offer, String(site)));
     case 'nothing': return hasOnly(answer, 'state', 'site', 'pages', 'read') && isRead();
-    case 'refuses': return hasOnly(answer, 'state', 'site') && isSite(site);
+    case 'refuses':
+    case 'unreadable': return hasOnly(answer, 'state', 'site') && isSite(site);
     case 'no-site':
     case 'later': return hasOnly(answer, 'state');
     default: return false;

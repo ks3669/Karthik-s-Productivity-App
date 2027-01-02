@@ -215,12 +215,17 @@ async function nothingAndRefused({ part, asked, button, press, says, linesOf, an
   answers({ state: 'nothing', site: 'lingopath.example', pages: 1, read: new Date(Date.parse(await now()) - 2 * 3_600_000).toISOString() });
   await press(button('Look again'));
   await says('lingopath.example, read 2 hours ago', 'The one page that was read names no lower price for students or another group of people.', ...QUIET);
+  // This site has changed since: now scripts draw its pages, and a program finds no words there.
+  answers({ state: 'unreadable', site: 'lingopath.example' });
+  await press(button('Look again'));
+  await says('The pages of lingopath.example can only be read in a browser.', 'Open lingopath.example', 'Not their site');
+  assert.equal(await part.getByRole('link').getAttribute('href'), 'https://lingopath.example/');
 
   answers({ state: 'refuses', site: 'reelbox.example' });
   await linesOf('Reelbox');
   await press(button('Look for a lower price'));
   await says('reelbox.example does not allow programs to read its pages.', 'Open reelbox.example', 'Not their site');
-  assert.deepEqual(asked.slice(-3).map(({ body }) => body), ['{"name":"Lingopath"}', '{"name":"Lingopath"}', '{"name":"Reelbox"}']);
+  assert.deepEqual(asked.slice(-4).map(({ body }) => body), ['{"name":"Lingopath"}', '{"name":"Lingopath"}', '{"name":"Lingopath"}', '{"name":"Reelbox"}']);
   assert.equal(await part.getByRole('link').getAttribute('href'), 'https://reelbox.example/');
 }
 

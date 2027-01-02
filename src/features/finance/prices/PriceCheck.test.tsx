@@ -133,12 +133,18 @@ it('has one pair of quiet buttons below several offers', async () => {
   expect(names()).toEqual(['Open tunehaven.example/us/student', 'Open tunehaven.example/discounts', 'Look again', 'Not their site']);
 });
 
-it('says when nothing was found, when programs are not allowed, and when there is no website', async () => {
+it('says when nothing was found, when programs are not allowed or find no words, and when there is no website', async () => {
   await look('Lingopath', { state: 'nothing', site: 'lingopath.example', pages: 8, read: now() });
   expect(words()).toBe('lingopath.example, read just nowNone of the 8 pages that were read names a lower price for students or another group of people.Look againNot their site');
   await look('Reelbox', { state: 'refuses', site: 'reelbox.example' });
   expect(words()).toBe('reelbox.example does not allow programs to read its pages.Open reelbox.exampleNot their site');
   expect(host.querySelector('a')!.href).toBe('https://reelbox.example/');
+  await open('Lingopath');
+  await press('Look again');
+  await asked.at(-1)!.answer({ state: 'unreadable', site: 'lingopath.example' });
+  expect(words()).toBe('The pages of lingopath.example can only be read in a browser.Open lingopath.exampleNot their site');
+  expect(names()).toEqual(['Open lingopath.example', 'Not their site']);
+  expect(host.querySelector('a')!.href).toBe('https://lingopath.example/');
   await look('Ironwood Fitness', { state: 'no-site' });
   expect(words()).toBe('No website was found for “Ironwood Fitness”.Read itOnly that address leaves this device.');
   expect(names()).toEqual(['Read it']);

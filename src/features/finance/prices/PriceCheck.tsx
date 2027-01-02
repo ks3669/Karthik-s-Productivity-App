@@ -90,9 +90,12 @@ function Answered({ look, name, quiet }: AnsweredProps) {
         </>
       );
     case 'refuses':
+    case 'unreadable':
       return (
         <>
-          <p className="finance-price-line">{look.site} does not allow programs to read its pages.</p>
+          <p className="finance-price-line">
+            {look.state === 'refuses' ? `${look.site} does not allow programs to read its pages.` : `The pages of ${look.site} can only be read in a browser.`}
+          </p>
           <div className="finance-price-answers is-short">
             <OpenPage link={`https://${look.site}/`} />
             {quiet('notTheirs')}
