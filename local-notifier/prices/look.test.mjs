@@ -118,26 +118,52 @@ describe('the rules of a site', () => {
       expect((await sentOn({ status: 503 })).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
     });
 
-    it('follows a question for the rules to the rules of another host, and to no other page', async () => {
-      const home = page('Fernwood', '<p>Students save 20% on all books.</p>');
-      const sentTo = (to, more) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to }, 'https://fernwood.example/': home, [to]: page('Nothing here', ''), ...more });
-      const club = 'https://club.fernwood.example/robots.txt';
-      expect((await sentTo(club, { [club]: OPEN })).looked.state).toBe('found');
-      // What stands there counts for the host that sent on to it.
-      expect((await sentTo(club, { [club]: CLOSED })).looked.state).toBe('refuses');
-      for (const to of ['https://club.fernwood.example/rules', 'https://club.fernwood.example/', 'https://fernwood.example/start', 'https://fernwood.example/en/robots.txt']) {
-        const { looked, reached } = await sentTo(to, { [club]: OPEN });
-        expect(reached, to).not.toContain(to);
-        // Nobody knows the rules then, so no page is asked for.
-        expect(reached, to).not.toContain('https://fernwood.example/');
-        expect(looked.state, to).toBe('no-site');
-      }
+    it('does not follow a question for the rules to a page whose own rules nobody has read', async () => {
+      const club = (rules) => look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
+        'https://club.fernwood.example/robots.txt': rules, 'https://club.fernwood.example/rules': page('Nothing here', '')
+      });
+      const shut = await club(CLOSED);
+      expect(shut.reached).not.toContain('https://club.fernwood.example/rules');
+      expect(shut.looked.state).not.toBe('found');
+      expect((await club(OPEN)).looked.state).toBe('found');
+    });
+
+    it('asks another host for nothing but its rules when those forbid the page', async () => {
+      const { looked, reached } = await look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
+        'https://club.fernwood.example/robots.txt': { text: 'User-agent: *\nDisallow: /rules' }, 'https://club.fernwood.example/rules': page('Nothing here', '')
+      });
+      expect(reached.filter((url) => url.startsWith('https://club.'))).toEqual(['https://club.fernwood.example/robots.txt']);
+      // Nobody knows the rules of the first one then, so none of its pages is asked for.
+      expect(reached).not.toContain('https://fernwood.example/');
+      expect(looked.state).toBe('no-site');
+    });
+
+    it('takes the rules of another host for its own when it sends on to them', async () => {
+      const sentTo = (rules) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/robots.txt' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'), 'https://club.fernwood.example/robots.txt': rules });
+      expect((await sentTo(OPEN)).looked.state).toBe('found');
+      expect((await sentTo(CLOSED)).looked.state).toBe('refuses');
+    });
+
+    it.each([['allow it', 'Disallow: /cart', 'found'], ['forbid it', 'Disallow: /start', 'nothing']])('uses rules that it knows already, when they %s', async (_, rule, state) => {
+      const { looked, reached } = await look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { text: `User-agent: *\n${rule}` }, 'https://fernwood.example/': page('Fernwood', '<a href="https://club.fernwood.example/student">Student discount</a>'),
+        'https://fernwood.example/start': page('Fernwood', ''),
+        'https://club.fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://club.fernwood.example/student': page('Students', '<p>Students save 20% on all books.</p>')
+      });
+      expect(looked.state).toBe(state);
+      expect(reached.includes('https://fernwood.example/start')).toBe(state === 'found');
+      expect(reached.filter((url) => url === 'https://fernwood.example/robots.txt')).toHaveLength(1);
     });
 
     it('does not wait for ever when two hosts send on to each other', async () => {
       const a = 'https://fernwood.example', b = 'https://www.fernwood.example';
-      const { looked } = await look({ site: 'fernwood.example' }, { [`${a}/robots.txt`]: { to: `${b}/x` }, [`${b}/robots.txt`]: { to: `${a}/x` }, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
+      const { looked, asked, reached } = await look({ site: 'fernwood.example' }, { [`${a}/robots.txt`]: { to: `${b}/x` }, [`${b}/robots.txt`]: { to: `${a}/x` }, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
       expect(looked.state).toBe('no-site');
+      // One question to each of them, for its rules, and then it is over. Nothing waits for a clock.
+      expect(asked).toEqual([`${a}/robots.txt`, `${b}/robots.txt`]);
+      expect(reached).toEqual(asked);
     });
 
     it('goes round a circle of addresses only once, and does not call that a no', async () => {
@@ -156,6 +182,11 @@ describe('the rules of a site', () => {
       const { looked, reached } = await look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://fernwood.example/' } });
       expect(looked.state).toBe('no-site');
       expect(reached.filter((url) => url === 'https://fernwood.example/')).toHaveLength(1);
+    });
+
+    it('takes the page that stands where the rules should be for no rules', async () => {
+      const { get } = makeWeb({ 'https://fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://fernwood.example/start': page('Fernwood', ''), 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>') });
+      expect((await lookFor({ site: 'fernwood.example' }, { get })).state).toBe('found');
     });
   });
 
@@ -310,10 +341,11 @@ describe('whose site it is', () => {
 
   it('names the company that refuses, and not the address that was guessed', async () => {
     const sent = (to) => ({ 'https://www.fernwoodplus.com/robots.txt': { to }, [to]: { status: 429 } });
+    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
+    expect((await look('Fernwood Plus', sent('https://www.somebody.example/plus'))).looked).toEqual({ state: 'no-site' });
+    // The same when it is sent on to the rules of the other one.
     expect((await look('Fernwood Plus', sent('https://www.fernwood.example/robots.txt'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
     expect((await look('Fernwood Plus', sent('https://www.somebody.example/robots.txt'))).looked).toEqual({ state: 'no-site' });
-    // A question for the rules is not sent on to any other page, so nobody knows what that one would say.
-    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'no-site' });
   });
 
   it('knows how long names are made short', async () => {

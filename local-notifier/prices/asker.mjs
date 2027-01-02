@@ -13,6 +13,8 @@ const isWeb = (url) => URL.canParse(url) && /^https?:$/.test(new URL(url).protoc
 export function makeAsker(get, most = MOST_CALLS) {
   let asked = 0;
   const hosts = new Map();
+  /** The hosts whose rules have arrived. */
+  const settled = new Set();
 
   async function ask(url, mayFollow = async (to) => (await rulesOf(to)).mayRead(to)) {
     if (asked >= most) return { ...NOTHING, url };
@@ -29,18 +31,33 @@ export function makeAsker(get, most = MOST_CALLS) {
     return { status: Number(status) || 0, url: isWeb(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true, forbidden: forbidden === true && !isCircle };
   }
 
-  /** A question for the rules may be sent on to the rules of another host, and to no other page: nobody knows yet whether that one may be read. */
-  const isForRules = (to) => new URL(to).pathname === '/robots.txt';
+  /**
+   * Whether the question for the rules of `host` may be sent on. On the same host it may, wherever that leads: the
+   * standard (RFC 9309) says so, and it is that host's own answer. To the rules of another host it may as well. To any
+   * other page of another host only when the rules of that one allow it, and they are read first. `isFar` is true when
+   * this is already the second host in a row. Then nothing more is asked, and rules that are still on their way are not
+   * waited for: two hosts that send on to each other would wait for ever.
+   */
+  const mayFollowForRules = (host, isFar) => async (to) => {
+    const next = new URL(to);
+    if (next.pathname === '/robots.txt' || next.host === host) return true;
+    if (isFar || (hosts.has(next.host) && !settled.has(next.host))) return false;
+    return (await rulesOf(to, true)).mayRead(to);
+  };
 
   /** What the host of an address answered about its rules, and the address where that answer stood. Asked once for each host. */
-  function rulesOf(url) {
+  function rulesOf(url, isFar = false) {
     const { host } = new URL(url);
     if (!hosts.has(host)) {
-      hosts.set(host, ask(`https://${host}/robots.txt`, isForRules).then((page) => {
+      hosts.set(host, ask(`https://${host}/robots.txt`, mayFollowForRules(host, isFar)).then((page) => {
         const rules = { isThere: page.status !== 0, mayRead: rulesFrom(page), end: page.url };
         // 'name.com' often sends on to 'www.name.com', for its rules as well. Then those are known already.
         const end = new URL(page.url);
-        if (end.host !== host && end.pathname === '/robots.txt' && !hosts.has(end.host)) hosts.set(end.host, Promise.resolve(rules));
+        if (end.host !== host && end.pathname === '/robots.txt' && !hosts.has(end.host)) {
+          hosts.set(end.host, Promise.resolve(rules));
+          settled.add(end.host);
+        }
+        settled.add(host);
         return rules;
       }));
     }
