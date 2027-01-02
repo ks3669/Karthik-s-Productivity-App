@@ -61,3 +61,16 @@ describe('the nearest heading above an offer', () => {
     expect(await saidOn('<h2>Rivalo Music</h2><p>At Lumora, students get 50% off every plan.</p>')).toEqual(['At Lumora, students get 50% off every plan.']);
   });
 });
+
+describe('who gives, when the sentence begins with another word', () => {
+  it.each([
+    ['It takes $9.25 a month off the cost of internet for people who get Medicaid.', 'Rivalo takes $9.25 a month off the cost of internet for people who get Medicaid.'],
+    ['Lifeline lowers the monthly bill by $9.25 for people on SNAP.', 'Rivalo lowers the monthly bill by $9.25 for people on SNAP.'],
+    ['This gives seniors 10% off.', 'Rivalo gives seniors 10% off.'],
+    ['We knock 10% off for students under 26.', 'Rivalo Airways knocks 10% off for students under 26.'],
+    ['Firefighters in Ashgrove County have half of their dues waived.', 'Rivalo has half of the dues waived for firefighters.']
+  ])('is this company: %s, and another one: %s', async (ours, theirs) => {
+    expect(await saidOn(`<p>${ours}</p>`)).toEqual([ours]);
+    expect(await saidOn(`<p>${theirs}</p>`)).toEqual([]);
+  });
+});

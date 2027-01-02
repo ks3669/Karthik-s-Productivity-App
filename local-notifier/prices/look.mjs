@@ -58,7 +58,7 @@ async function readPages(home, asker) {
   const pages = [{ url: home.url, asked: home.asked, seen: home.seen }];
   const known = new Set([home.url, home.asked].map(keyOf));
   const hosts = new Set([home.url, home.asked].map((url) => new URL(url).host));
-  const links = linksIn(home.seen, home.url);
+  const links = linksIn(home.seen, home.url, true);
   // 'name.com' and 'www.name.com' are one place, and pages stand where the first sends on to.
   const isOne = new URL(home.asked).host.replace(/^www\./, '') === new URL(home.url).host.replace(/^www\./, '');
   const fronts = (isOne ? [home.url] : [home.asked, home.url]).filter((url) => ownerOf(url) === site);

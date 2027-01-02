@@ -51,6 +51,7 @@ const daysBetween = (one, other) => Math.abs(Date.parse(one.replace(/-31$/, '-28
 function datesIn(low) {
   const found = [];
   for (const [way, read] of WAYS) {
+    if (low.search(way) < 0) continue;
     for (const match of low.matchAll(way)) {
       const at = match.index;
       const end = at + match[0].length;
@@ -79,13 +80,20 @@ function withYears(dates, today) {
 }
 
 /** A time that comes back every year, or that only the day of writing makes clear: 'this Christmas', 'this summer', 'Fall '26'. */
+/** 'Summer and spring break sailings' are things that somebody buys, and no time in which an offer holds. */
+const OF_A_SEASON = /\b(?:(?:spring|summer|fall|autumn|winter|holiday)(?: break)?(?:,? (?:and|or|&) |, ))*(?:spring|summer|fall|autumn|winter|holiday)(?: break)? (?=(?:sailings|cruises|trips|tours|camps?|class(?:es)?|courses?|programs?(?! (?:that|which|where|in which)\b)|lessons|tires|coats|clothes|passes|tuition|leagues|workshops|rentals|stays|flights|sports|tickets)\b)/g;
+
 const SEASON = '(?:spring|summer|fall|autumn|winter|holidays?)';
 const UNSURE = new RegExp([
   "\\b(?:christmas|x-?mas|thanksgiving|easter|halloween|hanukkah|new year'?s?(?! old)|valentine'?s?|(?:labor|memorial|independence|veterans'?|presidents'?|mother'?s'?|father'?s'?|columbus|mlk) day|(?:4th|fourth) of july|st\\.? patrick'?s|juneteenth|spring break|back[- ]to[- ]school)\\b",
   "\\b(?:(?:teachers?|nurses?|military|educators?|police|first responders?)'? |appreciation |national (?:[a-z']+ ){1,4})(?:day|week|month)\\b(?! (?:pass|ticket|trip|rate))",
-  `\\b(?:this|all|in|during|for|over|through(?:out)?|until|till|by|every|each|early|mid|late)(?: the)? ${SEASON}(?= (?:only|long|season|semester|term|quarter|months?|break|when|while|with|at|on|and|or|from|to|G)\\b|'|[.,!?;:)]|$)`,
+  `(?<!\\b(?:including|even|also|and) )\\b(?:this|all|in|during|for|over|through(?:out)?|until|till|by|every|each|early|mid|late)(?: the)? ${SEASON}(?= (?:only|long|season|semester|term|quarter|months?|break|when|while|with|at|on|and|or|from|to|G)\\b|'|[.,!?;:)]|$)`,
   `\\b${SEASON} (?:semester|term|quarter|season(?! (?:pass|ticket))|sale|specials?|promo(?:tion)?s?|offers?|deals?|session|savings|event)\\b`,
-  '\\bthis (?:week(?:end)?|month|season|semester|term|quarter)\\b', "'\\d\\d\\b(?!s)"
+  '(?<!\\b(?:every|each) [a-z]+ )\\bthis (?:week(?:end)?|month|season|semester|term|quarter)\\b',
+  // 'We take part in a summer program that gives …' tells of one that runs then only.
+  `\\b${SEASON} programs? (?:that|which|where|in which)\\b`,
+  // 'On Tuesdays' comes back every week, and 'this Tuesday' is one day.
+  '\\b(?:this|next|coming|last|past) (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b(?! (?:of|in) (?:every|each|the|a)\\b)', "'\\d\\d\\b(?!s)"
 ].join('|'));
 
 const IS_START = /\b(?:from|starting|starts?|begin(?:s|ning)?|effective|as of|since|after|launch(?:es|ing)?|coming|available|between)(?: (?:on|in|at|this|the|early|late|mid))*\s*$/;
@@ -123,6 +131,9 @@ export function saysWhen(text) {
   return rest.split(/[^a-z.'-]+/).every((word) => word.replace(/^\W+|\W+$/g, '').length < 2 || OF_WHEN.has(word.replace(/^\W+|\W+$/g, '')));
 }
 
+/** A tax year is over before anybody can file for it, and what somebody earned in a year is no date of an offer. */
+const OF_LAST_YEAR = /\btax (?:year|season) \d{4}\b|\bor (?:less|below|under) in \d{4}\b/g;
+
 /**
  * Whether what a sentence says holds on that day: 'now', 'over', 'later', or 'unknown' when it names a date and nobody
  * said what day it is, or a time like 'this summer' of which nobody can tell when it is.
@@ -130,7 +141,7 @@ export function saysWhen(text) {
  * @param {string} [today]  Like '2027-01-01'.
  */
 export function timeOf(sentence, today) {
-  const low = sentence.toLowerCase().replace(/[’‘]/g, "'");
+  const low = sentence.toLowerCase().replace(/[’‘]/g, "'").replace(OF_LAST_YEAR, ' ').replace(OF_A_SEASON, ' ');
   if (NOT_NOW.test(low)) return 'later';
   if (UNSURE.test(low)) return 'unknown';
   if (!MAY_HAVE_DATE.test(low)) return 'now';

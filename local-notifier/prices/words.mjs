@@ -4,8 +4,8 @@
  * - in a heading, where every word has a capital letter, a word that is none of them is a name.
  */
 export const COMMON = new Set(`
-  a ability able aboard about above absolutely academic access accessible account accounts accurate across act action activate active active-duty actively
-  activewear activities activity actual actually ad-free ad-supported add added adding addition additional address administrators ads adult advance advanced
+  a ability able aboard about above absolutely academic access accessibility accessible accessories account accounts accurate across act action activate active active-duty actively
+  activewear activities activity actual actually ad-free ad-supported add added adding addition additional address administrators admission admissions ads adult adults advance advanced
   advantage adventure adventures affect affordable after afternoon afternoons again against age agent ages agree agreement ahead aides airport alerts all allow
   allows along already also alumni always am amazing amount amusement an analysis and animal animals anniversary annual annually answer answers any anyone
   anything anytime anywhere app apparel appetizer appliances applicable application applications applied applies apply appreciate appreciation approach approved
@@ -94,4 +94,5 @@ export const COMMON = new Set(`
   weekdays weekend weekends weekly weeknight weeks welcome well wellness were what what's when where wherever which while who whole why wide widows wifi wildlife
   will wind window wine winter wire wireless wish with within wonderful work workers working workout workouts works world world's worldwide worth wounded write
   writers writing www y'all year yearlong yearly years yes yoga you you'd you'll you're you've young your yours yourself youth youths zoo zoos
+  tuition dues directions faq faqs overview concessions concession specials packages veterans healthcare nurses responders calendar dining drinks desserts catering bundles perks rewards scholarships aid housing channels stage upgrades vaccines trucks gear footwear seasonal summer spring autumn fall holidays general
 `.split(/\s+/).filter(Boolean));

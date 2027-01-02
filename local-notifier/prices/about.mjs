@@ -3,7 +3,7 @@ import { partsOf } from './names.mjs';
 import { isNoLess } from './compare.mjs';
 import { dayIn, timeOf } from './dates.mjs';
 import { isDoubtful } from './doubt.mjs';
-import { hasNone } from './neighbours.mjs';
+import { hasNone, headsAbove } from './neighbours.mjs';
 import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
 
 /**
@@ -52,7 +52,9 @@ function isOfferHere(said, today) {
 export function offersUnderHeading(seen, onHome, today) {
   const group = seen.head ? groupAbout(seen) : undefined;
   if (!group || new Set(seen.blocks.flatMap(percentsIn)).size !== 1) return [];
-  const near = seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn);
+  // What stands below a smaller heading like 'For everyone' is not for the group of the main one.
+  const isOfAll = (block) => headsAbove(seen, block).some((text) => /[XO]/.test(shapeOf(text).shape));
+  const near = seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap((text, at) => (isOfAll(seen.head.from + at) ? [] : sentencesIn(text)));
   if (hasNone(near)) return [];
   return near.filter((said) => !onHome.has(said) && isOfferHere(said, today))
     // Far below every other score: a sentence that names the group itself always goes first.

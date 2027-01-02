@@ -1,5 +1,6 @@
 import { dayIn, saysWhen, timeOf } from './dates.mjs';
 import { IS_OVER } from './doubt.mjs';
+import { shapeOf } from './shape.mjs';
 
 /**
  * What stands around a sentence can take it back: the heading 'Expired offers' above it, 'This offer ended in June'
@@ -10,10 +11,10 @@ const HEADS = {
   over: /\b(?:expired|ended|archived?|discontinued|no longer|closed|paused|suspended)\b|\b(?:past|previous|former|old|last (?:year|season|month|week)(?:['’]s)?) (?:[a-z]+ )?(?:offers?|promotions?|promos?|deals?|discounts?|sales?|specials?|events?|programs?|plans?|prices?|pricing)\b/i,
   doubt: /\b(?:myths?|rumou?rs?|scams?|fiction|false|fraud|not true|hoax|ideas?|discussing|proposals?|proposed|wish ?list|examples?|samples?|test page|templates?|placeholder|demo|drafts?|petition|lorem)\b/i,
   work: /\b(?:join (?:our|the) (?:team|crew|staff)|careers|jobs|job (?:openings?|offers?|board|listings?)|(?:we're|we are|now) hiring|work(?:ing)? (?:(?:with|for|at) us|here)|open positions?|(?<!\b(?:your|of) )employment|interns?(?:hips?)?|vacanc\w+|employee (?:benefits|perks)|student (?:workers?|employees?|staff)|for our (?:people|staff|employees|team)|salar\w+)\b|^(?:why )?work(?:ing)? (?:with|for|at) (?!you|your|every\w*|all|any\w*|the whole)/i,
-  told: /\b(?:reviews?|testimonials?|comments?|(?:latest|recent|in the) news|news|our blog|from the blog|press|forum|what (?:people|others|(?:our )?(?:customers|members)) (?:say|are saying)|letters|competitors?|elsewhere|other (?:companies|stores|shops|brands|places)|(?:from|by) our partners|partner (?:perks|offers|deals|discounts)|where (?:to|you can) (?:find|get)|compared? (?:to|with)|vs\.?|versus|case stud(?:y|ies)|as seen)\b|\b(?:asks|asked|wrote|writes|says|said)\b:?$/i
+  told: /\b(?:reviews?|testimonials?|comments?|(?:latest|recent|in the) news|news|our blog|from the blog|press|forum|what (?:people|others|(?:our )?(?:customers|members)) (?:say|are saying)|letters|competitors?|elsewhere|other (?:companies|stores|shops|brands|places|museums|zoos|gyms|sites|cities|theat(?:er|re)s|hotels|schools)|(?:from|by) our partners|partner (?:perks|offers|deals|discounts)|where (?:to|you can) (?:find|get)|compared? (?:to|with)|vs\.?|versus|case stud(?:y|ies)|as seen)\b|\b(?:asks|asked|wrote|writes|says|said)\b:?$/i
 };
 /** A question like 'What happens when I am no longer a student?' says nothing yet. */
-const isBadHead = (text, today, kinds = Object.keys(HEADS)) => {
+export const isBadHead = (text, today, kinds = Object.keys(HEADS)) => {
   const isQuestion = text.endsWith('?');
   if (kinds.some((kind) => HEADS[kind].test(text) && !(kind === 'over' && isQuestion))) return true;
   // 'Summer 2025', '2024 student offer', 'Coming soon'.
@@ -41,6 +42,8 @@ const IS_ABOUT_IT = new RegExp(`\\b${OFFER}\\b|^(?:it|this|that|these|they|sorry
 const IS_STAMP = /^(?:(?:now|sorry|offer|all) )?(?:sold out|expired|ended|closed|paused|gone|over|no longer (?:available|offered|valid)|not (?:any ?more|available|true)|unavailable|discontinued|false|myth|wrong|coming soon|just kidding|think again)[.! ]*$/i;
 const TAKES_BACK = /^(?:(?:answer|a): )?no[,.!](?! thanks)|^(?:correction|not (?:true|really|any ?more))\b|\benrol?lment (?:is|has) (?:now |currently )?closed\b|\bnot (?:currently )?accepting\b|\bthere (?:is|was) no such\b|\b(?:was|were) true\b|\b(?:is|are) not true\b|\bnot any ?more\b|\bused to be\b|\bjust kidding\b|\bapril fools?\b|\bwe (?:no longer|(?:have )?(?:stopped|ended|cancell?ed|dropped|discontinued))\b|\bhad to (?:end|stop|close|pause|cancel)\b|^(?:this|that|it) was (?:in|from|for|until|last|back)\b|\bthose days are (?:over|gone|behind)\b|\b(?:this|the|our) (?:web ?)?page is (?:outdated|old|out of date|no longer)\b/i;
 const HAS_DATE_OF_OFFER = /\b(?:valid|ends?|ended|expires?|expired|until|through|available|starts?|begins?|runs?|ran|good|from|deadline)\b/i;
+/** 'The next one starts May 18.' */
+const NEXT_ONE = /^(?:the|our) next (?:one|round|season|event|day)\b.*\b(?:is|starts?|begins?|runs?|opens?)\b/;
 const BEGINS = /\b(?:starts?|starting|begins?|beginning|available|launch\w*|coming)\b/i;
 
 const HAPPENS_TO_ONE = /\b(?:once|when|after|if|unless|until|as soon as) (?:you|your|they|their)\b|\b(?:your|their) (?:id|card|trial|plan|subscription|membership|offer|discount)\b/;
@@ -56,6 +59,7 @@ function takesBack(text, today) {
   if (IS_STAMP.test(low) || TAKES_BACK.test(low)) return true;
   if (saysWhen(text)) return timeOf(text, dayIn(today)) !== 'now';
   // 'No longer discounted once you graduate' is how it ends for one person, and not for everybody.
+  if (NEXT_ONE.test(low)) return true;
   if (!IS_ABOUT_IT.test(low) || HAPPENS_TO_ONE.test(low)) return false;
   if (IS_OVER.test(low) || IS_AWAY.test(low)) return true;
   if (!HAS_DATE_OF_OFFER.test(low) || !/\d/.test(low)) return false;
@@ -116,15 +120,23 @@ const IS_AMOUNT = /^\d+ ?(?:[-–—]|to) ?\d+\b(?! ?(?:years?|yrs?)\b).*\d ?%/;
 const IS_COUNTED = /\b(?:buy|per|each|cases?|pieces?|units?|qty|quantity|bulk|dozen|packs?|shipping|delivery)\b/i;
 const isAmount = ({ blocks }, said, at) => IS_BARE_AGE.test(said) && (IS_COUNTED.test(said) || blocks.slice(Math.max(0, at - 3), at + 4).some((text) => text.split('\n').some((line) => IS_AMOUNT.test(line.trim()))));
 
+/** 'The senior rate ended in 2024' says nothing about the offer for veterans beside it. */
+const isOfOthers = (text, groups) => {
+  const named = groups.length ? shapeOf(text).groups : [];
+  return named.length > 0 && !named.some((group) => groups.includes(group));
+};
+
 /**
  * True when something around a sentence says that it is not so, or not any more.
  * @param {import('./html.mjs').Seen} seen
  * @param {{ said: string, block: number, before: string, after: string[] }} place  Where it stands, with its neighbours.
  * @param {string} [today]
+ * @param {string[]} [groups]  For whom it is.
  */
-export function isTakenBack(seen, { said, block, before, after }, today) {
+export function isTakenBack(seen, { said, block, before, after }, today, groups = []) {
+  const isBack = (text) => takesBack(text, today) && !isOfOthers(text, groups);
   if (isAmount(seen, said, block) || headsAbove(seen, block).some((text) => isBadHead(text, today)) || isBadOpening(openingOf(seen, block, said), today)) return true;
-  return after.some((text) => takesBack(text, today)) || takesBack(before, today) || farFrom(seen, block).some((text) => IS_OF_ALL.test(text) && takesBack(text, today));
+  return after.some(isBack) || isBack(before) || farFrom(seen, block).some((text) => IS_OF_ALL.test(text) && isBack(text));
 }
 
 const NONE = /\b(?:(?:do|does|did|can|could|are|is) ?(?:not|n't)|cannot|can't|no longer|never|unable to|not able to)\b.{0,40}?\b(?:offer|have|provide|give|extend|accept|available)|\bthere (?:is|are) (?:currently |not )?(?:no|any|a)\b|\bno such\b|\bno (?:[a-z]+ )?(?:discounts?|offers?)\b/;

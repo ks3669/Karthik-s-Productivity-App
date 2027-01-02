@@ -1,6 +1,9 @@
-import { besideOthers, othersIn, pricesIn, rowsOfOthers } from './compare.mjs';
+import { besideOthers, othersIn, pricesIn, pricesOfThing, rowsOfOthers } from './compare.mjs';
+import { IS_NO_MEASURE, IS_SAVING, isBelowSaving, isCheaperPlan, isCheaperThing, isOfPrices } from './lists.mjs';
 import { partsOf } from './names.mjs';
-import { shapeOf } from './sentences.mjs';
+import { headsAbove } from './neighbours.mjs';
+import { sentencesIn, shapeOf } from './sentences.mjs';
+import { IS_HOME, PROVES } from './together.mjs';
 
 /**
  * 'Students pay $899 a month' is what everybody pays who lives there. A price beside a group of people is only shown
@@ -27,17 +30,41 @@ export function groupsOfPage({ title, blocks, head }) {
   return new Set(shapes.filter(({ shape }) => IS_ABOUT.test(shape) && !/[XO]/.test(shape)).flatMap(({ groups }) => groups));
 }
 
+/** 'Seniors 65+: $10 a month' in a list. In a sentence a heading like 'Discounts' above is not enough. */
+const isInList = ({ rows, blocks }, block, said) => said.length < 80 && /^[^.!?]*$/.test(said.replace(/[.]$|\d\.\d/g, '')) && Boolean(rows[block] || blocks[block].includes('\n'));
+
+/** Sentences that say what something costs, and name nobody who pays it. */
+const IS_OF_SOMEBODY = /[GXO]|\b(?:child(?:ren)?|kids?|youths?|teens?|members?|groups?|residents?)\b/;
+const saysOfThings = ({ blocks }) => blocks.filter((text) => text.length < 600 && /[$€£]\s?\d/.test(text)).slice(0, 60).flatMap(sentencesIn).filter((text) => !IS_OF_SOMEBODY.test(shapeOf(text).shape));
+
+/** 'Students and teachers: read for $1 a month': what they pay for is what this site sells, and no locker or cap. */
+const PAYS_FOR_IT = /^(?:[A-Z]*(?:our|all|any|adults?|and|,|&|\/|with (?:an? )?(?:valid |photo )?ids?|\([^)]*\)|\s|G|W)+)(?::(?: (?:pay|read|ride|watch|listen|stream|join|subscribe|train|climb|swim|skate|ski|play|bowl|golf|enter|visit|get in|attend|come)s?)?|(?:can |may |also )?(?:pay|read|ride|watch|listen|stream|join|subscribe|train|climb|swim|skate|ski|play|bowl|golf|enter|visit|get in|attend|come)s?)(?: (?:in|all|every|any|our|the|day|week|month|year|unlimited|full|digital|online|here|only|just|for|at|a|flat|as little as)\b)* P[^GXO]*$/;
+/** True when every price that the page names for the same time, and for nobody in particular, is dearer. */
+function isLowestOf(said, own, { blocks, struck }) {
+  if (!PAYS_FOR_IT.test(shapeOf(said).shape)) return false;
+  const all = blocks.filter((text, at) => text.length < 600 && /[$€£]\s?\d/.test(text) && !struck.has(at)).slice(0, 60).flatMap(sentencesIn).filter((text) => text !== said && !IS_OF_SOMEBODY.test(shapeOf(text).shape) && !IS_NO_MEASURE.test(text)).flatMap(pricesIn).filter(({ percent, per }) => percent === undefined && own.some((one) => (one.per ?? '') === (per ?? '')));
+  return all.length > 0 && besideOthers(own, all) === 'less';
+}
+
+function withoutDearer(offer, isLess) {
+  const without = new Set(offer.plain.filter((one) => !isLess(one)).map(({ group }) => group));
+  const left = offer.groups.filter((group) => !without.has(group));
+  return left.length ? { ...offer, groups: left } : null;
+}
+
 /**
  * An offer with only those groups that truly pay less than others, or null when there are none.
  * @param {import('./sentences.mjs').Offer} offer
  * @param {{ seen: import('./html.mjs').Seen, place?: { block: number, before: string, after: string[], isRow?: boolean }, ofPage: Set<string> }} about
  *   Where it stands, with its neighbours, and the groups whose lower price the page is about.
  */
-export function withProof(offer, { seen, place, ofPage }) {
+export function withProof(offer, { seen, place, ofPage, plans = [], names = [], own = new Set() }) {
   const { said, groups, plain } = offer;
   const cuts = pricesIn(said).filter(({ percent }) => percent !== undefined);
   if (!place) return plain.every(({ isProven }) => isProven) ? offer : null;
   const { block, before, after, isRow } = place;
+  // The rows of a price list were compared with each other, cell by cell.
+  if (offer.isSettled) return withoutDearer(offer, ({ group, isProven, isLess }) => (own.has(group) ? isLess : isProven || ofPage.has(group)));
   const beside = [before, ...after].flatMap(othersIn);
   const isNoMore = (own, others) => besideOthers(own, others) === 'no less';
   // 'Students get 50% off. Everyone gets 50% off.'
@@ -47,9 +74,17 @@ export function withProof(offer, { seen, place, ofPage }) {
   if (IS_FREE.test(said) && list.some((row) => IS_FREE.test(row))) return null;
   const rows = plain.length ? list.flatMap(othersIn) : [];
   const struck = [block, ...(isRow ? [block + 1] : [])].flatMap((at) => pricesIn(seen.struck.get(at) ?? ''));
-  const others = [...beside, ...rows, ...struck, ...(plain.length ? othersIn(said) : [])];
-  const isLess = ({ group, own, isProven }) => !isNoMore(own, others) && (isProven || ofPage.has(group) || besideOthers(own, others) === 'less');
-  const without = new Set(plain.filter((one) => !isLess(one)).map(({ group }) => group));
-  const left = groups.filter((group) => !without.has(group));
-  return left.length ? { ...offer, groups: left } : null;
+  const others = [...beside, ...rows, ...struck, ...(plain.length && pricesIn(said).length > 1 ? othersIn(said) : [])];
+  const sameThing = plain.some(({ isProven }) => !isProven) ? pricesOfThing(said, saysOfThings(seen)) : [];
+  const isHome = [said, ...headsAbove(seen, block), seen.title].some((text) => IS_HOME.test(text));
+  const isLower = ({ group, own: prices }) => besideOthers(prices, others) === 'less' || besideOthers(prices, sameThing) === 'less' || isCheaperPlan(said, group, { plans, names }) || isCheaperThing(said, prices, plans) || (!isHome && isLowestOf(said, prices, seen));
+  // 'First responder Fridays' on a page with the name 'Deals'.
+  const heads = headsAbove(seen, block);
+  const isBelowTheirs = (group) => [...heads, seen.title].some((text) => text.length < 80 && IS_SAVING.test(text)) && heads.some((text) => text.length < 80 && /^[^CPNXO]*$/.test(shapeOf(text).shape) && shapeOf(text).groups.includes(group));
+  // 'Students can file for $15.' and right behind it 'Sign in with a .edu email to see the price.'
+  const isAskedFor = !isHome && after.some((text) => seen.blocks[block].includes(text) && PROVES.test(text.toLowerCase()));
+  // In a place for students, that they have to prove it says nothing: everybody there has to.
+  const isMeant = ({ group, isProven }) => !own.has(group) && (isProven || isAskedFor || ofPage.has(group) || isBelowTheirs(group) || (isInList(seen, block, said) && isBelowSaving(seen, block)));
+  const isLess = (one) => !isNoMore(one.own, others) && isOfPrices(seen, block) && (isMeant(one) || isLower(one));
+  return withoutDearer(offer, isLess);
 }

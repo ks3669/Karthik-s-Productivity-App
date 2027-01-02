@@ -40,6 +40,36 @@ describe('which links of a page are worth a look', () => {
   });
 });
 
+describe('links that do not say "discount"', () => {
+  it.each([
+    ['help with money', ['/p/1', 'Lifeline'], ['/p/2', 'Bill payment assistance'], ['/p/3', 'Low-income program'], ['/p/4', 'Reduced fares'], ['/p/5', 'Museums for All'], ['/community-access-pass', 'Community']],
+    ['an age', ['/p/1', '55+ plans'], ['/p/2', '60 and over'], ['/p/3', 'Older adults'], ['/p/4', 'Golden pass']],
+    ['work that cares for others', ['/healthcare', 'Healthcare'], ['/heroes', 'Heroes'], ['/p/3', 'Those who serve']],
+    ['what something costs', ['/fares', 'Fares'], ['/tuition', 'Tuition'], ['/p/3', 'Fees and dues']]
+  ])('are worth a look when they name %s', (_, ...links) => {
+    expect(picked(links).sort()).toEqual(links.map(([href]) => href).sort());
+  });
+  it('are not when they name another kind of help', () => {
+    expect(picked([['/p/1', 'Roadside assistance'], ['/p/2', 'Travel assistance'], ['/p/3', 'Size 55 lamps'], ['/p/4', 'Get early access']])).toEqual([]);
+  });
+});
+
+describe('what the front page leads to', () => {
+  const GUESSED = 3.5;
+  const ranks = (links, isFront = true) => linksIn({ links: links.map(([href, words]) => ({ href, words })) }, FRONT, isFront).map(({ url, rank }) => [url.replace('https://www.fernwood.example', ''), rank < GUESSED]);
+  const many = Array.from({ length: 20 }, (_, at) => [`/lamps/${at}`, `Lamp ${at}`]);
+  it('goes before an address that nobody links to', () => {
+    expect(ranks([['/visit', 'Visit'], ['/programs', 'Programs'], ...many])).toEqual([['/visit', true], ['/programs', true]]);
+    expect(ranks([['/visit', 'Visit'], ...many], false)).toEqual([['/visit', false]]);
+  });
+  it('does so for three pages when there are many links, so that a guess still has its turn', () => {
+    expect(ranks([['/visit', 'Visit'], ['/programs', 'Programs'], ['/events', 'Events'], ['/schools', 'Schools'], ...many]).filter(([, isFirst]) => isFirst)).toHaveLength(3);
+  });
+  it('does not when it stands on another host, whose rules would cost a call of their own', () => {
+    expect(ranks([['https://tickets.fernwood.example/visit', 'Visit'], ...many]).every(([, isFirst]) => !isFirst)).toBe(true);
+  });
+});
+
 describe('pages that are guessed', () => {
   const paths = (picks) => picks.map(({ url }) => url);
 

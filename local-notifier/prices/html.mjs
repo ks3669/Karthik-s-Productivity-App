@@ -3,11 +3,13 @@
  * It walks through the source once from the front to the end, so that no page, however odd, can keep it busy for long.
  *
  * @typedef {{ href: string, words: string }} Link
- * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], levels: number[], struck: Map<number, string>, head: { from: number, to: number } | null, kinds: string[] }} Seen
+ * @typedef {{ list: number, row: number, cell: number }} Place
+ * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], levels: number[], struck: Map<number, string>, rows: (Place | null)[], head: { from: number, to: number } | null, kinds: string[] }} Seen
  *   `names` is what the page says it is called, beside its title. A block is the text of one paragraph, heading or
  *   button; a line break inside of it is '\n'. `levels` has a number for each block: 1 to 6 for a heading of that size,
  *   7 for a question or a term that opens what follows, and 0 for plain text. `struck` has what is struck out in or
- *   right before a block, like an old price. `head` says which blocks are the first
+ *   right before a block, like an old price. `rows` has for each block its place in a list or a table, or null: the
+ *   number of that list, the number of the row, and the number of the cell. `head` says which blocks are the first
  *   main heading. `kinds` is what the page says it is to search engines, like 'NewsArticle'.
  */
 
@@ -27,6 +29,13 @@ const EMPTY = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input
 /** Their end may be missing in the source. It is where the next one begins, unless that one stands in a list or a table of its own. */
 const MAY_STAY_OPEN = new Set(['li', 'dt', 'dd', 'tr', 'td', 'th', 'option']);
 const HOLDS_MORE = new Set(['ul', 'ol', 'dl', 'table', 'menu']);
+/** What begins a new row in one of them, and what begins a new cell. A term and what is said about it are one row. */
+const ROW = new Set(['li', 'tr', 'dt']);
+const CELL = new Set(['td', 'th', 'dd']);
+/** No table of a price list is wider. */
+const MOST_CELLS = 40;
+/** So many lists inside of each other are told apart. */
+const MOST_DEEP = 50;
 /** The end of one of these leaves everything open that stands in it. */
 const ENDS_NOTHING = new Set(['form', 'body', 'html']);
 /** What stands inside of a sentence. Everything else begins a new piece of text. */
@@ -120,6 +129,11 @@ const FOOTNOTE = /^[\d*†‡§,\s()[\]]{1,6}$/;
 class Text {
   blocks = [];
   levels = [];
+  rows = [];
+  /** The lists and tables that are open, each with the row and the cell it is at. */
+  lists = [];
+  /** How many lists and rows there were. */
+  counted = 0;
   /** What was struck out, for each block that has such a thing. It is no part of its text. */
   struck = new Map();
   strikes = '';
@@ -205,6 +219,8 @@ class Text {
     if (lines.length) {
       this.blocks.push(lines.join('\n'));
       this.levels.push(this.level);
+      const { list, row, cell } = this.lists.at(-1) ?? {};
+      this.rows.push(row ? { list, row, cell } : null);
       this.size += this.blocks.at(-1).length;
       if (this.strikes.trim()) this.struck.set(this.blocks.length - 1, this.strikes);
       this.strikes = '';
@@ -225,7 +241,25 @@ class Text {
   }
 
   closes(name) {
-    if (this.open.get(name)) this.open.set(name, this.open.get(name) - 1);
+    if (!this.open.get(name)) return;
+    this.open.set(name, this.open.get(name) - 1);
+    // Where the ends are mixed up, this list may be over already.
+    const at = HOLDS_MORE.has(name) ? this.lists.findLastIndex((one) => one.name === name) : -1;
+    if (at >= 0) this.lists.length = at;
+  }
+
+  /** Keeps count of where in a list or a table the next words stand. */
+  placeAt(name, tag) {
+    if (tag.endsWith('/')) return;
+    const at = this.lists.at(-1);
+    if (HOLDS_MORE.has(name)) {
+      if (this.lists.length < MOST_DEEP) this.lists.push({ name, list: ++this.counted, row: 0, cell: 0, wide: 1 });
+    }
+    else if (at && ROW.has(name)) Object.assign(at, { row: ++this.counted, cell: 0, wide: name === 'tr' ? 0 : 1 });
+    else if (at && CELL.has(name)) {
+      at.cell = Math.min(at.cell + at.wide, MOST_CELLS);
+      at.wide = name === 'dd' ? 0 : Number(/\bcolspan\s*=\s*["']?(\d{1,2})/i.exec(tag)?.[1]) || 1;
+    }
   }
 
   /** Counts what opens in a part that is not shown. False when that part is over, because its own end was left out. */
@@ -362,8 +396,9 @@ function openTag(name, tag, text, seen) {
   if (name === 'meta') readMeta(tag, seen);
   else if (name === 'br') text.piece += '\n';
   else if (!INLINE.has(name)) text.endPiece();
+  text.placeAt(name, tag);
   text.isAfterTag = true;
-  if (LEVELS[name]) text.level = LEVELS[name];
+  if (LEVELS[name] || name === 'dd') text.level = LEVELS[name] ?? 0;
   if (name === 'h1') text.beginHead();
   if (name === 'a') openLink(tag, text, seen);
   else if (name === 'sup' && text.raised === null) text.raised = '';
@@ -377,14 +412,15 @@ function closeTag(name, text) {
     // The end of something around it still counts for what stands there.
     if (text.hidden || name === own) return;
   }
+  // The last words of a table stand in it, so they end before it does.
+  if (!INLINE.has(name)) text.endPiece();
   text.closes(name);
   if (name === 'a') {
     text.link = null;
     text.sinceLink = '';
   }
   if (name === 'sup' && text.raised !== null) text.endRaised();
-  if (!INLINE.has(name)) text.endPiece();
-  else if (name === 'span') text.isJustClosed = true;
+  if (name === 'span') text.isJustClosed = true;
   text.isAfterTag = true;
   if (LEVELS[name]) text.level = 0;
   if (name === 'h1') text.endHead();
@@ -470,8 +506,7 @@ function readAll(html, isCut, more) {
   const isWhole = walk(html, text, seen);
   text.endPiece();
   if (isCut || !isWhole) {
-    text.blocks.pop();
-    text.levels.pop();
+    for (const one of [text.blocks, text.levels, text.rows]) one.pop();
   }
   return {
     title: seen.title,
@@ -480,6 +515,7 @@ function readAll(html, isCut, more) {
     blocks: text.blocks,
     levels: text.levels,
     struck: text.struck,
+    rows: text.rows,
     head: text.head,
     kinds: [...new Set(seen.kinds)].slice(0, MOST_READ.names)
   };
