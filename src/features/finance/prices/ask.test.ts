@@ -59,12 +59,26 @@ it('hands on every good answer, and nothing for a bad one', async () => {
 it('has nothing when the server fails, sends a page, or cannot be reached', async () => {
   const problems: Array<() => Promise<Response>> = [
     () => json({ error: 'Not now' }, 500), () => json({ state: 'no-site' }, 500), () => json({ error: 'No' }, 403), () => Promise.resolve(new Response('<html>')),
-    () => Promise.resolve(new Response('Too many', { status: 429 })), () => Promise.reject(new TypeError('Failed to fetch'))
+    () => Promise.reject(new TypeError('Failed to fetch'))
   ];
   for (const problem of problems) {
     answer = problem;
     expect(await ask({ name: 'Tunehaven' })).toBeNull();
   }
+});
+
+it('says too many checks for every 429, also when the host in front of our server sends it without an answer of ours', async () => {
+  const tooMany: Array<() => Promise<Response>> = [
+    () => Promise.resolve(new Response('Too many', { status: 429 })), () => Promise.resolve(new Response(null, { status: 429 })),
+    () => json({ state: 'found' }, 429), () => json({ state: 'later' }, 429)
+  ];
+  for (const one of tooMany) {
+    answer = one;
+    expect(await ask({ name: 'Tunehaven' })).toEqual({ state: 'later' });
+  }
+  // The same words with another number are no such answer.
+  answer = () => json({ state: 'later' }, 503);
+  expect(await ask({ name: 'Tunehaven' })).toBeNull();
 });
 
 /** A server that never answers, as long as nobody gives up. */

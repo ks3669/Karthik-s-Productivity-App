@@ -36,8 +36,10 @@ export async function askForPrices(ask: Ask, signal: AbortSignal): Promise<Answe
       body: JSON.stringify('site' in ask ? { site: ask.site } : { name: ask.name }),
       signal: end.signal
     });
-    // 429 comes with an answer as well: that there were too many checks.
-    if (!response.ok && response.status !== 429) return null;
+    // 429 says that there were too many checks, whoever says it: our server with its answer, or the host in front of
+    // it, which sends no answer of ours along.
+    if (response.status === 429) return { state: 'later' };
+    if (!response.ok) return null;
     const answer: unknown = await response.json();
     return isAnswer(answer) ? inOurTime(answer, response.headers.get('date')) : null;
   } catch {
