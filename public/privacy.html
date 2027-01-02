@@ -156,18 +156,24 @@
           account, not the line from your bank, and nothing about you. The app never tells our server
           whether you are a student or anything else. It shows what the company says for every group,
           and you decide what fits you.</li>
-        <li><strong>If no website is found,</strong> you can type the company&apos;s web address and
-          press &ldquo;Read it&rdquo;. Then that address leaves your device instead. The app never
-          takes a web address out of a line from your bank.</li>
+        <li><strong>If no website is found, or the wrong one was read,</strong> you can type the
+          company&apos;s web address and press &ldquo;Read it&rdquo;. Then the name of that website
+          leaves your device instead, such as &ldquo;example.com&rdquo;. The app cuts away the rest
+          of what you typed, and it never takes a web address out of a line from your bank.</li>
         <li><strong>Who gets it:</strong> our own server, hosted by Vercel. A plain program there
-          reads a few public pages of the company&apos;s own website and gives back the sentences it
-          found, with a link to each. It asks nobody else: no search engine, no AI service and no other
-          company. The company&apos;s website sees a visit from our server, not from you.</li>
+          looks for the company&apos;s website by trying addresses made from its name, such as the
+          name with &ldquo;.com&rdquo;. It goes on only with a website whose front page says that
+          it belongs to that company. There it reads a few public pages and gives back the sentences
+          it found, with a link to each. It asks no search engine, no AI service and no list kept by
+          anybody else. The websites it tries see a visit from our server, not from you. An address
+          it tries can belong to somebody else, so the app always shows which website was read, and
+          you can say that it is not theirs.</li>
         <li><strong>What our server keeps:</strong> nothing on disk and nothing in a log. In its
           memory it keeps the answer for a company for up to ten minutes, so that one company is not
           read again and again. That answer is not tied to you. To stop misuse it counts how often an
-          internet address asks, for up to a day. It keeps that address only as a code that cannot be
-          turned back into the address, and the code is gone when the server starts again.</li>
+          internet address asks, for up to a day, and for ten minutes how many pages of one website
+          were asked for it. It keeps that address only as a code that cannot be turned back into
+          the address, and the code is gone when the server starts again.</li>
         <li><strong>What our host can see:</strong> Vercel keeps short-lived technical records of
           every request to this site, as for every page you open, such as the time and your internet
           address. For the price check its records can also show which company&apos;s website our
