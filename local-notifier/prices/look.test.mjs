@@ -118,26 +118,65 @@ describe('the rules of a site', () => {
       expect((await sentOn({ status: 503 })).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
     });
 
-    it('follows a question for the rules to the rules of another host, and to no other page', async () => {
-      const home = page('Fernwood', '<p>Students save 20% on all books.</p>');
-      const sentTo = (to, more) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to }, 'https://fernwood.example/': home, [to]: page('Nothing here', ''), ...more });
-      const club = 'https://club.fernwood.example/robots.txt';
-      expect((await sentTo(club, { [club]: OPEN })).looked.state).toBe('found');
-      // What stands there counts for the host that sent on to it.
-      expect((await sentTo(club, { [club]: CLOSED })).looked.state).toBe('refuses');
-      for (const to of ['https://club.fernwood.example/rules', 'https://club.fernwood.example/', 'https://fernwood.example/start', 'https://fernwood.example/en/robots.txt']) {
-        const { looked, reached } = await sentTo(to, { [club]: OPEN });
-        expect(reached, to).not.toContain(to);
-        // Nobody knows the rules then, so no page is asked for.
-        expect(reached, to).not.toContain('https://fernwood.example/');
-        expect(looked.state, to).toBe('no-site');
+    it('does not follow a question for the rules to a page whose own rules nobody has read', async () => {
+      const club = (rules) => look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
+        'https://club.fernwood.example/robots.txt': rules, 'https://club.fernwood.example/rules': page('Nothing here', '')
+      });
+      const shut = await club(CLOSED);
+      expect(shut.reached).not.toContain('https://club.fernwood.example/rules');
+      expect(shut.looked.state).not.toBe('found');
+      expect((await club(OPEN)).looked.state).toBe('found');
+    });
+
+    it('asks another host for nothing but its rules when those forbid the page', async () => {
+      const { looked, reached } = await look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
+        'https://club.fernwood.example/robots.txt': { text: 'User-agent: *\nDisallow: /rules' }, 'https://club.fernwood.example/rules': page('Nothing here', '')
+      });
+      expect(reached.filter((url) => url.startsWith('https://club.'))).toEqual(['https://club.fernwood.example/robots.txt']);
+      // Nobody knows the rules of the first one then, so none of its pages is asked for.
+      expect(reached).not.toContain('https://fernwood.example/');
+      expect(looked.state).toBe('no-site');
+    });
+
+    it('takes only the exact address of a rules file for the rules of another host', async () => {
+      // The real rules of the other host forbid everything. An address with a question behind it, or a folder, says what it likes.
+      const sentTo = (to) => look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to }, [to]: OPEN, 'https://fernwood.example/': page('Fernwood', '<a href="https://club.fernwood.example/student-discount">Student discount</a>'),
+        'https://club.fernwood.example/robots.txt': { text: 'User-agent: *\nDisallow: /' }, 'https://club.fernwood.example/student-discount': page('Students', '<p>Students save 20% on all books.</p>')
+      });
+      for (const end of ['/robots.txt?free', '/robots.txt/', '/a/robots.txt', '/robots.txt?']) {
+        const { looked, reached } = await sentTo(`https://club.fernwood.example${end}`);
+        expect(looked.offers, end).toBeUndefined();
+        expect(reached.filter((url) => url.startsWith('https://club.')), end).toEqual(['https://club.fernwood.example/robots.txt']);
       }
+    });
+
+    it('takes the rules of another host for its own when it sends on to them', async () => {
+      const sentTo = (rules) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/robots.txt' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'), 'https://club.fernwood.example/robots.txt': rules });
+      expect((await sentTo(OPEN)).looked.state).toBe('found');
+      expect((await sentTo(CLOSED)).looked.state).toBe('refuses');
+    });
+
+    it.each([['allow it', 'Disallow: /cart', 'found'], ['forbid it', 'Disallow: /start', 'nothing']])('uses rules that it knows already, when they %s', async (_, rule, state) => {
+      const { looked, reached } = await look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { text: `User-agent: *\n${rule}` }, 'https://fernwood.example/': page('Fernwood', '<a href="https://club.fernwood.example/student">Student discount</a>'),
+        'https://fernwood.example/start': page('Fernwood', ''),
+        'https://club.fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://club.fernwood.example/student': page('Students', '<p>Students save 20% on all books.</p>')
+      });
+      expect(looked.state).toBe(state);
+      expect(reached.includes('https://fernwood.example/start')).toBe(state === 'found');
+      expect(reached.filter((url) => url === 'https://fernwood.example/robots.txt')).toHaveLength(1);
     });
 
     it('does not wait for ever when two hosts send on to each other', async () => {
       const a = 'https://fernwood.example', b = 'https://www.fernwood.example';
-      const { looked } = await look({ site: 'fernwood.example' }, { [`${a}/robots.txt`]: { to: `${b}/x` }, [`${b}/robots.txt`]: { to: `${a}/x` }, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
+      const { looked, asked, reached } = await look({ site: 'fernwood.example' }, { [`${a}/robots.txt`]: { to: `${b}/x` }, [`${b}/robots.txt`]: { to: `${a}/x` }, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
       expect(looked.state).toBe('no-site');
+      // One question to each of them, for its rules, and then it is over. Nothing waits for a clock.
+      expect(asked).toEqual([`${a}/robots.txt`, `${b}/robots.txt`]);
+      expect(reached).toEqual(asked);
     });
 
     it('goes round a circle of addresses only once, and does not call that a no', async () => {
@@ -156,6 +195,62 @@ describe('the rules of a site', () => {
       const { looked, reached } = await look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://fernwood.example/' } });
       expect(looked.state).toBe('no-site');
       expect(reached.filter((url) => url === 'https://fernwood.example/')).toHaveLength(1);
+    });
+
+    it('takes the page that stands where the rules should be for no rules', async () => {
+      const { get } = makeWeb({ 'https://fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://fernwood.example/start': page('Fernwood', ''), 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>') });
+      expect((await lookFor({ site: 'fernwood.example' }, { get })).state).toBe('found');
+    });
+  });
+
+  describe('when a page inside the site sends on', () => {
+    const PATHS = ['/student', '/students', '/military', '/discounts', '/pricing', '/plans', '/education', '/student-discount'];
+    const offer = page('Students', '<p>Students save 20% on all books.</p>');
+    const inside = (to, home = page('Fernwood', '<a href="/student">Students</a>')) => look({ site: 'fernwood.example' }, {
+      'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': home, 'https://fernwood.example/student': { to },
+      'https://club.fernwood.example/robots.txt': OPEN, 'https://club.fernwood.example/student': offer, 'https://club.fernwood.example/away': { to: 'https://checks.example/student' },
+      'https://checks.example/robots.txt': OPEN, 'https://checks.example/student': offer, 'https://checks.example/': offer
+    });
+    const others = (reached) => reached.filter((url) => new URL(url).host === 'checks.example');
+
+    it.each(['https://checks.example/student', 'https://checks.example/', 'https://club.fernwood.example/away'])('asks another company nothing, not even its rules: %s', async (to) => {
+      const { looked, reached } = await inside(to);
+      expect(reached).toContain('https://fernwood.example/student');
+      expect(others(reached)).toEqual([]);
+      expect(looked).toEqual({ state: 'nothing', site: 'fernwood.example', pages: 1 });
+    });
+
+    it('reads on at another host of the same company', async () => {
+      const { looked } = await inside('https://club.fernwood.example/student');
+      expect(looked).toMatchObject({ state: 'found', site: 'fernwood.example', offers: [{ groups: ['students'] }] });
+    });
+
+    it('still goes with a front page to another company', async () => {
+      const { looked, reached } = await inside('https://fernwood.example/', { to: 'https://checks.example/' });
+      expect(looked).toMatchObject({ state: 'found', site: 'checks.example' });
+      expect(others(reached).slice(0, 2)).toEqual(['https://checks.example/robots.txt', 'https://checks.example/']);
+    });
+
+    /** A site whose other pages all send on, each to what `where` says for its path. */
+    const allSent = (where, home = page('Quillmart', '<p>Hello</p>')) => look('Quillmart', at('quillmart', home, Object.fromEntries(PATHS.map((path, nth) => [path, where(path, nth)]))));
+
+    it('says that the site refuses when every page but the first sends on to one other company, and asks nothing there', async () => {
+      const { looked, reached } = await allSent((path) => ({ to: `https://checks.example/?back=${path}` }));
+      expect(looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+      expect(others(reached)).toEqual([]);
+    });
+
+    it('does not say so when they lead to several companies, or when one page is only not there', async () => {
+      const nothing = { state: 'nothing', site: 'quillmart.com', pages: 1 };
+      expect((await allSent((path, nth) => ({ to: `https://${nth % 2 ? 'checks' : 'tickets'}.example${path}` }))).looked).toEqual(nothing);
+      expect((await allSent((path) => (path === '/military' ? { status: 404 } : { to: 'https://checks.example/' }))).looked).toEqual(nothing);
+    });
+
+    it('does not take one page at another company for a refusal when scripts draw the site', async () => {
+      const drawn = shell('Quillmart', '');
+      expect((await allSent((path) => (path === '/military' ? { to: 'https://checks.example/' } : { status: 404 }), drawn)).looked).toEqual({ state: 'unreadable', site: 'quillmart.com' });
+      expect((await allSent((path) => ({ status: path === '/military' ? 403 : 404 }), drawn)).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+      expect((await allSent(() => ({ to: 'https://checks.example/' }), drawn)).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
     });
   });
 
@@ -310,10 +405,11 @@ describe('whose site it is', () => {
 
   it('names the company that refuses, and not the address that was guessed', async () => {
     const sent = (to) => ({ 'https://www.fernwoodplus.com/robots.txt': { to }, [to]: { status: 429 } });
+    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
+    expect((await look('Fernwood Plus', sent('https://www.somebody.example/plus'))).looked).toEqual({ state: 'no-site' });
+    // The same when it is sent on to the rules of the other one.
     expect((await look('Fernwood Plus', sent('https://www.fernwood.example/robots.txt'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
     expect((await look('Fernwood Plus', sent('https://www.somebody.example/robots.txt'))).looked).toEqual({ state: 'no-site' });
-    // A question for the rules is not sent on to any other page, so nobody knows what that one would say.
-    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'no-site' });
   });
 
   it('knows how long names are made short', async () => {
@@ -363,11 +459,29 @@ describe('whose site it is', () => {
   });
 });
 
+describe('a site that sends its front page on to a place that is no site', () => {
+  it.each([
+    'https://192.0.2.1/', 'https://xn--bcher-kva.xn--p1ai/', 'https://a_b.example_x/', 'https://localhost/', `https://${'b'.repeat(63)}.${'c'.repeat(20)}/`, `https://${'b'.repeat(300)}.com/`
+  ])('is no site, and nothing breaks: %s', async (to) => {
+    const places = { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to }, [to]: page('Fernwood', '<p>Students save 20% on all books.</p>') };
+    for (const rules of [OPEN, { text: 'User-agent: *\nDisallow: /' }]) {
+      expect((await look({ site: 'fernwood.example' }, { ...places, [new URL('/robots.txt', to).href]: rules })).looked).toEqual({ state: 'no-site' });
+    }
+  });
+
+  it('refuses nobody when nothing answers there', async () => {
+    const places = { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://gone.example/' } };
+    expect((await look({ site: 'fernwood.example' }, places)).looked).toEqual({ state: 'no-site' });
+    // One that answers and forbids it does refuse.
+    expect((await look({ site: 'fernwood.example' }, { ...places, 'https://gone.example/robots.txt': { text: 'User-agent: *\nDisallow: /' } })).looked).toEqual({ state: 'refuses', site: 'gone.example' });
+  });
+});
+
 describe('what a look gives back', () => {
   it('has one offer for each group, the clearest, and one with several groups where a sentence names them', async () => {
-    const body = '<p>We offer special discounts for students.</p><p>Students and teachers save 30% on every plan.</p><p>Military discount available to veterans.</p><p>Veterans pay $5 a month.</p>';
+    const body = '<p>We offer special discounts for students.</p><p>Students and teachers save 30% on every plan.</p><p>Military discount available to veterans.</p><p>Veterans pay $5 a month instead of $9.</p>';
     const { looked } = await look('Fernwood Books', at('fernwoodbooks', page('Fernwood Books', body)));
-    expect(looked.offers.map(({ groups, said }) => [groups.join(), said])).toEqual([['students,teachers', 'Students and teachers save 30% on every plan.'], ['military', 'Veterans pay $5 a month.']]);
+    expect(looked.offers.map(({ groups, said }) => [groups.join(), said])).toEqual([['students,teachers', 'Students and teachers save 30% on every plan.'], ['military', 'Veterans pay $5 a month instead of $9.']]);
   });
 
   it('never reads more than eight pages or asks more than twelve times', async () => {

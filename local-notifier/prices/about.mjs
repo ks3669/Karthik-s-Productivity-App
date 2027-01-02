@@ -56,5 +56,5 @@ export function offersUnderHeading(seen, onHome, today) {
   if (hasNone(near)) return [];
   return near.filter((said) => !onHome.has(said) && isOfferHere(said, today))
     // Far below every other score: a sentence that names the group itself always goes first.
-    .map((said) => ({ groups: [group], said, score: (isWhole(said) ? 3 : 0) - said.length / 60 - 100 }));
+    .map((said) => ({ groups: [group], said, plain: [], score: (isWhole(said) ? 3 : 0) - said.length / 60 - 100 }));
 }

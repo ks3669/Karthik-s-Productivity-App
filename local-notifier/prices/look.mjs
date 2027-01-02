@@ -1,4 +1,4 @@
-import { MOST, isLooked } from './answer.mjs';
+import { MOST, isLooked, isSite } from './answer.mjs';
 import { makeAsker } from './asker.mjs';
 import { holdsWords, readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
@@ -34,34 +34,50 @@ async function nextOf(picks, most, asker, hosts) {
 /** True when the address where a page ended may be read too. A site can send on to a part of it that its rules forbid. */
 const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && (await asker.rulesOf(url)).mayRead(url);
 
+/** The company whose host an address is on. */
+const ownerOf = (url) => companyOf(new URL(url).hostname);
+
 /**
- * Reads the front page and the best pages it leads to. `sentAway` says for each page after the first whether the site
- * sent the program away there.
+ * Whether the site sent the program away with this answer: true, false, or the name of the other company it sent on to.
+ * That one is not asked, so nobody knows what stands there. It can be a test for robots or only a partner's page.
+ */
+function awayIn(answer, seen, site) {
+  // Others say with a number what a guard says with a page.
+  if (SENT_AWAY.includes(answer.status) || (seen && isGuard(seen))) return true;
+  return answer.forbidden && ownerOf(answer.url) !== site && ownerOf(answer.url);
+}
+
+/** True when the site sent the program away from every page after the first. Several other companies are partners, and no guard. */
+const isShutIn = (sentAway) => sentAway.length > 2 && sentAway.every(Boolean) && new Set(sentAway.filter((one) => one !== true)).size < 2;
+
+/**
+ * Reads the front page and the best pages it leads to. `sentAway` has for each page after the first what `awayIn` says.
  */
 async function readPages(home, asker) {
-  const site = companyOf(new URL(home.url).hostname);
+  const site = ownerOf(home.url);
   const pages = [{ url: home.url, asked: home.asked, seen: home.seen }];
   const known = new Set([home.url, home.asked].map(keyOf));
   const hosts = new Set([home.url, home.asked].map((url) => new URL(url).host));
   const links = linksIn(home.seen, home.url);
   // 'name.com' and 'www.name.com' are one place, and pages stand where the first sends on to.
   const isOne = new URL(home.asked).host.replace(/^www\./, '') === new URL(home.url).host.replace(/^www\./, '');
-  const fronts = (isOne ? [home.url] : [home.asked, home.url]).filter((url) => companyOf(new URL(url).hostname) === site);
+  const fronts = (isOne ? [home.url] : [home.asked, home.url]).filter((url) => ownerOf(url) === site);
   let picks = [...links, ...guessesFor(fronts, links)];
   const sentAway = [];
+  // What stands at another company is not shown, so it is asked for nothing there, not even for its rules.
+  const mayFollow = async (to) => ownerOf(to) === site && (await asker.rulesOf(to)).mayRead(to);
   while (pages.length < MOST.pages && asker.left() > 0) {
     const next = await nextOf(inOrder(picks, known, pages.map(({ url }) => url)), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
     if (!next.length) break;
     next.forEach(({ url }) => known.add(keyOf(url)));
-    const answers = await Promise.all(next.map(({ url }) => asker.ask(url)));
+    const answers = await Promise.all(next.map(({ url }) => asker.ask(url, mayFollow)));
     for (const [at, answer] of answers.entries()) {
       const seen = isPage(answer) ? readHtml(answer.text, answer.cut) : undefined;
-      // Others say with a number what a guard says with a page, often from the address of the firm that makes it.
-      const isAway = SENT_AWAY.includes(answer.status) || Boolean(seen && isGuard(seen));
-      sentAway.push(isAway);
+      const away = awayIn(answer, seen, site);
+      sentAway.push(away);
       const end = keyOf(answer.url);
       const isSame = pages.some(({ url }) => keyOf(url) === end);
-      if (!seen || isAway || isSame || companyOf(new URL(answer.url).hostname) !== site || !(await mayKeep(answer.url, asker))) continue;
+      if (!seen || away || isSame || ownerOf(answer.url) !== site || !(await mayKeep(answer.url, asker))) continue;
       pages.push({ url: answer.url, asked: next[at].url, seen });
       known.add(end);
       picks = [...picks, ...linksIn(seen, answer.url).filter(({ rank }) => rank < TELLING)];
@@ -72,17 +88,17 @@ async function readPages(home, asker) {
 
 async function look(ask, asker, today) {
   const { home, refuses } = await findSite(ask, asker);
+  // A site can send on to anything, like the number of a computer. That is no site that could be named to somebody.
+  if (!isSite(refuses ?? (home && ownerOf(home.url)))) return NO_SITE;
   if (refuses) return { state: 'refuses', site: refuses };
-  if (!home) return NO_SITE;
   const { site, pages, sentAway } = await readPages(home, asker);
   const offers = offersFrom(pages, site, ask.name, today);
   // Only pages with words were read. One with an offer is among them, however short it is.
   const read = pages.filter(({ url, asked, seen }) => holdsWords(seen) || offers.some(({ link }) => link === url || link === asked)).length;
   if (offers.length) return { state: 'found', site, pages: read, offers };
-  if (!read) return { state: sentAway.some(Boolean) ? 'refuses' : 'unreadable', site };
   // Nobody can say that a site has no lower price after seeing its front page alone.
-  const isShut = sentAway.length > 2 && sentAway.every(Boolean);
-  return isShut ? { state: 'refuses', site } : { state: 'nothing', site, pages: read };
+  if (isShutIn(sentAway) || (!read && sentAway.includes(true))) return { state: 'refuses', site };
+  return read ? { state: 'nothing', site, pages: read } : { state: 'unreadable', site };
 }
 
 /**
@@ -94,7 +110,7 @@ async function look(ask, asker, today) {
  *   What one address gave. `status` 0 means no answer: the address was refused, or nothing came in time.
  *   `url` is where it ended after being sent on. `type` is the kind of content in small letters, like 'text/html'.
  *   `cut` is true when the page was too long and only its first part is there. `forbidden` is true when it was not
- *   asked, because the site sent on to an address that its own rules keep from programs.
+ *   asked, because `mayFollow` said no: the rules there keep programs away, or a page inside the site led to another company.
  * @typedef {(url: string, more: { mayFollow: (to: string) => Promise<boolean> }) => Promise<Page>} Get
  *   Asks one address. It never throws. Before it follows a site that sends it on, it waits for what `mayFollow` says.
  *

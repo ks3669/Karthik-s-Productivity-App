@@ -21,23 +21,28 @@ const monthOf = (word) => two(MONTHS.indexOf(word.slice(0, 3)) + 1);
 const yearOf = (digits) => (digits.length === 2 ? `20${digits}` : digits);
 const isDay = (month, day) => month >= 1 && month <= 12 && day >= 1 && day <= 31;
 const onDay = (month, day, year) => (isDay(Number(month), Number(day)) ? { year, from: `${two(month)}-${two(day)}`, to: `${two(month)}-${two(day)}` } : null);
+/** '12/31/2026' as it is written here, and '31/12/2026' as in most countries: where the first number can be no month, it is the day. */
+const inNumbers = (first, second, year) => (Number(first) > 12 ? onDay(second, first, year) : onDay(first, second, year));
 const inMonths = (first, last, year) => ({ year, from: `${first}-01`, to: `${last}-31` });
 
 /** The ways to write a date, the longest first. Each gives a year, if there is one, and the days in it. */
 const WAYS = [
   [`\\b${YEAR}-(\\d\\d)-(\\d\\d)\\b`, ([, year, month, day]) => onDay(month, day, year)],
-  ['\\b(\\d{1,2})[/.](\\d{1,2})[/.]((?:20)?\\d\\d)\\b', ([, month, day, year]) => onDay(month, day, yearOf(year))],
+  ['\\b(\\d{1,2})([/.-])(\\d{1,2})\\2((?:20)?\\d\\d)\\b', ([, first, , second, year]) => inNumbers(first, second, yearOf(year))],
   [`\\b${MONTH} ${DAY},? ${YEAR}\\b`, ([, month, day, year]) => onDay(monthOf(month), day, year)],
   [`\\b${DAY} (?:of )?${MONTH},? ${YEAR}\\b`, ([, day, month, year]) => onDay(monthOf(month), day, year)],
   [`\\b${MONTH},? (?:of )?${YEAR}\\b`, ([, month, year]) => inMonths(monthOf(month), monthOf(month), year)],
   [`\\b(spring|summer|fall|autumn|winter),? (?:of )?${YEAR}\\b`, ([, season, year]) => inMonths(...SEASONS[season], year)],
+  [`\\bq([1-4]),? (?:of )?${YEAR}\\b`, ([, quarter, year]) => inMonths(two(quarter * 3 - 2), two(quarter * 3), year)],
   // A school year runs from one summer to the next.
   [`\\b${YEAR} ?[-–/] ?(?:20)?(\\d\\d)\\b(?!-)`, ([, year, next]) => (Number(next) === (Number(year) + 1) % 100 ? { year, from: '07-01', to: '08-31', isLong: true } : inMonths('01', '12', yearOf(next)))],
   [`(?<![$€£\\d.,/-])\\b${YEAR}\\b(?![,.]?\\d|%)`, ([, year]) => inMonths('01', '12', year)],
   [`\\b${MONTH} ${DAY}\\b(?!%|[.,]?\\d|/)`, ([, month, day]) => onDay(monthOf(month), day)],
   [`\\b${DAY} (?:of )?${MONTH}(?![a-z])`, ([, day, month]) => onDay(monthOf(month), day)],
-  [`${BEFORE_DAY}(\\d{1,2})/(\\d{1,2})\\b(?!/)`, ([, month, day]) => onDay(month, day)],
-  [`(?<=\\b(?:in|until|till|through|thru|by|since|from|starting|before|after|during|of|to) )${MONTH}(?! (?:be|get|have|also|save|not)\\b)`, ([, month]) => inMonths(monthOf(month), monthOf(month))]
+  [`${BEFORE_DAY}(?!24/7\\b)(\\d{1,2})/(\\d{1,2})\\b(?!/)`, ([, first, second]) => inNumbers(first, second)],
+  // 'May' and 'march' are other words as well, so those two need one before them that leads to a month.
+  ['\\b(january|february|april|june|july|august|september|october|november|december)\\b', ([, month]) => inMonths(monthOf(month), monthOf(month))],
+  [`(?<=\\b(?:in|until|till|through|thru|by|since|from|starting|before|after|during|of|to|this|all|every|each|early|mid|late) )${MONTH}(?! (?:be|get|have|also|save|not)\\b)`, ([, month]) => inMonths(monthOf(month), monthOf(month))]
 ].map(([way, read]) => [new RegExp(way, 'g'), read]);
 
 const daysBetween = (one, other) => Math.abs(Date.parse(one.replace(/-31$/, '-28')) - Date.parse(other)) / 86_400_000;
@@ -73,10 +78,20 @@ function withYears(dates, today) {
   });
 }
 
+/** A time that comes back every year, or that only the day of writing makes clear: 'this Christmas', 'this summer', 'Fall '26'. */
+const SEASON = '(?:spring|summer|fall|autumn|winter|holidays?)';
+const UNSURE = new RegExp([
+  "\\b(?:christmas|x-?mas|thanksgiving|easter|halloween|hanukkah|new year'?s?(?! old)|valentine'?s?|(?:labor|memorial|independence|veterans'?|presidents'?|mother'?s'?|father'?s'?|columbus|mlk) day|(?:4th|fourth) of july|st\\.? patrick'?s|juneteenth|spring break|back[- ]to[- ]school)\\b",
+  "\\b(?:(?:teachers?|nurses?|military|educators?|police|first responders?)'? |appreciation |national (?:[a-z']+ ){1,4})(?:day|week|month)\\b(?! (?:pass|ticket|trip|rate))",
+  `\\b(?:this|all|in|during|for|over|through(?:out)?|until|till|by|every|each|early|mid|late)(?: the)? ${SEASON}(?= (?:only|long|season|semester|term|quarter|months?|break|when|while|with|at|on|and|or|from|to|G)\\b|'|[.,!?;:)]|$)`,
+  `\\b${SEASON} (?:semester|term|quarter|season(?! (?:pass|ticket))|sale|specials?|promo(?:tion)?s?|offers?|deals?|session|savings|event)\\b`,
+  '\\bthis (?:week(?:end)?|month|season|semester|term|quarter)\\b', "'\\d\\d\\b(?!s)"
+].join('|'));
+
 const IS_START = /\b(?:from|starting|starts?|begin(?:s|ning)?|effective|as of|since|after|launch(?:es|ing)?|coming|available|between)(?: (?:on|in|at|this|the|early|late|mid))*\s*$/;
-const IS_END = /(?:\b(?:until|till|til|through|thru|to|by|before|ends?|ended|ending|expires?|expired|expiring|and|valid|deadline:?)(?: (?:on|in|the|end of|the end of|early|late|mid))*|[-–])\s*$/;
+const IS_END = /(?:\b(?:until|till|til|through|thru|to|by|before|ends?|ended|ending|expires?|expired|expiring|and|valid|deadline:?|last day(?: to [a-z ]{2,20})?:?)(?: (?:on|in|the|end of|the end of|early|late|mid|(?:mon|tues|wednes|thurs|fri|satur|sun)day,?))*|[-–])\s*$/;
 /** Words that can only mean a beginning: 'Since 2019, students pay half.' After 'from' or 'available' the day could be the only one. */
-const IS_OPEN_START = /\b(?:since|starting|beginning|effective|as of)(?: (?:on|in|at|the|early|late|mid))*\s*$/;
+const IS_OPEN_START = /\b(?:since|start(?:s|ed|ing)|beg(?:ins|an|inning)|effective|as of)(?: (?:on|in|at|the|early|late|mid))*\s*$/;
 const AND_ON = /^\s*onwards?\b/;
 const LEADS_ON = /^\s*(?:to|through|thru|until|till|and|[-–])\s*$/;
 
@@ -89,16 +104,36 @@ const NOT_NOW = new RegExp([
   '(?<!\\b(?:in|within|for|over) the )\\b(?:last|previous) (?:week|month|year|season|semester|spring|summer|fall|autumn|winter)\\b'
 ].join('|'));
 
+const MAY_HAVE_DATE = /\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/;
+
+/** All that can stand in a line that only says when something runs: 'Must sign up by November 30, 2026.' */
+const OF_WHEN = new Set(`valid good available offer offers promotion promotional promo program period deal discount sale special runs run ran from until till til through thru to between and or by before after on in at the of
+  only hurry now last first final day days date dates deadline redeem claim must sign up signup enroll enrollment enrol register registration order orders purchase purchases purchased made placed buy book join ends end ended ending
+  expires expire expired expiring expiration starts start started starting begins begin began beginning launches launching effective monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thurs fri sat sun
+  midnight noon pm am p.m a.m est edt pst pdt cst cdt et pt ct limited time this that it is be will for a an your you please online in-store season holiday holidays only`.split(/\s+/));
+/** True for a line that only says when, and so can only be meant for what stands beside it. */
+export function saysWhen(text) {
+  const low = text.toLowerCase().replace(/[’‘]/g, "'");
+  if (text.length > 160 || /©|\(c\)|copyright/.test(low) || !(MAY_HAVE_DATE.test(low) || UNSURE.test(low))) return false;
+  const dates = datesIn(low);
+  // 'Winter sale' is the name of something else, while 'This winter only' says when.
+  if (!dates.length && !/\b(?:only|this|all|during|until|till|through|from|by|ends?|starts?|begins?|valid|good|runs?)\b/.test(low)) return false;
+  const rest = dates.reduceRight((left, { at, end }) => `${left.slice(0, at)} ${left.slice(end)}`, low).replace(new RegExp(UNSURE, 'g'), ' ');
+  if (rest === low || (/^\W*$/.test(rest) && /^\W*\d{4}\W*$/.test(low))) return false;
+  return rest.split(/[^a-z.'-]+/).every((word) => word.replace(/^\W+|\W+$/g, '').length < 2 || OF_WHEN.has(word.replace(/^\W+|\W+$/g, '')));
+}
+
 /**
  * Whether what a sentence says holds on that day: 'now', 'over', 'later', or 'unknown' when it names a date and nobody
- * said what day it is.
+ * said what day it is, or a time like 'this summer' of which nobody can tell when it is.
  * @param {string} sentence
  * @param {string} [today]  Like '2027-01-01'.
  */
 export function timeOf(sentence, today) {
-  const low = sentence.toLowerCase();
+  const low = sentence.toLowerCase().replace(/[’‘]/g, "'");
   if (NOT_NOW.test(low)) return 'later';
-  if (!/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(low)) return 'now';
+  if (UNSURE.test(low)) return 'unknown';
+  if (!MAY_HAVE_DATE.test(low)) return 'now';
   const dates = datesIn(low);
   if (!dates.length) return 'now';
   if (!today) return 'unknown';

@@ -50,6 +50,8 @@ async function open(url, asker) {
   const page = await asker.ask(url);
   const at = siteAt(page.url);
   if (SELLERS.has(at) && at !== siteAt(url)) return {};
+  // A place that nobody answers at does not refuse anything.
+  if (page.forbidden && !(await asker.rulesOf(page.url)).isThere) return {};
   if (SENT_AWAY.includes(page.status) || page.forbidden) return { refuses: at };
   if (!isPage(page)) return {};
   const seen = readHtml(page.text, page.cut);

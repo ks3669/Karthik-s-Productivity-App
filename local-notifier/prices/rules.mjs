@@ -27,6 +27,12 @@ function spell(path) {
     .replace(/[^\0-\x7f]+/g, (letters) => encodeURIComponent(letters.toWellFormed()));
 }
 
+/** True for the address of the rules themselves, and for nothing that only looks like it: '/robots.txt?a' is another page. */
+export const isRulesFile = (url) => {
+  const { pathname, search, href } = new URL(url);
+  return pathname === '/robots.txt' && !search && !href.split('#')[0].endsWith('?');
+};
+
 /** A rule cut at its stars, so that this is done once and not again for every address. */
 function partsOf(rule) {
   const toEnd = rule.endsWith('$');
@@ -62,7 +68,8 @@ function groupsIn(text) {
       open.names.push(value.startsWith('*') ? '*' : /^[a-z_-]*/i.exec(value)[0].toLowerCase());
     } else if (open && (kind === 'allow' || kind === 'disallow')) {
       // 'Disallow:' with nothing behind it forbids nothing, but the group has begun and the next name opens a new one.
-      if (value) open.rules.push({ allows: kind === 'allow', rule: spell(value) });
+      // Some leave out the stroke at the front, and mean the same.
+      if (value) open.rules.push({ allows: kind === 'allow', rule: spell(/^[/*]/.test(value) ? value : `/${value}`) });
       else open.isClosed = true;
     }
   }
@@ -79,14 +86,14 @@ export function readRules(text) {
   const isFor = (name) => groups.filter(({ names }) => names.includes(name));
   const ours = isFor(CLIENT);
   const all = (ours.length ? ours : isFor('*')).flatMap((group) => group.rules);
-  if (all.reduce((sum, { rule }) => sum + rule.split('*').length, 0) > MOST_PARTS) return (url) => new URL(url).pathname === '/robots.txt';
+  if (all.reduce((sum, { rule }) => sum + rule.split('*').length, 0) > MOST_PARTS) return isRulesFile;
   // The longest first, and of two that are equally long the one that allows: so the first that fits decides.
   const rules = all.toSorted((one, other) => other.rule.length - one.rule.length || Number(other.allows) - Number(one.allows))
     .map(({ allows, rule }) => ({ allows, ...partsOf(rule) }));
   const known = new Map();
   const mayRead = (url) => {
+    if (isRulesFile(url)) return true;
     const { pathname, search } = new URL(url);
-    if (pathname === '/robots.txt') return true;
     const path = spell(pathname + search);
     return rules.find((rule) => fits(rule, path))?.allows ?? true;
   };
