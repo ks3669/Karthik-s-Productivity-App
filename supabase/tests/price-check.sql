@@ -63,14 +63,14 @@ begin
  assert pg_temp.kept()='0:30',pg_temp.kept();
 
  -- One line changes it, also in the middle of a day.
- update account_private.price_check_rules set a_day=62;
+ update account_private.price_check_rules set a_day=32;
  assert pg_temp.take()='on' and pg_temp.take()='on' and pg_temp.take()='resting';
  update account_private.price_check_rules set a_day=5;
- assert pg_temp.take()='resting' and pg_temp.kept()='0:62';
+ assert pg_temp.take()='resting' and pg_temp.kept()='0:32';
 
  -- 0 is off, also on a day with no look yet, and nothing is counted then.
  update account_private.price_check_rules set a_day=0;
- assert pg_temp.take()='closed' and pg_temp.kept()='0:62';
+ assert pg_temp.take()='closed' and pg_temp.kept()='0:32';
  delete from account_private.price_check_days;
  assert pg_temp.take()='closed' and pg_temp.kept()='';
  -- Without the row nobody knows the limit, so that is off too.
