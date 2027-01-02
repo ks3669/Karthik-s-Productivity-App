@@ -97,3 +97,28 @@ describe('a line right beside an offer that says when', () => {
     expect(await on(`<p>${OFFER}</p><p>${words}</p>`)).toEqual([OFFER]);
   });
 });
+
+describe('a time that is no end', () => {
+  it.each([
+    // A day of the week comes back, and a dated one does not.
+    ['Students get 50% off every Tuesday.', 'Students get 50% off this Tuesday.'],
+    ['Students get 50% off Monday through Thursday.', 'Students get 50% off next Friday.'],
+    ['Students get 50% off on weekdays before 5 p.m.', 'Students get 50% off on Tuesday, March 2.'],
+    ['Students get 50% off every Thursday this season.', 'Students get 50% off this season.'],
+    // What is sold can have a season in its name.
+    ['Teachers save 10% on summer and spring break sailings.', 'Teachers save 10% on spring break.'],
+    ['Teachers save 10% on summer camps.', 'Teachers save 10% this summer.'],
+    ['We take part in a program that gives military families free admission.', 'We take part in a summer program that gives military families free admission.']
+  ])('is known: %s, and not: %s', async (now, unsure) => {
+    expect(await on(`<p>${now}</p>`)).toEqual([now]);
+    expect(await on(`<p>${unsure}</p>`)).toEqual([]);
+  });
+  it('is the year for which somebody shows what they earned', () => {
+    expect(timeOf('Get 20% off if your household made $40,000 or less in 2026.', '2027-01-01')).toBe('now');
+    expect(timeOf('Get 20% off in 2026.', '2027-01-01')).toBe('over');
+  });
+  it('is missing where the next one begins later', async () => {
+    expect(await on('<p>Students get 50% off. The next one starts May 18.</p>')).toEqual([]);
+    expect(await on('<p>Students get 50% off. Our next show starts May 18.</p>')).toEqual(['Students get 50% off.']);
+  });
+});

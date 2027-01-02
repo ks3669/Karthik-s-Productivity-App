@@ -70,6 +70,46 @@ const PAIRS = {
     ['Students save big with Lumora: 50% off every plan.', 'Students save big with Lumora: 50% off for everyone.'],
     ['Students can pause, cancel or switch anytime and still get 50% off.', 'Students can pause, cancel or switch anytime and everyone can get 50% off.'],
     ['Lumora Student: all of Premium, half the price.', 'Hire a student: all of the work, half the price.']
+  ],
+  'what need not be paid': [
+    ['Veterans never pay a cover charge at Lumora.', 'Members never pay a cover charge at Lumora.'],
+    ['Seniors pay a quarter of the usual price.', 'Seniors pay the usual price.'],
+    ['The monthly fee drops to $30 for students.', 'The monthly fee rises to $30 for students.'],
+    ['We waive the joining fee for teachers.', 'We never waive the joining fee for teachers.'],
+    ['Reduced tuition is open to teachers.', 'Reduced class sizes are open to teachers.'],
+    ['Students ride for half fare.', 'Students ride for a full fare.'],
+    ['There is a 15% reduction for seniors on every ticket.', 'There is a 15% reduction in noise for seniors.']
+  ],
+  'who is meant': [
+    ['Save 15% when you bring your student ID.', 'Save 15% when you bring a student.'],
+    ['Anyone on active duty gets 20% off.', 'Anyone on our mailing list gets 20% off.'],
+    ['National Guard and Reserve members save 10%.', 'National Park and Reserve visitors save 10%.'],
+    ['Ask for the military discount and save 10% on your order.', 'Ask for the manager and save 10% on your order.'],
+    ['The Senior Saver plan is $5 off each month for guests 65 and over.', 'The Junior Saver plan is $5 off each month for guests under 12.']
+  ],
+  'what is not taken back': [
+    ['Students get 20% off any show that is not sold out.', 'Students get 20% off, but it is sold out.'],
+    ['Veterans get 10% off everything in the store except sale items.', 'Veterans get 10% off nothing in the store except sale items.'],
+    ['Our hourly rate is 20% off for seniors.', 'Our hourly rate is the same for seniors.'],
+    ['Students get 20% off all storage units.', 'Students fill 20% of all storage units.'],
+    ['Military guests pay 15% less than the nightly rate.', 'Military guests pay 15% more than the nightly rate.'],
+    ['Visit us at no charge with a VA card.', 'Visit us at no charge with a friend.'],
+    ['Students pay $30 a month with AutoPay instead of $45.', 'Students get $10 off with AutoPay.'],
+    ['Free rush tickets are offered to students an hour before the show.', 'Doors open to students an hour before the show.']
+  ],
+  'what real pages say beside it': [
+    ['We look at your roof first and then take 10% off for veterans.', 'Some companies raise the price first and then take 10% off for veterans.'],
+    ['Nurses get free entry on any day.', 'Nurses get free entry on those two days.'],
+    ['The baggage fee does not apply to active-duty service members.', 'The baggage rules do not apply to active-duty service members.'],
+    ['Students do not pay for installation.', 'Students do not pay for installation again.'],
+    ['10% off, all year, for students.', '10% off, all year, for members.'],
+    ['10% off all labor, no limit, for active and former military.', '10% off all labor, no limit, for active and former members.'],
+    ['Military families get 10% knocked off the hourly rate.', 'Military families get $30 as an hourly rate.'],
+    ['The annual permit is issued free of charge to residents who are serving in the armed forces.', 'The annual permit is issued free of charge to residents who are serving on the board.'],
+    ['K-12 and college students ride free with a school ID.', 'K-12 and college buildings are free of ice.'],
+    ['Veterans stay from $119 a night. The same rooms start at $149.', 'Veterans stay from $119 a night. The same rooms start at $99.'],
+    ['Seniors pay $60 a month. Our regular two-line price is $75.', 'Seniors pay $60 a month. Our regular two-line price is $60.'],
+    ['Seniors pay one third of our normal price.', 'Seniors make up one third of our normal crowd.']
   ]
 };
 

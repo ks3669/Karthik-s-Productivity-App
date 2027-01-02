@@ -12,6 +12,12 @@ const AT_ONCE = 4;
 const MOST_HOSTS = 3;
 /** So many links are held against the rules each time. They come in order, so the best ones are among them. */
 const MOST_TESTED = 60;
+/**
+ * So much text is examined in one look, over all its pages: letters, and pieces of text. The rest of a page is left out,
+ * and no further page is asked for. This holds for every site, however slow our rules for sentences are. The fullest of
+ * 40 real sites had 147,504 letters in 4,075 pieces.
+ */
+export const MOST_EXAMINED = { text: 200_000, blocks: 8_000 };
 const NO_SITE = { state: 'no-site' };
 
 /** The next pages to ask for: the best ones whose host allows it. It learns the rules of a new host when one is worth it. */
@@ -33,6 +39,13 @@ async function nextOf(picks, most, asker, hosts) {
 
 /** True when the address where a page ended may be read too. A site can send on to a part of it that its rules forbid. */
 const mayKeep = async (url, asker) => (asker.knows(url) || asker.left() > 0) && (await asker.rulesOf(url)).mayRead(url);
+
+/** What may still be examined after these pages. */
+const leftAfter = (pages) => pages.reduce((left, { seen: { blocks } }) => ({
+  text: left.text - blocks.reduce((sum, text) => sum + text.length, 0), blocks: left.blocks - blocks.length
+}), MOST_EXAMINED);
+/** True when so little is left that a page could say nothing in it. The last piece before the end is always left out, so a few letters remain. */
+const isUsedUp = ({ text, blocks }) => text < 1_000 || blocks < 10;
 
 /** The company whose host an address is on. */
 const ownerOf = (url) => companyOf(new URL(url).hostname);
@@ -58,7 +71,7 @@ async function readPages(home, asker) {
   const pages = [{ url: home.url, asked: home.asked, seen: home.seen }];
   const known = new Set([home.url, home.asked].map(keyOf));
   const hosts = new Set([home.url, home.asked].map((url) => new URL(url).host));
-  const links = linksIn(home.seen, home.url);
+  const links = linksIn(home.seen, home.url, true);
   // 'name.com' and 'www.name.com' are one place, and pages stand where the first sends on to.
   const isOne = new URL(home.asked).host.replace(/^www\./, '') === new URL(home.url).host.replace(/^www\./, '');
   const fronts = (isOne ? [home.url] : [home.asked, home.url]).filter((url) => ownerOf(url) === site);
@@ -66,13 +79,15 @@ async function readPages(home, asker) {
   const sentAway = [];
   // What stands at another company is not shown, so it is asked for nothing there, not even for its rules.
   const mayFollow = async (to) => ownerOf(to) === site && (await asker.rulesOf(to)).mayRead(to);
-  while (pages.length < MOST.pages && asker.left() > 0) {
+  while (pages.length < MOST.pages && asker.left() > 0 && !isUsedUp(leftAfter(pages))) {
     const next = await nextOf(inOrder(picks, known, pages.map(({ url }) => url)), Math.min(AT_ONCE, MOST.pages - pages.length), asker, hosts);
     if (!next.length) break;
     next.forEach(({ url }) => known.add(keyOf(url)));
     const answers = await Promise.all(next.map(({ url }) => asker.ask(url, mayFollow)));
     for (const [at, answer] of answers.entries()) {
-      const seen = isPage(answer) ? readHtml(answer.text, answer.cut) : undefined;
+      const left = leftAfter(pages);
+      if (isUsedUp(left)) break;
+      const seen = isPage(answer) ? readHtml(answer.text, answer.cut, left) : undefined;
       const away = awayIn(answer, seen, site);
       sentAway.push(away);
       const end = keyOf(answer.url);

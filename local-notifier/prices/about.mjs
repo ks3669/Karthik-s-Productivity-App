@@ -3,8 +3,9 @@ import { partsOf } from './names.mjs';
 import { isNoLess } from './compare.mjs';
 import { dayIn, timeOf } from './dates.mjs';
 import { isDoubtful } from './doubt.mjs';
-import { hasNone } from './neighbours.mjs';
+import { hasNone, headsAbove } from './neighbours.mjs';
 import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
+import { isToAll } from './shape.mjs';
 
 /**
  * Offers on a page that is about the discount of one group. There the title or the main heading says who is meant,
@@ -24,7 +25,7 @@ const LOWER = '(?:W|C|offers?|deals?|pricing|prices?|rates?|savings|specials?)';
 const IS_ABOUT = new RegExp(`\\bG(?:['’]s?)? ${LOWER}\\b|\\b${LOWER} (?:for|to) (?:(?:all|our|eligible|active|verified) )?G`);
 
 /** What everybody can have, also on a page about a group: a trial, a first order, a yearly plan, a gift. */
-const FOR_ALL = /\b(?:trials?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code)\b/i;
+const FOR_ALL = /\b(?:trials?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code|no (?:id|proof|verification|documents?|papers?) (?:is |are )?(?:needed|required|necessary)|for (?:all|everyone|everybody|anyone)(?=[.!,;]|$))\b|\bfor all[.!]?$/i;
 
 const percentsIn = (text) => [...text.matchAll(/(\d{1,3}(?:\.\d{1,2})?) ?(?:%|percent\b)/gi)].map(([, number]) => Number(number));
 
@@ -39,7 +40,7 @@ export function groupAbout({ title, blocks, head }) {
 function isOfferHere(said, today) {
   if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || said.endsWith('?')) return false;
   const { shape } = shapeOf(said);
-  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said) && !isDoubtful(shape, said) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
+  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said) && !isToAll(said) && !isDoubtful(shape, said) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
 }
 
 /**
@@ -52,7 +53,9 @@ function isOfferHere(said, today) {
 export function offersUnderHeading(seen, onHome, today) {
   const group = seen.head ? groupAbout(seen) : undefined;
   if (!group || new Set(seen.blocks.flatMap(percentsIn)).size !== 1) return [];
-  const near = seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn);
+  // What stands below a smaller heading like 'For everyone' is not for the group of the main one.
+  const isOfAll = (block) => headsAbove(seen, block).some((text) => /[XO]/.test(shapeOf(text).shape));
+  const near = seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap((text, at) => (isOfAll(seen.head.from + at) ? [] : sentencesIn(text)));
   if (hasNone(near)) return [];
   return near.filter((said) => !onHome.has(said) && isOfferHere(said, today))
     // Far below every other score: a sentence that names the group itself always goes first.

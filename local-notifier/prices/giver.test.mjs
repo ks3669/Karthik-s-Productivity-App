@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shownOn } from './madeUp/html.mjs';
 import { offersOf, page, saidOn, shows } from './madeUp/lumora.mjs';
 
 /** Lumora's page also names Rivalo, which is another made-up company. What Rivalo gives is no offer of Lumora. */
@@ -60,4 +61,34 @@ describe('the nearest heading above an offer', () => {
   it('counts for a sentence that names this company itself', async () => {
     expect(await saidOn('<h2>Rivalo Music</h2><p>At Lumora, students get 50% off every plan.</p>')).toEqual(['At Lumora, students get 50% off every plan.']);
   });
+});
+
+describe('who gives, when the sentence begins with another word', () => {
+  it.each([
+    ['It takes $9.25 a month off the cost of internet for people who get Medicaid.', 'Rivalo takes $9.25 a month off the cost of internet for people who get Medicaid.'],
+    ['Lifeline lowers the monthly bill by $9.25 for people on SNAP.', 'Rivalo lowers the monthly bill by $9.25 for people on SNAP.'],
+    ['This gives seniors 10% off.', 'Rivalo gives seniors 10% off.'],
+    ['We knock 10% off for students under 26.', 'Rivalo Airways knocks 10% off for students under 26.'],
+    ['Firefighters in Ashgrove County have half of their dues waived.', 'Rivalo has half of the dues waived for firefighters.']
+  ])('is this company: %s, and another one: %s', async (ours, theirs) => {
+    expect(await saidOn(`<p>${ours}</p>`)).toEqual([ours]);
+    expect(await saidOn(`<p>${theirs}</p>`)).toEqual([]);
+  });
+});
+
+describe('a company with the name of a newspaper', () => {
+  const SAID = 'Students get 10% off every frame.';
+  const post = (...words) => shownOn(`<h1>Offers</h1><p>${SAID}</p>`, { front: 'Fernwood Post', host: 'fernwoodpost.example', home: `<h1>Fernwood Post</h1>${words.map((one, at) => `<a href="/p/${at}">${one}</a>`).join('')}` });
+  it('is a shop when its many links name no news', async () => {
+    expect(await post('Frames', 'Lamps', 'Chairs', 'Tables', 'Rugs', 'Mirrors', 'Visit')).toEqual([`students: ${SAID}`]);
+  });
+  it('is a newspaper when they do, or when there are too few to tell', async () => {
+    expect(await post('Frames', 'Lamps', 'Chairs', 'Tables', 'Rugs', 'Politics', 'Opinion')).toEqual([]);
+    expect(await post('Frames')).toEqual([]);
+  });
+});
+
+it('a program of our own gives what we give, and that of another company does not', async () => {
+  expect(await shows('Through our Lumora Bridge program, SNAP members pay half price.')).toBe(true);
+  expect(await shows('Through the Rivalo Bridge program, SNAP members pay half price.')).toBe(false);
 });

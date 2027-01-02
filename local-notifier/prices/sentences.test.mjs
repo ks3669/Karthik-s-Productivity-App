@@ -209,3 +209,43 @@ it('turns a sentence into its shape', () => {
   expect(shapeOf('Students and teachers save 71%.')).toEqual({ shape: 'G and G C.', groups: ['students', 'teachers'] });
   expect(shapeOf('New students pay $40, families $60.').shape).toBe('new X pay P, O P.');
 });
+
+describe('wording that is careful, or asks first', () => {
+  it.each([
+    // The offer is still the one of the page, and what takes it back is not.
+    ['Seniors 65 and older may save up to 15% on car insurance.', 'seniors', 'Seniors 65 and older may no longer save 15% on car insurance.'],
+    ['Our 20% discount is available to veterans.', 'military', 'Our 20% discount is not available to veterans.'],
+    ['Teachers could get up to 30% off.', 'teachers', 'Teachers could get up to 30% off if we had the money.'],
+    ['Are you a student? Yes, we take 20% off for you.', 'students', 'Are you a student? No, we take nothing off for you.'],
+    // A fee that is taken away is a lower price, and one that the group has to pay is none.
+    ['We waive the $35 activation fee for first responders.', 'responders', 'We charge a $35 activation fee for first responders.'],
+    ['Veterans never pay the $12 monthly service fee.', 'military', 'Veterans pay the $12 monthly service fee.'],
+    ['Nurses skip the enrollment fee.', 'medical', 'Nurses pay the enrollment fee.'],
+    ['No monthly fee and no minimum balance for students ages 15 to 24.', 'students', 'No discounts and no free checks for students ages 15 to 24.'],
+    // How many of them there are says nothing about who they are, and a visit that they book is no price of theirs.
+    ['Teachers and their families save 5%.', 'teachers', 'Families of teachers save 5%.'],
+    ['Students enrolled in two or more classes save 5%.', 'students', 'Families with two or more students enrolled save 5%.'],
+    ['Teachers can visit the museum free.', 'teachers', 'Teachers can book a visit at no cost.'],
+    ['Active-duty U.S. military may check two bags free.', 'military', 'Students can check out books free of charge.'],
+    ['Free dessert if your guest is 62 or older.', 'seniors', 'Free dessert if the chef is 62 or older.'],
+    ['Tickets for doctors and nurses, 20% off.', 'medical', 'Gloves and masks for doctors and nurses, 20% off.'],
+    // A club for everybody takes nothing from the group beside it.
+    ['10% discount on nightly rates for AAA members, military and seniors over 62.', 'military', '10% discount on nightly rates for all members, military and seniors.'],
+    ['Get exclusive military pricing when you verify.', 'military', 'Get exclusive military news when you verify.'],
+    ['Sign up with your school email to get 60% off.', 'students', 'Sign up with your email to get 60% off.'],
+    ['Teachers, don’t pay full price: 20% off is yours.', 'teachers', 'Teachers don’t get 20% off.'],
+    // Help with money, asked for or shown.
+    ['If your income is low, you can pay a reduced fee for your visit.', 'assistance', 'If your bag is small, you can pay a reduced fee for your visit.'],
+    ['Customers with a low income may qualify for Connect Assist at $14.95 a month.', 'assistance', 'Customers with a low bill may qualify for Connect Assist at $14.95 a month.'],
+    ['Members with household income at or below 60% of the state median receive 25% off.', 'assistance', 'Members with 60% of the votes receive 25% off.'],
+    ['If you receive SNAP, your ticket is $3.', 'assistance', 'If you receive a ticket, it is $3.'],
+    ['Does your family use WIC? You get in for $2 with the card.', 'assistance', 'Does your family use soap? You get in for $2 with the card.']
+  ])('is an offer: %s (%s), and this is none: %s', (said, group, none) => {
+    const groupsIn = (text) => {
+      const { groups = [], plain = [] } = offerIn(text, '2027-01-01', []) ?? {};
+      return groups.filter((one) => !plain.some((price) => price.group === one && !price.isProven));
+    };
+    expect(groupsIn(said)).toContain(group);
+    expect(groupsIn(none)).toEqual([]);
+  });
+});

@@ -4,8 +4,8 @@
  * - in a heading, where every word has a capital letter, a word that is none of them is a name.
  */
 export const COMMON = new Set(`
-  a ability able aboard about above absolutely academic access accessible account accounts accurate across act action activate active active-duty actively
-  activewear activities activity actual actually ad-free ad-supported add added adding addition additional address administrators ads adult advance advanced
+  a ability able aboard about above absolutely academic access accessibility accessible accessories account accounts accurate across act action activate active active-duty actively
+  activewear activities activity actual actually ad-free ad-supported add added adding addition additional address administrators admission admissions ads adult adults advance advanced
   advantage adventure adventures affect affordable after afternoon afternoons again against age agent ages agree agreement ahead aides airport alerts all allow
   allows along already also alumni always am amazing amount amusement an analysis and animal animals anniversary annual annually answer answers any anyone
   anything anytime anywhere app apparel appetizer appliances applicable application applications applied applies apply appreciate appreciation approach approved
@@ -94,4 +94,14 @@ export const COMMON = new Set(`
   weekdays weekend weekends weekly weeknight weeks welcome well wellness were what what's when where wherever which while who whole why wide widows wifi wildlife
   will wind window wine winter wire wireless wish with within wonderful work workers working workout workouts works world world's worldwide worth wounded write
   writers writing www y'all year yearlong yearly years yes yoga you you'd you'll you're you've young your yours yourself youth youths zoo zoos
+  tuition dues directions faq faqs overview concessions concession specials packages veterans healthcare nurses responders calendar dining drinks desserts catering bundles perks rewards scholarships aid housing channels stage upgrades vaccines trucks gear footwear seasonal summer spring autumn fall holidays general
+  aids aisle album arena bag bags bath bathroom battery beard bed beds beer blanket board boards boat boats boot bowl brake brakes bread brush cabin
+  cabins cake camera cameras camping cashier chair channel checkup clay clinic closing coat coats color computer computers cookie counter court courts craft
+  crafts cream curtain curtains cut desk doctor door doors drain dress dresses egg eggs empty engine entrance eyes fabric facial feet filing filling fish
+  floor floors flower foot fruit furnace gallon gate gates gifts glove gloves guest hair hat hearing heat homes hour house inspection jacket kiln kit kits
+  knee lamp lamps lanes lifts lights loan loans meat medicine medicines mile miles milk minute modem mover movers moves nail nails nightly opening ounce
+  pages pants paper pen pencils pie piece pieces pillow pipe plant plate player plumbing portrait pottery pound pounds refill rent repair repairs returns ring
+  roof router row rows rug salad scooter seasons seed seeds sets sewing shave sheet shelf shelves shipping shirt shirts shoe shops shot shots sizes skin skis
+  slope slopes socks sofa soil soup stadium suites table teeth tent tooth tow toy toys tree trees trips tv uniform vaccine van vans vegetables visits wash
+  washes wedding weight windows workshop yarn
 `.split(/\s+/).filter(Boolean));
