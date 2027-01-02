@@ -12,6 +12,10 @@ import { COMMON } from './words.mjs';
 
 /** How newspapers are called. It is the end of their name: 'Daily and hourly car rental' is none. */
 const PAPER = /(?:times|news|post|tribune|journal|herald|gazette|chronicle|magazine|press|observer|sentinel|courier|globe|telegraph|dispatch|examiner|inquirer|weekly|bulletin|newspaper)$|^(?:the )?daily(?: \p{L}+)?$/iu;
+/** What the front page of a newspaper leads to or speaks of. A shop with the name 'Lumora Post' has none of it. */
+const HAS_NEWS = /\b(?:subscri\w+|opinions?|politics|obituar\w+|sports?|editorials?|e-?edition|masthead|(?:back )?issues?|newsletters?|headlines?|columnists?|crosswords?|(?:local|latest|breaking|world|top|national) (?:news|stories)|journalis\w+|reporters?|newspapers?|magazines?)\b/i;
+/** With fewer links than that, nobody can say what a front page does not lead to. */
+const ENOUGH_LINKS = 6;
 /** What a newspaper sells itself. Everything else on its pages is told of others. */
 const OF_A_PAPER = /\b(?:subscri(?:be|bers?|ptions?)|digital|all[- ]access|unlimited access|e-?edition|print|home delivery|newspaper|memberships?|read|(?:an?|per) (?:week|month|year))\b/i;
 
@@ -26,7 +30,9 @@ export function usFrom(site, name, home) {
   const said = [name ?? '', ...home.names, ...partsOf(home.title).filter((part) => part.split(' ').length <= 3)].map(lettersOf);
   // A part of the title is only a name of this company when its address says so as well.
   const names = [...new Set([label, ...said.filter((one) => one.length > 2 && (label.includes(one) || one.includes(label) || home.names.map(lettersOf).includes(one)))])].filter((one) => one.length > 1);
-  return { names, isPaper: [site.split('.')[0], ...home.names, ...partsOf(home.title)].some((one) => one.split(' ').length <= 5 && PAPER.test(one)) || home.kinds.includes('NewsMediaOrganization') };
+  const isCalledSo = [site.split('.')[0], ...home.names, ...partsOf(home.title)].some((one) => one.split(' ').length <= 5 && PAPER.test(one));
+  const isShop = home.links.length >= ENOUGH_LINKS && ![...home.links.map(({ words }) => words), ...home.blocks].some((text) => HAS_NEWS.test(text));
+  return { names, isPaper: (isCalledSo && !isShop) || home.kinds.includes('NewsMediaOrganization') };
 }
 
 const isOurs = (words, { names }) => {
@@ -72,7 +78,9 @@ const isPlainName = (words, us) => /^(?:the )?\p{Lu}[\p{L}'’&-]*(?: \p{Lu}[\p{
 function namesAnother(words, us) {
   for (const [name] of words.matchAll(NAME)) {
     const odd = strange(name);
-    if (!odd.length || IS_A_WORD_FOR_IT.test(name) || isOurs(name, us)) continue;
+    // A plan of the company 'Lumora Lights' can be called 'Lights Unlimited'.
+    const isPartOfOurs = odd.every((word) => lettersOf(word).length > 3 && us.names.some((own) => own.includes(lettersOf(word))));
+    if (!odd.length || isPartOfOurs || IS_A_WORD_FOR_IT.test(name) || isOurs(name, us)) continue;
     // 'Yes, Lumora' and 'At Lumora' are this company with a usual word before it.
     const from = name.indexOf(odd[0]);
     if (!isOurs(name.slice(from), us)) return true;
@@ -171,9 +179,13 @@ function isAtAnother(said, us) {
     if (/(?:students|teachers|nurses|educators|faculty|staff|enrolled|school|college|university) $/i.test(said.slice(0, index))) return false;
     // 'Firefighters from Franklin County' as well.
     if (/^(?:\p{Lu}\S* ){1,3}(?:County|City|State|Valley|Island|Parish)\b/u.test(said.slice(index + at.length))) return false;
+    // 'Through Blue Star Theatres we give …' and 'Through our Helping Hand program': this company gives it.
+    const rest = said.slice(index + at.length);
+    if (/^(?:through|via|thanks|by|with)/i.test(at) && (/^our (?:own )?(?:[\p{L}'’-]+ ){1,4}(?:program|plan|club|fund|initiative|discount|offer)\b/iu.test(rest) || /^[^.;:!?]{2,60}? we (?:(?:also|now|still|proudly|happily|gladly) )?(?:give|offer|extend|provide|take|waive|cut)\b/i.test(rest))) return false;
     // 'From Basic to Premium' are two plans.
     if (/^from/i.test(at) && /^\S+(?: \S+)? to \p{Lu}/u.test(said.slice(index + at.length))) return false;
-    const where = /^[^,.;:!?()]*/.exec(said.slice(index + at.length))[0].split(' ').slice(0, 5).join(' ');
+    // 'At no charge with a VA card': the place ends where it says for whom or how.
+    const where = /^[^,.;:!?()]*/.exec(said.slice(index + at.length))[0].split(/ (?:with|when|if|for|by|every|on) /)[0].split(' ').slice(0, 5).join(' ');
     return namesAnother(where, us) || (isPlain && isPlainName(/^(?:\p{Lu}\S*(?: (?=\p{Lu}))?)+/u.exec(where)?.[0].trim() ?? 'us', us));
   });
 }

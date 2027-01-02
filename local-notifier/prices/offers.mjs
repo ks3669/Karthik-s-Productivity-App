@@ -31,10 +31,10 @@ function placesOf({ blocks }) {
 
 /** The same place with the sentences right before and behind it. */
 function withNeighbours({ blocks, levels }, { said, block, isRow, last = block + 1 }) {
-  // What stands below the next heading belongs to that one.
+  // The next heading belongs to what stands below it, and so neither says anything about what stands above.
   const nextOf = (from, most) => {
     const heading = levels.slice(from, from + most).findIndex((level) => level > 0);
-    return blocks.slice(from, from + (heading < 0 ? most : heading + 1)).map((text) => {
+    return blocks.slice(from, from + (heading < 0 ? most : heading)).map((text) => {
       const [first = '', second] = sentencesIn(text);
       // 'Last November' over its own text is a small heading, and belongs to that text alone.
       return second && first.length < 40 && !/[.!?:]$/.test(first) ? `${first}: ${second}` : first;
@@ -49,7 +49,7 @@ function withNeighbours({ blocks, levels }, { said, block, isRow, last = block +
   const behind = own.slice(at + 1, at + 6).filter(isOther).slice(0, BESIDE);
   return {
     said, block,
-    before: own.slice(Math.max(0, at - 3), at).findLast(isOther) ?? sentencesIn(blocks[block - 1] ?? '').at(-1) ?? '',
+    before: own.slice(Math.max(0, at - 3), at).findLast(isOther) ?? sentencesIn(levels[block] ? '' : blocks[block - 1] ?? '').at(-1) ?? '',
     after: behind.length < BESIDE ? [...behind, ...nextOf(block + 1, BESIDE)] : behind
   };
 }
@@ -61,6 +61,11 @@ const deniedOn = (sentences) => new Set(groupsWithout(sentences.filter((text) =>
 /** 'Free for everyone on Thursdays' is so on one day of the week alone. */
 const ON_ONE_DAY = /\b(?:community|family|free|open) (?:day|night|sunday|saturday)\b|\b(?:first|second|third|fourth|last) (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b/i;
 const FREE_FOR_ALL = /\b(?:free|no charge) (?:for|to) (?:(?:everyone|everybody)(?! (?:on|from|between|after|before|during|every|each|the (?:first|last|second|third))\b)|all(?: (?:visitors|guests|ages|people|users))?[.!]?$)|\b(?:admission|entry|entrance) is (?:always )?free[.!]?$/i;
+
+/** What is free for everybody at many places that charge for the rest. */
+const IS_ASIDE = /\b(?:parking|shipping|delivery|wi-?fi|returns?|samples?|consultations?|trials?|quotes?|estimates?|downloads?|app)\b/i;
+/** True when a sentence says that the same thing costs nobody anything. Free parking makes no ticket free. */
+const isFreeAnyway = (text, said) => FREE_FOR_ALL.test(text) && !ON_ONE_DAY.test(text) && (!IS_ASIDE.test(text) || IS_ASIDE.test(said));
 
 /**
  * The offers of one page.
@@ -77,11 +82,11 @@ function offersOn({ seen, link }, { us: company, home, onHome, today, plans, own
   const headlines = headlinesIn(seen, link);
   const isTold = isStory(seen, link);
   // What everybody has for nothing is no lower price for a group.
-  const isFreeForAll = sentences.some((text) => FREE_FOR_ALL.test(text) && !ON_ONE_DAY.test(text));
+  const freeForAll = sentences.filter((text) => isFreeAnyway(text, text));
   const placeOf = ({ said, place }) => place ?? places.get(said);
   const mayStand = (offer) => {
     const { said } = offer;
-    if (isFreeForAll && !/\d/.test(said)) return false;
+    if (!/\d/.test(said) && freeForAll.some((text) => isFreeAnyway(text, said))) return false;
     const place = placeOf(offer);
     const isHeadline = headlines.some((words) => words.includes(said.slice(0, 100)) || (said.length > 30 && said.includes(words)));
     return isOurOffer(offer.told ?? said, us, isTold || isHeadline, place && headingAbove(seen, place.block)) && (!place || !isTakenBack(seen, withNeighbours(seen, place), today, offer.groups));

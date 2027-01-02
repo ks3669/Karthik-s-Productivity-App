@@ -36,7 +36,7 @@ export const PROVES = new RegExp([
 /** A saving that is measured by what others pay. 'Regular-priced items' are in every sale. */
 const OFF_THE_REGULAR = /\bC (?:(?:of|from|on) )?(?:(?:the|our|your) )?(?:regular|normal|standard|full|usual|list|retail|individual)(?! ?-?priced\b) (?:(?!price[ds]? (?:items?|styles?|products?|merchandise))[a-z]+ ){0,2}(?:price|rate|plan|admission|fare|cost|tuition|membership|subscription)\b/;
 /** What everybody can have, also below such a heading. */
-const FOR_ALL = /\b(?:trials?|newsletters?|inbox|sms|refer\w*|clearance|(?:end of|big|our|summer|winter|spring|fall|holiday|semi-annual|annual|flash|[a-z]+day) sale|sale (?:items?|styles?|prices?|ends?)|black friday|cyber monday|new (?:customers?|members?|subscribers?)|everyone|everybody|all (?:customers|members|guests|visitors)|code)\b/;
+const FOR_ALL = /\b(?:trials?|newsletters?|inbox|sms|refer\w*|clearance|(?:end of|big|our|summer|winter|spring|fall|holiday|semi-annual|annual|flash|[a-z]+day) sale|sale (?:items?|styles?|prices?|ends?)|black friday|cyber monday|new (?:customers?|members?|subscribers?)|everyone|everybody|all (?:customers|members|guests|visitors|shoppers)|code|no (?:id|proof|verification|documents?|papers?) (?:is |are )?(?:needed|required|necessary))\b|\bfor all[.!]?$/;
 
 /** All sentences of a page in their order, each with its shape. */
 export function piecesOf({ blocks }) {
@@ -53,10 +53,20 @@ const IS_PRICE_ALONE = /^(?:(?:from|only|just|now) )?[PC](?: [a-z]+){0,3}[.!]?$/
 const ALSO_IN_HEADS = [[/^(?:for )?(?:health ?care|medical)(?: (?:workers?|heroes|community|discount|offer|pricing))?$/i, 'medical'],
   // Questions in the words of who asks: 'I teach fourth grade. Is there anything for me?'
   [/^i teach\b|^i(?:'m| am) (?:an? )?(?:[a-z-]+ )?(?:teacher|educator)\b/i, 'teachers'], [/^i(?:'m| am) (?:in|going to|enrolled in) (?:college|school|grad school|university)\b/i, 'students'], [/^i (?:served|serve|was)\b.{0,20}\b(?:army|navy|air force|marines|military|guard)\b/i, 'military'], [/^i(?:'m| am) (?:on|over|getting) (?:medicaid|snap|ebt|food stamps|disability)\b/i, 'assistance']];
+/** 'Senior Day', 'Student Thursdays'. 'Veterans Day' is a holiday. */
+const DAY_OF = /^(?:our |weekly |monthly )?(?<who>senior|student|college|teacher|educator|military|hero(?:es)?|first responder|nurse)s?['’]? (?:days?|nights?|hours?|mornings?|matinees?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)(?: (?:discount|special|deal|savings))?$/i;
+const WHOSE_DAY = { senior: 'seniors', student: 'students', college: 'students', teacher: 'teachers', educator: 'teachers', military: 'military', 'first responder': 'responders', nurse: 'medical' };
+export const groupOfDay = (text) => WHOSE_DAY[DAY_OF.exec(text)?.groups.who.toLowerCase()];
+
+/** 'Gifts for nurses' are bought by others. */
+const IS_A_THING_FOR = /^(?:[a-z-]+ ){0,2}(?:gifts?|presents?|jobs|careers|resources|tips|ideas|products|books|gear|supplies|housing|loans|activities) for (?:[a-z]+ )?G/;
+
 /** The groups of a heading, or undefined when it names nobody, or others as well. */
 function groupsOfHead(text, today) {
   const { shape, groups } = shapeOf(text);
-  if (text.length > 100 || /[XO]/.test(shape) || isBadHead(text, today) || (!text.endsWith('?') && isAgainst(text, shape))) return undefined;
+  const ofDay = groupOfDay(text);
+  if (ofDay) return [ofDay];
+  if (text.length > 100 || /[XO]/.test(shape) || IS_A_THING_FOR.test(shape) || isBadHead(text, today) || (!text.endsWith('?') && isAgainst(text, shape))) return undefined;
   const all = groups.length ? groups : ALSO_IN_HEADS.filter(([way]) => way.test(text)).map(([, group]) => group);
   return all.length ? [...new Set(all)] : undefined;
 }
@@ -85,18 +95,42 @@ export const isSound = (said, today, names) => {
   return !/[?:]$/.test(said) && !isAgainst(plain, shape) && !isDoubtful(shape, plain, names) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
 };
 
-/** 'Student discount' and 'Get 15% off when you verify with UNiDAYS.' */
-function belowHead(seen, piece, next, { today, names, plans = [] }) {
-  const { said, block } = piece;
+/** 'One line is $35 a month instead of $50, and two lines are $60 instead of $90.' */
+const IN_PLACE_OF = /^[^GXOCF]*\bP\b(?: [a-z]+){0,3} (?:instead of|rather than|down from) (?:the )?(?:[a-z]+ ){0,2}[PT]\b/;
+/** 'The account holder must be 55 or older.' */
+const MUST_BE = /\b(?:must|have to|has to|need to) be (?:an? |at least )?(?:[a-z-]+ ){0,3}G/;
+/** True when a page says that somebody must be of one of these groups. */
+const isOnlyFor = (pieces, groups) => pieces.map(({ said }) => shapeOf(said)).some((one) => MUST_BE.test(one.shape) && one.groups.some((group) => groups.includes(group)));
+/** How a sentence that names nobody shows that its price is lower than another one. */
+function lowerIn(seen, { said, block }, { plans = [] }) {
   const { shape } = shapeOf(said);
-  const low = said.toLowerCase().replace(/[’‘]/g, "'");
   // 'All Digital Access is $4 every 4 weeks', while the same costs $16 elsewhere on this site.
   const isLess = /P/.test(shape) && isOfPrices(seen, block) && isCheaperThing(said, pricesIn(said), plans);
-  if (seen.levels[block] || !(/[CF]/.test(shape) || isLess) || /[GXOT]/.test(shape) || FOR_ALL.test(low)) return [];
+  const isInPlace = IN_PLACE_OF.test(shape);
+  return { isLess, isInPlace, isLower: !seen.levels[block] && (isInPlace || (!/T/.test(shape) && (isLess || /[CF]/.test(shape)))) };
+}
+/** So many sentences behind a saving, up to the next heading, can ask for the paper that it needs. */
+const ASKS_LATE = 4;
+/** True when what stands behind a saving in its part of the page asks for a proof: 'Bring your student ID on the day you move in.' */
+function isAskedBehind(seen, pieces, at) {
+  const { block } = pieces[at];
+  const end = seen.levels.findIndex((level, to) => to > block && level > 0);
+  return pieces.slice(at + 1, at + 1 + ASKS_LATE).some((one) => (end < 0 || one.block < end) && PROVES.test(one.said.toLowerCase()) && !/[CPFXO]/.test(shapeOf(one.said).shape));
+}
+
+/** 'Student discount' and 'Get 15% off when you verify with UNiDAYS.' */
+function belowHead(seen, pieces, at, about) {
+  const { today, names } = about;
+  const { said, block } = pieces[at];
+  const { shape } = shapeOf(said);
+  const low = said.toLowerCase().replace(/[’‘]/g, "'");
+  const { isLess, isInPlace, isLower } = lowerIn(seen, pieces[at], about);
+  if (!isLower || /[GXO]/.test(shape) || FOR_ALL.test(low)) return [];
   // 'Get 15% off any order. Sign in with your school e-mail to get it.'
-  const isProof = PROVES.test(low) || (next?.block === block && PROVES.test(next.said.toLowerCase()) && !/[CPF]/.test(shapeOf(next.said).shape));
-  if (!isProof && !isLess && !OFF_THE_REGULAR.test(shape)) return [];
+  const isProof = PROVES.test(low) || isAskedBehind(seen, pieces, at);
+  if (!isProof && !isLess && !isInPlace && !OFF_THE_REGULAR.test(shape)) return [];
   const head = headFor(seen, block, today, !isProof);
+  if (!isProof && isInPlace && !isOnlyFor(pieces, head?.groups ?? [])) return [];
   return head && isSound(said, today, names) ? [{ groups: head.groups, said: joined(head.text, said), place: { said, block } }] : [];
 }
 
@@ -108,7 +142,9 @@ const WHO_MAY = new RegExp([
 const OPENS_WHO = /\b(?:qualif(?:y|ies)|eligible|approved|apply|sign up|enrol?l)\b.*\b(?:if|participat\w*|take part|receiv\w*|enrolled|one of|following|programs?)\b/i;
 function whoOfList(seen, { said, block }) {
   const row = seen.rows[block + 1];
-  if (!row || seen.rows[block]?.list === row.list || !OPENS_WHO.test(said) || /\b(?:not|no|never)\b|n['’]t\b/i.test(said)) return undefined;
+  // 'Do I qualify?' above 'You do if someone in your home receives one of these:'.
+  const [asked = ''] = headsAbove(seen, block).slice(0, 1).filter((text) => text.endsWith('?'));
+  if (!row || seen.rows[block]?.list === row.list || !OPENS_WHO.test(`${asked} ${said}`) || /\b(?:not|no|never)\b|n['’]t\b/i.test(said)) return undefined;
   const items = [];
   for (let to = block + 1; seen.rows[to]?.list === row.list && items.length < 4; to++) {
     const { shape, groups } = shapeOf(seen.blocks[to]);
@@ -122,13 +158,13 @@ const isWho = ({ said }, today) => {
   return WHO_MAY.test(shape) && !/[CPFNTX]/.test(shape) && !isAgainst(said, shape) && !/[?:]$/.test(said) && timeOf(said, dayIn(today)) === 'now';
 };
 /** Where somebody lives is for those people alone, and costs them what it costs. */
-export const IS_HOME = /\b(?:apartments?|rents?|rentals?|units?|homes?(?! (?:internet|delivery|phone|pay|gets?|customers?)\b)|residences?|bedrooms?|studios?|leas\w+|floor ?plans?|villas?|condos?|communit(?:y|ies)|dorms?)\b/i;
+export const IS_HOME = /\b(?:apartments?|rents?|rentals?|(?<!\bstorage )units?|homes?(?! (?:internet|delivery|phone|pay|gets?|customers?)\b)|residences?|bedrooms?|studios?|leas\w+|floor ?plans?|villas?|condos?|communit(?:y|ies)|dorms?)\b/i;
 
 /** '$14.95 a month' and 'You qualify if someone in your home receives SNAP.' */
 function besideWho(seen, pieces, at, { today, names }) {
   const piece = pieces[at];
   const { shape } = shapeOf(piece.said);
-  if (!/[CP]/.test(shape) || /[GXOTNF]/.test(shape) || FOR_ALL.test(piece.said.toLowerCase())) return [];
+  if (!/[CP]/.test(shape) || /[GXOTN]/.test(shape) || (/F/.test(shape) && !/C.*F/.test(shape)) || FOR_ALL.test(piece.said.toLowerCase())) return [];
   const isNear = (one) => one && one.block >= piece.block && !(seen.levels[one.block] && one.block !== piece.block);
   const behind = pieces.slice(at + 1, at + 4);
   const listed = behind.map((one) => whoOfList(seen, one)).find(Boolean);
@@ -190,13 +226,16 @@ function sideBySide(seen, pieces, { today, names }) {
     const groups = groupsOfHead(line, today);
     if (groups) units.push({ head: line, groups, isLine: !level && !isCard, isCard, block, parent: parents.findLast((one) => one.block < block)?.block ?? -1 });
   }
-  const filled = units.map((unit) => {
+  const isOffer = (unit, said) => /P/.test(shapeOf(said).shape) && Boolean(offerIn(said, today, names)?.groups.some((group) => unit.groups.includes(group)));
+  const all = units.map((unit) => {
     const next = seen.levels.findIndex((level, at) => at > unit.block && level > 0);
     const body = pieces.filter(({ said, block }) => (unit.isLine ? block === unit.block && said !== unit.head : unit.isCard ? block === unit.block + 1 : block > unit.block && (next < 0 || block < next)));
     return { ...unit, body, savings: body.filter(({ said }) => (/C/.test(shapeOf(said).shape) && isSavingInNumbers(said)) || THE_SAME_CUT.test(shapeOf(said).shape)) };
-  }).filter(({ savings }) => savings.length);
+  });
+  // 'Student rush' with '$15 with a student ID' beside it is one of them as well.
+  const filled = all.filter(({ savings }) => savings.length);
   return filled.flatMap((unit) => {
-    const isBeside = filled.some((one) => one.parent === unit.parent && one.isLine === unit.isLine && one.isCard === unit.isCard && !one.groups.some((group) => unit.groups.includes(group)));
+    const isBeside = all.filter((one) => one.savings.length || one.body.some(({ said }) => isOffer(one, said))).some((one) => one.parent === unit.parent && one.isLine === unit.isLine && one.isCard === unit.isCard && !one.groups.some((group) => unit.groups.includes(group)));
     const { said, block } = unit.savings.find((one) => !/[GXOTN]/.test(shapeOf(one.said).shape.replace(THE_SAME_CUT, 'C')) && !FOR_ALL.test(one.said.toLowerCase()) && isSound(one.said, today, names)) ?? {};
     return isBeside && said ? [{ groups: unit.groups, said: joined(unit.head, said), place: { said, block } }] : [];
   });
@@ -218,6 +257,25 @@ function inOpenedList(seen, pieces, at, { today, names }) {
   });
 }
 
+/** 'Bags that fly free', 'Who gets in free', 'Free admission:'. 'Free guides' are for everybody who can use them. */
+const IS_FREE_LIST = /^[^GXOCPWNT]*\b(?:fly|flies|rides?|enters?|gets? in|(?:is|are) admitted|travels?|goes?|comes? in|visits?|parks?|swims?|skates?|skis?|plays?) F[:?]?$|^(?:always )?F(?: (?:admission|entry|entrance|rides?|fares?|tickets?|checked bags?|bags?))?(?: for)?:?$/;
+/** 'Veterans with ID', 'Up to five checked bags for active-duty military'. */
+const WHO_IN_ROW = /^(?:(?:[a-z0-9-]+ ){1,6}for (?:[a-z-]+ )?)?G\b[^GXOCPFWNT?]*(?:G[^GXOCPFWNT?]*)*$/;
+/** The rows below such a line that name a group. */
+function freeRows(seen, pieces, at, { today }) {
+  const { said, block } = pieces[at];
+  const list = seen.rows[block + 1]?.list;
+  if (!list || seen.rows[block]?.list === list || !IS_FREE_LIST.test(shapeOf(said).shape) || /\b(?:not|never|no longer|nobody)\b|n['’]t\b/i.test(said) || isBadHead(said, today)) return [];
+  const rows = [];
+  for (let to = block + 1; seen.rows[to]?.list === list && rows.length < 20; to++) rows.push(seen.blocks[to]);
+  return rows.flatMap((row) => {
+    const { shape, groups } = shapeOf(row);
+    // Below 'Free', 'Guides for teachers' are things, and only what flies free has somebody it flies for.
+    const isFine = WHO_IN_ROW.test(shape) && (/^G/.test(shape) || !/^(?:always )?f(?:ree)?\b/i.test(said)) && !isAgainst(row, shape) && timeOf(row, dayIn(today)) === 'now';
+    return isFine ? [{ groups: [...new Set(groups)], said: joined(said, row), place: { said, block } }] : [];
+  });
+}
+
 const MAY_BE_ONE = /[$€£%]|free|half|waive|\bsame\b/i;
 /**
  * The offers that a heading and a sentence, or two sentences, say together.
@@ -228,7 +286,7 @@ const MAY_BE_ONE = /[$€£%]|free|half|waive|\bsame\b/i;
 export function offersTogether(seen, about) {
   const pieces = piecesOf(seen);
   return [...sideBySide(seen, pieces, about), ...pieces.flatMap((piece, at) => (MAY_BE_ONE.test(piece.said) ? [
-    ...belowHead(seen, piece, pieces[at + 1], about), ...besideWho(seen, pieces, at, about), ...likeBefore(pieces, at, about), ...waivedBehind(pieces, at, about), ...inOpenedList(seen, pieces, at, about)
+    ...belowHead(seen, pieces, at, about), ...besideWho(seen, pieces, at, about), ...likeBefore(pieces, at, about), ...waivedBehind(pieces, at, about), ...inOpenedList(seen, pieces, at, about), ...freeRows(seen, pieces, at, about)
   ] : []))].filter(({ said }) => said.length <= MOST.said)
     .map((offer) => ({ ...offer, plain: [], isSettled: true, score: 12 - offer.said.length / 60 }));
 }

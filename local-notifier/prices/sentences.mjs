@@ -35,7 +35,9 @@ export { shapeOf };
 const gap = (most) => `(?:,? ${WORD}){0,${most}}?`;
 /** One group or several in a row: 'students, teachers and military families'. */
 const ONE = 'G(?: ?\\([^)CPFNWOXT]*\\))?';
-const FAMILY = '(?:,? (?:and|or|&) (?:their|your) (?:[a-z]+ )?(?:famil(?:y|ies)(?: members)?|spouses?|dependents)|,? (?:and|or|&) (?:eligible )?(?:spouses|dependents))?';
+const KIN = '(?:(?:immediate|eligible|household|accompanying) )?(?:famil(?:y|ies)(?: members?)?|spouses?|partners?|dependents?|children|kids|parents|members|guests?|friends?|caregivers?)';
+/** 'And their spouses, children and parents', 'and up to five family members' come with the group. */
+const FAMILY = `(?:,? (?:and|or|&|plus|with) (?:their|your|one|an?|up to (?:[a-z]+|\\d+)) ${KIN}(?:(?:, (?:and |or )?| and | or | & )${KIN})*(?![a-z])|,? (?:and|or|&) (?:eligible )?(?:spouses|dependents))?`;
 const OTHERS = `(?:,? (?:and|or|&) (?:${WORD} ){0,2}?(?:more|others|employees|workers|staff|personnel|administrators|librarians|(?:recent )?grad(?:uate)?s|alumni)\\b)?`;
 const WHO = `${ONE}(?:${AND}(?:${WORD},? ){0,3}?${ONE})*${FAMILY}${OTHERS}`;
 const PRICE = '[CPF]';
@@ -75,6 +77,8 @@ const WAYS = [
   `(?<who>${WHO})(?:${AMONG}|${THAT})(?: ${IS})* (?<price>C)`,
   // "Riders on Medicaid load value onto their card at half price", "Veterans camp free": whatever they do there
   `(?:^|[.:;!?] )(?:(?!${NO_TAKING} )${WORD} ){0,2}?(?<who>${WHO})(?:${AMONG}|${THAT})(?: ${IS})* (?!${NO_TAKING} )[a-z']+(?: (?:in|up|out|off|down|over|on))?(?<deed>(?:,? ${WORD}){0,9}?),? (?<price>${FREE_HERE})`,
+  // "30% off every class goes to nurses"
+  `(?<price>C)(?<gap>${gap(5)}) (?:goes|go|is given|is extended|extends) to (?<who>(?:${WORD} ){0,3}?${MANY})`,
   // "The same lower price is open to firefighters", "Half Fare is for riders 65 and over"
   `(?<price>[CW]) (?:is|are) (?:(?:also|now|only) )?(?:(?:open|available|offered|extended|good|valid|given) (?:to|for)|for) (?<who>(?:${WORD} ){0,3}?${MANY})`,
   // "Connect Home is available to eligible low-income households for $15 a month"
@@ -152,16 +156,18 @@ const WAYS = [
 ].map((way) => new RegExp(way, 'dg'));
 
 /** Sentences about something else, however much money and however many students they name. */
-const ABOUT_OTHERS = /^(?:join|sign up|register|create an account) (?:for )?F\b|\b(?:(?:card|sign-?up|signing up|joining) is (?:always )?F|donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|(?<!\b(?:an?|minimum) (?:[ab][+-]? |\d\.\d )(?:grade )?)average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) friends?|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?(?! (?:is|are) C)|tuition (?:assistance|reimbursements?|help|payments?|aid|benefits?)|(?<![CWF][^.;]*)tuition(?![^.;]*[CWF])|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
+const ABOUT_OTHERS = /^(?:join|sign up|register|create an account) (?:for )?F\b|\b(?:(?:card|sign-?up|signing up|joining) is (?:always )?F|donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|(?<!\b(?:an?|minimum) (?:[ab][+-]? |\d\.\d )(?:grade )?)average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) (?:friends?|G(?! (?:[a-z]+ )?(?:ids?|cards?|badges?|e-?mails?|status|W|identification)))\b|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?(?! (?:is|are) C)|tuition (?:assistance|reimbursements?|help|payments?|aid|benefits?)|(?<![CWF][^.;]*)tuition(?![^.;]*[CWF])|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
 /** What was, what may come, or what is not. */
 const NOT_SO = /\b(?:used to (?:offer|have|give|get|be|provide)|previously offered|stopped|discontinued|unable|neither|nor|coming soon|in the future|not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|without|exclud\w+|except|ineligible|unavailable|expired?|ended)\b/;
-const NO_HARM = /(?<=[,;.!(–—-] ?|\beverything )(?:(?:but|and|this|offer|these|discounts?|it|some [a-z]+|sale items|alcohol|gift cards) )*(?:is |are )?(?:excludes?|excluding|excluded|except(?: for)?|exclusions|not valid|not combinable|(?:cannot|can't|may not|not) (?:to )?be (?:combined|used|sold|stacked|bought|redeemed|applied))\b[^.;GXOCPF]*|\bdon't (?:pay|worry|wait|miss|forget|shovel)[^.;,!CPF]*[.,!]|\bso (?:we|you) don't have to\b|\bnot (?:the )?[PT]\b|\b(?:if|when) you(?:'re| are)? (?:not|don't|aren't)[.]?$|\bno [a-z]+(?: [a-z]+)? (?:needed|required|necessary)\b|\bwithout (?:it|one|assistance|an? [a-z]+), (?:it's|you pay)|\b(?:not (?:just|only)|no (?:commitment|minimum|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|matter|don't (?:miss|forget|wait|worry)|without (?:insurance|coverage))\b/g;
+const NO_HARM = /\b(?:that|which) (?:is|are) not (?:yet |already )?sold(?: out\b|$)|(?<=[,;.!(–—-] ?|\b(?:everything|anything)(?: [a-z]+){0,5} )(?:(?:but|and|this|offer|these|discounts?|it|some [a-z]+|sale items|alcohol|gift cards) )*(?:is |are )?(?:excludes?|excluding|excluded|except(?: for)?|exclusions|not valid|not combinable|(?:cannot|can't|may not|not) (?:to )?be (?:combined|used|sold|stacked|bought|redeemed|applied))\b[^.;GXOCPF]*|\bdon't (?:pay|worry|wait|miss|forget|shovel)[^.;,!CPF]*[.,!]|\bso (?:we|you) don't have to\b|\bnot (?:the )?[PT]\b|\b(?:if|when) you(?:'re| are)? (?:not|don't|aren't)[.]?$|\bno [a-z]+(?: [a-z]+)? (?:needed|required|necessary)\b|\bwithout (?:it|one|assistance|an? [a-z]+), (?:it's|you pay)|\b(?:not (?:just|only)|no (?:commitment|minimum|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|matter|don't (?:miss|forget|wait|worry)|without (?:insurance|coverage))\b/g;
 /** Somebody else does it, or it is told of them. */
 const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet|how|why|what|where|because|watch) (?:the )?$/;
+/** 'Ask for the military discount', 'open for teachers': here 'for' follows no thing. */
+const IS_NO_THING = /^(?:approved|asks?|asking|apply|applying|look|search|register|up|qualif(?:y|ies)|eligible|available|open|reserved|valid|good|only|just|exclusively|especially|specially|also|now|even)$/;
 /** 'Classes for seniors start at $12' names a class, while 'Tickets for seniors start at $12' has a price for them. */
 const isNameOfAThing = (before) => {
   const thing = /([a-z]+) for (?:the )?$/.exec(before)?.[1];
-  return thing !== undefined && thing !== 'approved' && !SERVICES.test(thing);
+  return thing !== undefined && !IS_NO_THING.test(thing) && !SERVICES.test(thing);
 };
 /** 'Students with a teacher get 20% off' is not for teachers, and 'with a student plan you pay $4' is for students. */
 const WITH_ONE = /(?<!\b(?:anyone|anybody|everyone|those|people) )\b(?:with|of|by) an? $/;
@@ -276,7 +282,7 @@ export const MOST_SENTENCES = 4_000;
 /** So many sentences get a closer look. The fullest of 619 real pages had 35 with a group and something like a price. */
 const MOST_LOOKED = 400;
 /** A quick first look: without a group and a price in it, a sentence needs no second one. */
-const MAY_TELL = [/[$€£%]|without (?:any )?(?:charge|cost)\b|(?:senior|student|child(?:ren['’]s)?|youth|military|veteran) (?:rate|price|fare)|(?:exclusive|preferred|discounted) [a-z ]{5,20} (?:pricing|prices?|rates?|savings)|\d\.\d\d\b|cents|bucks|dollars?|free|\bon us\b|complimentary|discount|half|percent|no cost|fees?\b|pays? no\b|without paying|on the house|credit|waive|reduced|special|lower|savings|nothing|third off|quarter off|tenth off|price of one|for one|get one|exempt|in-(?:state|district|county)|resident|(?:not|n['’]t) (?:have to )?pay/i, new RegExp(`\\.edu\\b|\\bschool (?:e-?mail|address|account)\\b|\\b(?:poverty|median income|(?:state|area) median|income is)\\b|\\byour (?:household|family)\\b|\\b(?:college|university) (?:photo |student )?ids?\\b|\\b(?:${PEOPLE.map(({ words, short }) => (short ? `${words}|${short}` : words)).join('|')})`)];
+const MAY_TELL = [/[$€£%]|without (?:any )?(?:charge|cost)\b|(?:senior|student|child(?:ren['’]s)?|youth|military|veteran) (?:rate|price|fare)|(?:exclusive|preferred|discounted) [a-z ]{5,20} (?:pricing|prices?|rates?|savings)|\d\.\d\d\b|cents|bucks|dollars?|free|\bon us\b|complimentary|discount|half|percent|no (?:cost|charge|cover|admission|tuition|deposits?|dues|fares?|shipping)\b|fees?\b|pays? no\b|without paying|on the house|credit|waive|reduced|special|lower|savings|nothing|(?:third|quarter|fifth|tenth) (?:off|less|cheaper|of (?:the|our|what))|cheaper|waiv|forgiven|refunded|price of one|for one|get one|exempt|in-(?:state|district|county)|resident|(?:not|never|n['’]t) (?:have to )?(?:pay|charge)|reductions?\b/i, new RegExp(`\\.edu\\b|\\bschool (?:e-?mail|address|account)\\b|\\b(?:poverty|median income|(?:state|area) median|income is)\\b|\\byour (?:household|family)\\b|\\b(?:college|university) (?:photo |student )?ids?\\b|\\b(?:${PEOPLE.map(({ words, short }) => (short ? `${words}|${short}` : words)).join('|')})`)];
 /** It is looked at in small letters, which is faster than a pattern for both. */
 const mayName = (text) => MAY_TELL[1].test(text.toLowerCase());
 
@@ -316,7 +322,7 @@ const isPromising = (shape) => shape.includes('G') && (/[CPFNW]/.test(shape) || 
 /** A word for saving right at a group: 'our student discount', 'with student savings', 'a special student rate'. */
 const AT_GROUP = new RegExp(`(?<group>G)(?:'s?)? (?:${WORD} )?(?:W|savings|saver)\\b|\\b(?:special|exclusive|reduced|lower|discounted|preferred|W) (?:for )?(?:${WORD} )?(?<group2>G)`, 'g');
 /** Who has to prove something for a price does not pay what everybody pays. */
-export const HAS_TO_PROVE = /\b(?:qualif(?:ying|ied)|eligible|verif(?:y|ied|ying|ication)|proof of|(?:valid|current) (?:[a-z-]+ ){0,3}(?:id|ids|identification|card|e-?mail)|with (?:(?:an?|your|their) )?(?:[a-z-]+ ){0,2}(?:ids?|identification)|card ?holders?|with (?:an?|your|their) (?:[a-z-]+ ){0,2}(?:badge|lanyard|license))\b|\.edu\b|\b(?:with|show|present|use|using|bring|flash|carry|swipe|scan|got|have|hold|hold up|wear|tap|leave) (?:(?:an?|your|their|valid|current|any) )*(?:[a-z]+ ){0,2}G (?:photo )?(?:ids?|identification|cards?|status|e-?mail|verification|badges?|lanyards?)\b/;
+export const HAS_TO_PROVE = /\b(?:qualif(?:ying|ied)|eligible|verif(?:y|ied|ying|ication)|proof of|(?:valid|current) (?:[a-z-]+ ){0,3}(?:id|ids|identification|card|e-?mail)|with (?:(?:an?|your|their) )?(?:[a-z-]+ ){0,2}(?:ids?|identification)|card ?holders?|with (?:an?|your|their) (?:[a-z-]+ ){0,2}(?:badge|lanyard|license)|with (?:an?|your|their) (?:reduced|discount|half)[- ](?:fare|rate|ride|price)? ?(?:card|pass|permit))\b|\.edu\b|\b(?:with|show|present|use|using|bring|flash|carry|swipe|scan|got|have|hold|hold up|wear|tap|leave) (?:(?:an?|your|their|valid|current|any) )*(?:[a-z]+ ){0,2}G (?:photo )?(?:ids?|identification|cards?|status|e-?mail|verification|badges?|lanyards?)\b/;
 
 /** Who pays less because they get help with money had to prove that to somebody already. */
 const GETS_AID = new RegExp(`\\b(?:receiv(?:e|es|ing)|gets?|getting|uses?|has|have|enrolled in|participat(?:e|es|ing) in|qualif(?:y|ies) for|on|with|show|showing|present|using|use|hold|holds) (?:(?:an?|your|their|valid|active|current) )*${AID}\\b|\\b${AID} (?:ebt )?(?:card|recipient|participant|household|customer|member)`);
@@ -330,7 +336,8 @@ function plainIn(said, { shape, groups }, found) {
   const named = [...shape.matchAll(AT_GROUP)].map(({ index, 0: words }) => groups[count(shape.slice(0, index + words.indexOf('G')), 'G')]);
   const isMore = new Set([...named, ...found.filter(({ price }) => price === 'W').flatMap((one) => one.groups)]);
   const low = said.toLowerCase();
-  const isShown = HAS_TO_PROVE.test(low) || HAS_TO_PROVE.test(shape);
+  // 'The same 10%' is the one of the sentence before.
+  const isShown = HAS_TO_PROVE.test(low) || HAS_TO_PROVE.test(shape) || /\bsame N\b/.test(shape);
   const others = othersIn(said);
   const isLower = new Set(found.filter(({ price }) => /[CF]/.test(price)).flatMap((one) => one.groups));
   return [...new Set(found.flatMap((one) => one.groups))].filter((group) => !isLower.has(group)).flatMap((group) => {

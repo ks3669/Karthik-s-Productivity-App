@@ -23,7 +23,9 @@ const MOST_ROWS = 80;
 const MOST_COLUMNS = 12;
 
 const A_PRICE = '(?:(?:from|only|just|now|at|for) )?[$€£]\\s?\\d[\\d,]*(?:\\.\\d\\d)?(?:\\s?usd)?(?:\\s?\\/\\s?[a-z]+|,? (?:an?|per|each|every|monthly|annually|yearly|weekly|billed|paid|for)\\b[^$€£%]{0,40})?|free(?: (?:admission|entry|of charge))?|no (?:charge|cost)|on the house|complimentary|waived';
-const IS_PRICE = new RegExp(`^(?:${A_PRICE})[.*†]*$`, 'i');
+/** '$10, or $0 with a $1,500 balance': what it costs without more. */
+const OR_ELSE = '(?:,? \\(?(?:or|waived) [^.;:]{3,60})?';
+const IS_PRICE = new RegExp(`^(?:${A_PRICE})${OR_ELSE}[.*†]*$`, 'i');
 /** A label can begin with an age: '60+', '65 to 79'. */
 const AN_AGE = '\\d\\d ?(?:\\+|(?:to|and|or|&|[-–—]) ?(?:\\d|over|older|up|above))';
 /** 'Seniors (60+): $33' has both in one line. */
@@ -86,12 +88,17 @@ const priced = (texts, heads) => texts.flatMap((text, at) => {
 /** 'For students ages 16 to 24. No minimum balance.' without what stands around the people. */
 const whoIn = (text) => (/^(?:for |only for |open to |available to )?([^.]{3,70})(?:\.|$)/i.exec(text ?? '') ?? [])[1];
 const one = (first, second) => (first.length ? first : second);
-/** 'Campus', '$7.50 a month', 'Students with proof of enrollment': the last column says who may have the plan. */
-function entryFor({ cells, block, last }, list, heads) {
-  const who = cells.findIndex((text, at) => at > 0 && text && !priceIn(text) && text.length <= LONGEST && groupsIn(whoIn(text) ?? ''));
-  const own = priced(cells, heads);
-  return who > 0 && own.length === 1 && isLabel(cells[0]) && !shapeOf(cells[0]).groups.length
-    ? [{ label: whoIn(cells[who]), cells: own, said: `${cells[0]}: ${own[0].text}${own[0].head ? ` (${own[0].head.toLowerCase()})` : ''}. ${cells[who]}`, told: cells[who], list, block, last }] : [];
+/** The column that says who may have the plan of a row: 'Students with proof of enrollment' in one row, 'Most people' in another. */
+const columnOfWho = (rows) => (rows[0]?.cells ?? []).findIndex((_, at) => at > 0 && rows.every(({ cells }) => !priceIn(cells[at])) && rows.some(({ cells }) => (cells[at] ?? '').length <= LONGEST && payersIn(whoIn(cells[at]) ?? '')));
+/** 'Campus', '$7.50 a month', 'Students with proof of enrollment': not the name of the plan says who may have it. */
+function entryFor({ cells, block, last }, { list, heads, column }) {
+  const own = column > 0 ? priced(cells, heads) : [];
+  if (!own.length || !isLabel(cells[0]) || (own.length > 1 && !own.every(({ head }) => head))) return [];
+  const who = whoIn(cells[column]) ?? '';
+  const place = { list, block, last };
+  if (!payersIn(who)) return [{ label: cells[0], cells: own, said: written(cells[0], own), ofWhom: who, ...place }];
+  const prices = own.length === 1 ? `${own[0].text}${own[0].head ? ` (${own[0].head.toLowerCase()})` : ''}` : own.map(({ head, text }) => join(head.replace(/:$/, ''), text)).join(', ');
+  return [{ label: who, cells: own, said: `${cells[0]}: ${prices}. ${cells[column]}`, told: cells[column], ...place }];
 }
 
 /** The entries of one table. Who pays stands in front of each row, or on top of each column. */
@@ -100,10 +107,11 @@ function entriesIn({ list, rows }) {
   const [first] = rows;
   const heads = first && isHead(first) ? first.cells : [];
   const body = rows.slice(heads.length ? 1 : 0);
+  const column = columnOfWho(body);
   if (heads.slice(1).some((text) => groupsIn(text))) {
     return heads.flatMap((label, column) => entryFrom(label, body.flatMap(({ cells }, at) => (column && priceIn(cells[column]) ? [{ at, head: cells[0] ?? '', text: cells[column], price: priceIn(cells[column]) }] : [])), { list, block: first.block, last: rows.at(-1).last }));
   }
-  return body.flatMap(({ cells, block, last }) => (cells.length === 1 ? inOneLine(cells[0], { list, block, last }) : one(entryFor({ cells, block, last }, list, heads), entryFrom(cells[0], priced(cells, heads), { list, block, last }))));
+  return body.flatMap(({ cells, block, last }) => (cells.length === 1 ? inOneLine(cells[0], { list, block, last }) : one(entryFor({ cells, block, last }, { list, heads, column }), entryFrom(cells[0], priced(cells, heads), { list, block, last }))));
 }
 
 /** 'Premium Student is $5.99 a month.' is a sentence, and no row with the name 'Premium Student is'. */
@@ -151,12 +159,14 @@ function entriesInCards({ blocks, levels }) {
 
 /** 'Senior Pass' above '$30 for residents age 62 and older.': the price opens the sentence below the name. */
 const OPENS_WITH_PRICE = /^(?:(?:only|just|from) )?([$€£]\s?\d[\d,]*(?:\.\d\d)?|free)\b(?!-)([^.;!?]*)[.!]?$/i;
+/** 'Free', 'Free admission', 'Free with ID', while free shipping below 'Military Discount' can be for all. */
+const FREE_TO_ENTER = /^(?: (?:admission|entry|entrance|access|rides?|fares?|membership|checking))?(?: (?:with|for|to|on|every|all|any|in|at)\b.*)?$/i;
 function inParagraph(label, text = '', place, level) {
   const first = level || text.length > 400 ? '' : sentencesIn(text)[0] ?? '';
-  const [, money, rest] = (first.length <= LONGEST && OPENS_WITH_PRICE.exec(first)) || [];
-  if (!money || !isLabel(label) || label.length > 50) return [];
+  const [, money, rest] = (first.length <= LONGEST && OPENS_WITH_PRICE.exec(first.replace(/\bU\.S\./, 'US'))) || [];
+  if (!money || !isLabel(label) || label.length > 50 || (money.toLowerCase() === 'free' && !FREE_TO_ENTER.test(rest))) return [];
   const { shape, groups } = shapeOf(first);
-  const who = /^P (?:an? [a-z]+ )?(?:for|to) (?:[a-z-]+ ){0,2}G/.test(shape.replace(/^F/, 'P')) && !/[XO]/.test(shape) ? { who: [...new Set(groups)] } : {};
+  const who = /^P (?:an? [a-z]+ )?(?:for|to) (?:[a-z-]+ ){0,2}G|^P\b[^GXOT]* (?:if|when|while|as long as) G/.test(shape.replace(/^F/, 'P')) && !/[XO]/.test(shape) ? { who: [...new Set(groups)] } : {};
   const price = money.toLowerCase() === 'free' ? { money: 0, per: '' } : pricesIn(`${money}${rest}`)[0];
   return [{ label, cells: [{ at: 1, head: '', text: first, price }], said: `${label}: ${first}`, told: first, ...place, ...who }];
 }
@@ -164,7 +174,7 @@ function inParagraph(label, text = '', place, level) {
 /** The words that can stand beside a group in a label. 'Student desk' and 'Senior portraits' are things, and nobody who pays. */
 const BESIDE_GROUP = new Set(`and or other with w valid current photo id ids i.d only super college graduate grad undergraduate school employees staff fire active retired reserve their families family spouses dependents
   plan plans membership memberships member ticket tickets admission pass passes rate rates price prices pricing fare fares discount discounted premium plus pro basic standard individual digital all print monthly annual yearly weekly
-  enrollment enrolment service age employment to driver vehicle one guest day single reduced concession concessions special enrolled active-duty k-12 age ages aged over up older above verified eligible proof of card full-time part-time per month year unlimited access subscription the a for our uniform in service`.split(/\s+/));
+  enrollment enrolment service age employment to driver vehicle one guest day single reduced concession concessions special enrolled active-duty k-12 age ages aged over up older above verified eligible proof of card full-time part-time per month year unlimited access subscription the a for our uniform in service each semester term required needed`.split(/\s+/));
 
 /**
  * The groups of a label that only says who pays, or undefined.
@@ -184,7 +194,7 @@ export function groupsIn(whole, names = []) {
 }
 
 /** Beside a row for other people, more words can stand around a group: 'Reader 65+', 'U.S. military, past or present', 'Students 13 and older with school ID'. */
-const WHO_PAYS = /^(?:[a-z.'-]+ ){0,2}G(?:(?:,| \(| with\b| who\b| age| \d| and\b| or\b| &|\/).*)?$/;
+const WHO_PAYS = /^(?:[a-z.'-]+ ){0,2}G(?:(?:,| \(| with\b| who\b| age| of any age\b| \d| and\b| or\b| &|\/).*)?$/;
 const IS_COLLEGE = /^college (?:players?|golfers?|skiers?|riders?|visitors?|guests?|members?|readers?|adults?|climbers?|swimmers?|runners?)\b/i;
 function payersIn(label, names) {
   if (IS_COLLEGE.test(label)) return ['students'];
@@ -231,6 +241,8 @@ function whoPays(entry, all, names) {
   return { strict, beside, groups: strict ?? beside ?? payersIn(entry.label, names) };
 }
 
+/** 'Most people', 'People who keep more in checking': who an ordinary plan is for. */
+const IS_MOST = /^(?:most|all|any|other) (?:people|customers|members|adults|drivers)\b|^(?:people|customers|members|adults|anyone) who\b/i;
 /** What the other rows say together. One that is as low is enough to doubt it. */
 export function besideRows(entry, all, names) {
   const verdictOf = (rows) => {
@@ -238,7 +250,7 @@ export function besideRows(entry, all, names) {
     return said.includes('no less') ? 'no less' : said[0];
   };
   const beside = all.filter((one) => one !== entry && one.list === entry.list && !one.who && !labelOf(one).isOfGroup);
-  const others = verdictOf(beside.filter(({ label }) => isForOthers(label)));
+  const others = verdictOf(beside.filter(({ label, ofWhom }) => isForOthers(ofWhom || label) || IS_MOST.test(ofWhom ?? '')));
   if (others) return others;
   const { bare, isOfGroup } = labelOf(entry);
   const same = isOfGroup && bare ? verdictOf(beside.filter((one) => labelOf(one).bare === bare)) : undefined;
@@ -289,7 +301,7 @@ function entriesInPairs({ blocks, levels, rows }) {
 export const entriesOf = (seen) => [...tablesOf(seen).flatMap(entriesIn), ...entriesInLines(seen), ...entriesInCards(seen), ...entriesInPairs(seen)];
 
 /** What is paid only when something went wrong, or what people spend, is no price: 'Late fees', 'Deposit', 'What people spend'. */
-const IS_NO_PRICE_LIST = /\b(?:late|lost|fines?|penalt(?:y|ies)|deposits?|replacements?|spend(?:s|ing)?|average|(?<!\b(?:your|any|every|a) )budgets?|(?<!\b(?:low|lower|limited|fixed|by)[- ])incomes?(?![- ](?:based|qualified|eligible|restricted|guidelines|limits))|earn\w*|salar\w+|wages?|pay (?:rates?|scale|range)|we pay|limits?|stipends?|scholarships?|awards?|grants?|loans?|surveys?|stat(?:s|istics))\b/i;
+const IS_NO_PRICE_LIST = /\b(?:late|lost|fines?|penalt(?:y|ies)|deposits?|replacements?|spend(?:s|ing)?|average|(?<!\b(?:your|any|every|a|small|tight|tiny|student|low|right|family) )budgets?|(?<!\b(?:low|lower|limited|fixed|by)[- ])incomes?(?![- ](?:based|qualified|eligible|restricted|guidelines|limits))|earn\w*|salar\w+|wages?|pay (?:rates?|scale|range)|we pay|limits?|stipends?|scholarships?|awards?|grants?|loans?|surveys?|stat(?:s|istics))\b/i;
 /** False below a heading, or on a page, where money is something else than the price of what is sold. */
 export const isOfPrices = (seen, block) => ![...headsAbove(seen, block), seen.title].some((text) => text.length < 100 && IS_NO_PRICE_LIST.test(text));
 /** 'Nurses' and '$80 an hour' is what they earn. And a price for next summer is none of today. */
@@ -340,12 +352,12 @@ function cutsInRows(seen, { names, today }) {
     const all = rows.slice(heads.length ? 1 : 0).flatMap(({ cells, block, last }) => {
       const at = cells.findIndex((text, column) => column > 0 && cutIn(text, heads[column] ?? '', { names, day }));
       // 'Warm Home Rate', 'Households that receive SNAP', '30% off delivery charges': the middle one says who.
-      const who = at > 0 && !groupsIn(cells[0], names) ? cells.findIndex((text, column) => column > 0 && column !== at && text && text.length <= LONGEST && groupsIn(whoIn(text) ?? '', names)) : 0;
+      const who = at > 0 ? cells.findIndex((text, column) => column > 0 && column !== at && text && text.length <= LONGEST && payersIn(whoIn(text) ?? '', names)) : 0;
       return at > 0 && isLabel(cells[0]) ? [{ label: cells[0], who: who > 0 ? cells[who] : undefined, text: cells[at], cut: cutIn(cells[at], heads[at] ?? '', { names, day }), block, last }] : [];
     });
     const ofOthers = all.filter(({ label }) => isForOthers(label) || /O/.test(shapeOf(label).shape)).flatMap(({ cut }) => cut);
     return all.flatMap(({ label, who, text, cut, block, last }) => {
-      const groups = groupsIn(who ? whoIn(who) : label, names);
+      const groups = who ? payersIn(whoIn(who), names) : groupsIn(label, names);
       const said = `${label.replace(/:$/, '')}: ${who ? `${who}: ` : ''}${text}`;
       if (!groups || !isAge(label, [heads[0] ?? '', ...rows.map(({ cells }) => cells[0] ?? '')]) || !isOfPrices(seen, block) || said.length > MOST.said || timeOf(label, day) !== 'now' || besideOthers(cut, ofOthers) === 'no less') return [];
       return [{ groups, said, plain: [], isSettled: true, ...(who && IS_PROGRAM_NAME.test(label) && { told: `${who}: ${text}` }), score: 28 + Math.min(groups.length, 3) - said.length / 60, place: { said, block, last, isRow: true, list } }];

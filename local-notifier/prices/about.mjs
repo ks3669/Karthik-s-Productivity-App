@@ -24,7 +24,7 @@ const LOWER = '(?:W|C|offers?|deals?|pricing|prices?|rates?|savings|specials?)';
 const IS_ABOUT = new RegExp(`\\bG(?:['’]s?)? ${LOWER}\\b|\\b${LOWER} (?:for|to) (?:(?:all|our|eligible|active|verified) )?G`);
 
 /** What everybody can have, also on a page about a group: a trial, a first order, a yearly plan, a gift. */
-const FOR_ALL = /\b(?:trials?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code)\b/i;
+const FOR_ALL = /\b(?:trials?|newsletters?|e-?mails?|inbox|sms|texts?|first (?:order|purchase|box)|refer\w*|gifts?|sales?|clearance|black friday|cyber monday|holidays?|annual(?:ly)? (?:plan|billing|payment)|billed|yearly plan|bundles?|bundled|when you (?:pay|buy|spend|order)|regular(?:ly)?|normally|originally|was|then|after|code|no (?:id|proof|verification|documents?|papers?) (?:is |are )?(?:needed|required|necessary)|for (?:all|everyone|everybody|anyone)(?=[.!,;]|$))\b|\bfor all[.!]?$/i;
 
 const percentsIn = (text) => [...text.matchAll(/(\d{1,3}(?:\.\d{1,2})?) ?(?:%|percent\b)/gi)].map(([, number]) => Number(number));
 

@@ -70,6 +70,32 @@ const PAIRS = {
     ['Students save big with Lumora: 50% off every plan.', 'Students save big with Lumora: 50% off for everyone.'],
     ['Students can pause, cancel or switch anytime and still get 50% off.', 'Students can pause, cancel or switch anytime and everyone can get 50% off.'],
     ['Lumora Student: all of Premium, half the price.', 'Hire a student: all of the work, half the price.']
+  ],
+  'what need not be paid': [
+    ['Veterans never pay a cover charge at Lumora.', 'Members never pay a cover charge at Lumora.'],
+    ['Seniors pay a quarter of the usual price.', 'Seniors pay the usual price.'],
+    ['The monthly fee drops to $30 for students.', 'The monthly fee rises to $30 for students.'],
+    ['We waive the joining fee for teachers.', 'We never waive the joining fee for teachers.'],
+    ['Reduced tuition is open to teachers.', 'Reduced class sizes are open to teachers.'],
+    ['Students ride for half fare.', 'Students ride for a full fare.'],
+    ['There is a 15% reduction for seniors on every ticket.', 'There is a 15% reduction in noise for seniors.']
+  ],
+  'who is meant': [
+    ['Save 15% when you bring your student ID.', 'Save 15% when you bring a student.'],
+    ['Anyone on active duty gets 20% off.', 'Anyone on our mailing list gets 20% off.'],
+    ['National Guard and Reserve members save 10%.', 'National Park and Reserve visitors save 10%.'],
+    ['Ask for the military discount and save 10% on your order.', 'Ask for the manager and save 10% on your order.'],
+    ['The Senior Saver plan is $5 off each month for guests 65 and over.', 'The Junior Saver plan is $5 off each month for guests under 12.']
+  ],
+  'what is not taken back': [
+    ['Students get 20% off any show that is not sold out.', 'Students get 20% off, but it is sold out.'],
+    ['Veterans get 10% off everything in the store except sale items.', 'Veterans get 10% off nothing in the store except sale items.'],
+    ['Our hourly rate is 20% off for seniors.', 'Our hourly rate is the same for seniors.'],
+    ['Students get 20% off all storage units.', 'Students fill 20% of all storage units.'],
+    ['Military guests pay 15% less than the nightly rate.', 'Military guests pay 15% more than the nightly rate.'],
+    ['Visit us at no charge with a VA card.', 'Visit us at no charge with a friend.'],
+    ['Students pay $30 a month with AutoPay instead of $45.', 'Students get $10 off with AutoPay.'],
+    ['Free rush tickets are offered to students an hour before the show.', 'Doors open to students an hour before the show.']
   ]
 };
 

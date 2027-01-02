@@ -40,14 +40,16 @@ export function payNoLess(marks) {
 }
 
 /** Numbers that are no lower price: nothing off, more than all of it, or a number that the page does not show clearly. */
-const NONSENSE = /\bsav(?:e|es|ing) (?:up to )?\d+(?:%| percent) of (?!(?:the|their|your|our|all|an?|full|regular|list|retail|every)\b)|(?<![\d.,])0+(?:\.0+)? ?(?:%|percent\b)|(?<![\d.,])(?:[2-9]\d\d|1[1-9]\d|10[1-9]|\d{4,})(?:\.\d+)? ?%(?! of (?:the )?(?:federal |area |state )?(?:poverty|median))|\d%\d|\ufffc|[$€£]\s?0(?:\.00?)?(?![\d.]*\d)(?! (?:[a-z-]+ )?(?:enrol|regist|fees?\b|sign|join|activation|down\b|admission|deposit|delivery|shipping|initiation|application|tuition))/i;
+const NONSENSE = /\bsav(?:e|es|ing) (?:up to )?\d+(?:%| percent) of (?!(?:the|their|your|our|all|an?|full|regular|list|retail|every)\b)|(?<![\d.,])0+(?:\.0+)? ?(?:%|percent\b)|(?<![\d.,])(?:[2-9]\d\d|1[1-9]\d|10[1-9]|\d{4,})(?:\.\d+)? ?%(?! of (?:the )?(?:federal |area |state )?(?:poverty|median))|\d%\d|\ufffc|[$€£]\s?0(?:\.00?)?(?![\d.]*\d)(?!,? (?:[a-z-]+ )?(?:enrol|regist|fees?\b|sign|join|activation|down\b|for (?:verified |eligible |all |every )?(?:students?|teachers?|military|veterans?|seniors?|nurses?|educators?|first responders?)|admission|deposit|delivery|shipping|initiation|application|tuition))/i;
 /** 'Students pay $5 more.' */
 const MORE = /\bP more\b|\b(?:extra|additional|another) P\b|\bP (?:extra|surcharge|on top)\b|\bpays? (?:full|the (?:same|full|regular|usual|normal))\b(?! price[^.]*\bbut\b)|\bthe same (?:price |rate )?as\b/;
 
 /** What is compared with: 'than adults' and 'compared to the regular price' say that others pay more. */
 const WITH_A_PRICE = "(?:(?:the|our|an?|what|your) )*(?:[OTPGCFN]\\b|\\d|adults?|regular|standard|full|normal|usual|general|individual|list|retail|original|non-|public|ordinary|walk-up|published|posted|sticker|single|dinner|four monthly|monthly|everyone|everybody|other (?:customers|people|guests|members))";
+/** 'The nightly rate', 'our base fare'. 'The average price' can be that of others. */
+const OUR_PRICE = '(?:the|our|your) (?!average|national|competit|market|typical)(?:[a-z-]+ ){0,2}(?:rates?|prices?|fares?|fees?|tickets?|admission)\\b';
 /** 'Students save 30% compared to campus bookstores' is the saving of everybody who buys here and not there. */
-const THAN_ELSEWHERE = new RegExp(`\\bcompared (?:to|with) (?!${WITH_A_PRICE})|\\bC (?:more |less )?than (?!${WITH_A_PRICE})`);
+const THAN_ELSEWHERE = new RegExp(`\\bcompared (?:to|with) (?!${WITH_A_PRICE}|${OUR_PRICE})|\\bC (?:more |less )?than (?!${WITH_A_PRICE}|${OUR_PRICE})`);
 
 export const isNoLess = (said, shape) => NONSENSE.test(said) || MORE.test(shape) || THAN_ELSEWHERE.test(shape);
 
@@ -55,13 +57,17 @@ export const isNoLess = (said, shape) => NONSENSE.test(said) || MORE.test(shape)
  * What others pay, read from a piece of text that stands beside an offer: 'Adults pay $12.', 'Regular price: $12',
  * 'instead of $12', 'Everyone else gets 10% off.'
  *
- * @typedef {{ money?: number, per?: string, percent?: number }} Price  `per` is 'month', 'year' and the like, or ''.
+ * @typedef {{ money?: number, per?: string, percent?: number }} Price  `per` is 'month', 'year' and the like, 'once' for a fee like '$0 enrollment', or ''.
  */
 const PER = { mo: 'month', month: 'month', monthly: 'month', yr: 'year', year: 'year', annual: 'year', annually: 'year', yearly: 'year', wk: 'week', week: 'week', weekly: 'week', day: 'day', daily: 'day', hour: 'hour', hr: 'hour' };
 const A_PRICE = /[$€£]\s?(\d[\d,]*(?:\.\d{1,2})?)(?:\s?usd)?(?:\s?\/\s?|\s(?:(?:per|an?|each|every|billed|paid)\s)?)?([a-z]+|\d{1,2} (?:weeks|months)\b)?|(\d{1,3}(?:\.\d+)?)\s?%/gi;
 /** 'Every 4 weeks' is a time of its own, and '12 months' are a year. */
 const periodOf = (per) => (/^\d/.test(per) ? { '12 months': 'year', '1 months': 'month', '52 weeks': 'year' }[per] ?? per : Object.hasOwn(PER, per) ? PER[per] : '');
 const priceOf = ([, money, per = '', percent]) => (money === undefined ? { percent: Number(percent) } : { money: Number(money.replaceAll(',', '')), per: periodOf(per.toLowerCase()) });
+/** What somebody pays once, and no price for a month or a visit. */
+const FEE = '(?:enrol?lment|joining|initiation|activation|set-?up|sign-?up|start-?up|registration|application|installation|processing|booking)(?: fees?| costs?)?';
+const IS_FEE = { before: new RegExp(`\\b${FEE}(?: (?:is|are|of|for|only|just))*:? ?$`), behind: new RegExp(`^ ?${FEE}\\b`) };
+const feeOr = (price, lead, behind) => (price.money !== undefined && (IS_FEE.before.test(lead) || IS_FEE.behind.test(behind)) ? { ...price, per: 'once' } : price);
 /** The prices and percentages in some words, in their order. @returns {Price[]} */
 export const pricesIn = (words) => [...inDigits(words).matchAll(A_PRICE)].map(priceOf);
 
@@ -87,6 +93,13 @@ const INSTEAD = /\b(?:instead of|compared (?:to|with)|rather than|normally|regul
 /** 'Everybody who pays by bank saves $10' is no price of anybody. */
 const IS_SAVED = { before: /\bsav(?:e|es|ing|ings)(?: (?:of|up to|an?|extra|another|over))* ?$/, after: /^ ?(?:off|less|cheaper|back|credit|discount|in savings)\b/ };
 
+/** The same prices of a group, where each that is a fee in its sentence says so: 'Students pay a $5 enrollment fee.' */
+export function withFees(prices, said) {
+  const low = inDigits(said).toLowerCase();
+  const fees = [...low.matchAll(A_PRICE)].filter(({ 0: words, index }) => feeOr({ money: 0 }, low.slice(0, index), low.slice(index + words.trimEnd().length)).per).map((price) => priceOf(price).money);
+  return prices.map((price) => (fees.includes(price.money) ? { ...price, per: 'once' } : price));
+}
+
 /** @returns {Price[]} */
 export function othersIn(text) {
   const low = inDigits(text).toLowerCase().replace(/[’‘]/g, "'");
@@ -105,7 +118,7 @@ export function othersIn(text) {
     const isBehind = theirs !== undefined && (next === low.length || /[,;.)\n]/.test(behind.slice(theirs.length)));
     const isSaved = price[1] !== undefined && (IS_SAVED.before.test(lead) || IS_SAVED.after.test(behind));
     const isDown = COMES_DOWN.lead.test(lead) && COMES_DOWN.behind.test(behind);
-    if (!isSaved && (OTHER.test(lead) || INSTEAD.test(lead) || isBehind || IS_WORTH.test(behind) || isDown || (next < low.length && IS_REDUCED.test(behind)))) found.push(priceOf(price));
+    if (!isSaved && (OTHER.test(lead) || INSTEAD.test(lead) || isBehind || IS_WORTH.test(behind) || isDown || (next < low.length && IS_REDUCED.test(behind)))) found.push(feeOr(priceOf(price), lead, behind));
     from = isBehind ? end + theirs.length : end;
   }
   return found;
@@ -131,6 +144,9 @@ export function rowsOfOthers(blocks) {
     return /[$€£]|\bfree\b/i.test(line) || !IS_PRICE_ALONE.test(next) ? line : `${line} ${next}`;
   })).filter(Boolean);
 }
+
+/** True for two prices that are the same number of the same kind. */
+export const isSamePrice = (one, other) => isAlike(one, other) && one.money === other.money && one.percent === other.percent;
 
 /** What is sold under the same name everywhere on a page. A class or a room has many prices, and tells nothing. */
 const THING = '(?:(?:annual|season|monthly|weekly|day|yearly|guest|punch|lift|one-day|single-day|resident) (?:pass|ticket|permit|membership|card)|(?:(?:vehicle|general|single|day) )?(?:entry|admission)|parking|(?:single )?ride|membership|share|enrollment|registration)';

@@ -70,6 +70,28 @@ describe('what the front page leads to', () => {
   });
 });
 
+/** Real front pages have 15 to 40 links, and a look has eight pages. */
+describe('the order on a front page with many links', () => {
+  const many = Array.from({ length: 20 }, (_, at) => [`/lamps/${at}`, `Lamp ${at}`]);
+  const order = (...links) => {
+    const found = linksIn({ links: [...many, ...links].map(([href, words]) => ({ href, words })) }, FRONT, true);
+    return inOrder([...found, ...guessesFor([FRONT], found)], new Set()).map(({ url }) => url.replace('https://www.fernwood.example', ''));
+  };
+  it('has the answers to usual questions first, and the help after the best guesses', () => {
+    expect(order(['/help', 'Help'], ['/faq', 'FAQ']).slice(0, 4)).toEqual(['/faq', '/student', '/military', '/help']);
+  });
+  it('has the pages of a trade behind the best guesses, and each takes the place of a weak one', () => {
+    expect(order(['/loans', 'Personal loans'], ['/auto', 'Auto'])).toEqual(['/student', '/military', '/students', '/discounts', '/pricing', '/loans', '/auto', '/education']);
+  });
+  it('lets no more than three pages of a trade go before the last guess', () => {
+    expect(order(['/loans', 'Loans'], ['/auto', 'Auto'], ['/mortgages', 'Mortgages'], ['/classes', 'Classes']).slice(-2)).toEqual(['/education', '/classes']);
+  });
+  it.each([['Zoo for Everyone', 'Zoo for children'], ['Fernwood Connect', "Let's connect"], ['Save', 'Save your work'], ['Coupons', 'Coupling']])('has "%s" before all guesses, and "%s" nowhere', (words, others) => {
+    expect(order(['/p/1', words])[0]).toBe('/p/1');
+    expect(order(['/p/1', others])).not.toContain('/p/1');
+  });
+});
+
 describe('pages that are guessed', () => {
   const paths = (picks) => picks.map(({ url }) => url);
 

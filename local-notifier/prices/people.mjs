@@ -58,6 +58,7 @@ const MORE_PEOPLE = {
     `(?:home health|nurses?'?) aides?|(?:medical|hospital|dental|surgical) (?:residents|assistants|hygienists|techs|technicians|teams?|crews?|volunteers)`,
     `(?:physician|dental|medical|nursing|certified nursing) assistants|(?:respiratory|physical|occupational|speech|radiation) therapists`,
     `(?:scrub|surgical|x-ray|radiology|pharmacy|lab|laboratory|er) tech(?:nician)?s|clinicians|surgeons|midwives|phlebotomists|dentists|veterinarians(?= and nurses)`,
+    `(?:anyone|anybody|those|everyone|everybody|people|all)(?: else)? (?:with|who (?:has|have|wears?|carries|carry|shows?)) an? (?:medical|health ?care|hospital|clinic) (?:id|badge|license)`,
     `(?:medical|health ?care) (?:community|field|heroes|professions?|industry)`
   ].join('|'),
   students: [
@@ -71,7 +72,7 @@ const MORE_PEOPLE = {
     `(?:high school|college|university|trade school)(?: (?:and|or|&) (?:high school|college|university|trade school))? kids|collegians|pupils|apprentices`,
     `(?:phd|doctoral|degree) candidates`,
     `(?:anyone|anybody|those|everyone|people|adults|members|customers|guests) (?:who (?:is|are) )?(?:currently )?(?:enrolled (?:at|in) (?:an? )?(?:[a-z-]+ ){0,3}?(?:schools?|colleges?|universit(?:y|ies)|programs?)|(?:studying|going to (?:school|college)))`,
-    `(?<=\\b(?:if|when|while|as long as) )you(?:'re| are) (?:still |currently )?(?:enrolled|studying|in) (?:full[- ]time |part[- ]time )?(?:(?:at|in) )?(?:an? )?(?:[a-z-]+ ){0,2}?(?:high school|school|college|university)`
+    `(?<=\\b(?:if|when|while|as long as) )you(?:'re| are) (?:still |currently )?(?:enrolled|studying|in) (?:full[- ]time |part[- ]time )?(?:(?:at|in) )?(?:an? )?(?:[a-z.-]+ ){0,2}?(?:high school|school|college|university)(?: or (?:college|university|trade school))?`
   ].join('|'),
   teachers: [
     `(?:teacher|educator) (?:${CUSTOMERS})|(?:day ?care|child ?care|preschool|pre-k|early childhood) (?:workers|providers|professionals|staff|employees|educators)`,
@@ -94,10 +95,13 @@ const MORE_PEOPLE = {
     `(?:military|veteran) (?:${CUSTOMERS})|our troops|va (?:id )?card ?holders|(?:va|veterans?)(?= (?:id )?cards?\\b)|uniformed (?:service )?(?:members|personnel)`,
     `(?:anyone|anybody|those|people|families) (?:who (?:are |is )?)?stationed (?:at|on|in) [a-z]+(?: [a-z]+)?|(?:rotc )?(?:cadets|midshipmen)|rotc (?:members|students)`,
     `(?:vfw|american legion|amvets|dav) members|(?<=\\byou(?:'re| are) an? )vet(?![a-z])`,
+    `(?<=\\b(?:if|when) )you (?:serve(?:d)?|are serving) or (?:have )?(?:serve|served)(?! (?:food|meals|drinks|alcohol|on|as))`,
     `(?<=\\b(?:if|when) )you(?:'ve| have)? served(?=,|[.?!]| (?:our|this|your|the) (?:country|nation))|uniformed services (?:members|personnel)`,
     `purple heart (?:recipients|plates|holders)|dd-?214s?|va-eligible [a-z]+|(?:military|deployment|pcs) orders(?! of)`,
     `(?:men and women|those|anyone|people) in (?:military )?uniform`,
+    `(?:anyone|anybody|those|everyone|people|members|folks)(?: who (?:is|are))?(?: currently| still)? on active duty`,
     `(?<=\\b(?:verify|confirm|show proof of|for) )(?:your|their) (?:military )?service(?= (?:through|with|by|online|to|at))`,
+    `(?:members of the )?(?:national )?guard (?:and|or|&) reserves?(?: (?:members|personnel|component|famil(?:y|ies)))?(?= (?:get|save|receive|enjoy|pay|can|may|are|ride|take|members?)\\b|[,.:;)]|$)`,
     `(?:${BOTH}|${SERVES}|deployed |enlisted |disabled |combat |wounded )*(?:soldiers|sailors|airmen|marines|guardsmen|coasties|wounded warriors|vets|servicepeople|(?:army|navy|air force|marine corps|coast guard|space force|national guard)(?:(?:(?:, (?:and |or )?| and | or |, & | & )(?:army|navy|air force|marine corps|coast guard|space force|national guard))+(?: (?:members|personnel|veterans|famil(?:y|ies)))?| (?:members|personnel|veterans|famil(?:y|ies))))`,
     `(?:anyone|anybody|those|everyone|people|folks|all|men and women) (?:who|that) (?:currently |once |ever |proudly )*(?:serve|serves|served|have served|has served|are serving|is serving|(?:has |have )?(?:worn|wore|wears?) (?:the|a|our) (?:nation's |country's )?uniform)(?! (?:on|as|at|with|food|meals|drinks|lunch|dinner|your|this|these|their|more|customers|others|alcohol|[a-z]+ (?:food|meals)))(?: (?:our|this|their|the) (?:country|nation|community|flag))?`,
     `(?:those|anyone|everyone) (?:now |currently |actively )?serving(?! (?:on|as|at|food|meals|alcohol|drinks))|(?:ex|former)[- ]military`,

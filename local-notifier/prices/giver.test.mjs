@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shownOn } from './madeUp/html.mjs';
 import { offersOf, page, saidOn, shows } from './madeUp/lumora.mjs';
 
 /** Lumora's page also names Rivalo, which is another made-up company. What Rivalo gives is no offer of Lumora. */
@@ -73,4 +74,21 @@ describe('who gives, when the sentence begins with another word', () => {
     expect(await saidOn(`<p>${ours}</p>`)).toEqual([ours]);
     expect(await saidOn(`<p>${theirs}</p>`)).toEqual([]);
   });
+});
+
+describe('a company with the name of a newspaper', () => {
+  const SAID = 'Students get 10% off every frame.';
+  const post = (...words) => shownOn(`<h1>Offers</h1><p>${SAID}</p>`, { front: 'Fernwood Post', host: 'fernwoodpost.example', home: `<h1>Fernwood Post</h1>${words.map((one, at) => `<a href="/p/${at}">${one}</a>`).join('')}` });
+  it('is a shop when its many links name no news', async () => {
+    expect(await post('Frames', 'Lamps', 'Chairs', 'Tables', 'Rugs', 'Mirrors', 'Visit')).toEqual([`students: ${SAID}`]);
+  });
+  it('is a newspaper when they do, or when there are too few to tell', async () => {
+    expect(await post('Frames', 'Lamps', 'Chairs', 'Tables', 'Rugs', 'Politics', 'Opinion')).toEqual([]);
+    expect(await post('Frames')).toEqual([]);
+  });
+});
+
+it('a program of our own gives what we give, and that of another company does not', async () => {
+  expect(await shows('Through our Lumora Bridge program, SNAP members pay half price.')).toBe(true);
+  expect(await shows('Through the Rivalo Bridge program, SNAP members pay half price.')).toBe(false);
 });

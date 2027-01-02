@@ -13,7 +13,7 @@ import { IS_HOME, isSound, joined, piecesOf } from './together.mjs';
  */
 
 /** 'Who is eligible', 'Who can verify?', 'Eligible professions'. */
-const SAYS_WHO = /^(?:who(?:['’]s| is| can| may| qualifies| gets| we| does)\b|who\??$|eligib(?:le|ility)\b|qualif(?:y|ying|ied|ications?)\b|(?:are|do) you (?:eligible|qualif)|(?:you )?(?:can|may) (?:join|qualify|verify|apply|sign up|enrol?l|get (?:it|this)|be approved|(?:shop|buy|save) here)\b|available (?:to|for)\b|open to\b|.{0,60}\b(?:is|are) (?:available|open|offered) to:?$|.{0,60}\b(?:eligible|following|these) (?:groups|professions|people|members|customers|communities)\b.{0,30}$)/i;
+const SAYS_WHO = /^(?:who (?:it|this|that|the [a-z]+) (?:is|are) (?:meant )?for\b|who(?:['’]s| is| can| may| qualifies| gets| we| does)\b|who\??$|eligib(?:le|ility)\b|qualif(?:y|ying|ied|ications?)\b|(?:are|do) you (?:eligible|qualif)|(?:you )?(?:can|may) (?:join|qualify|verify|apply|sign up|enrol?l|get (?:it|this)|be approved|(?:shop|buy|save) here)\b|available (?:to|for)\b|open to\b|.{0,60}\b(?:is|are) (?:available|open|offered) to:?$|.{0,60}\b(?:eligible|following|these) (?:groups|professions|people|members|customers|communities)\b.{0,30}$)/i;
 /** For work, for a prize or for a loan, somebody is eligible as well. */
 const IS_OTHER_MATTER = /\b(?:scholarships?|grants?|jobs?|careers?|positions?|contests?|sweepstakes?|loans?|awards?|volunteer (?:programs?|opportunit\w+|positions?)|interns?|not|no longer|never)\b|n['’]t\b/i;
 /** What the page calls itself: only on a page about such a program the saving belongs to those in the list. */
