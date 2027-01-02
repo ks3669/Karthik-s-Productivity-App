@@ -20,10 +20,10 @@ export const LIMITS = {
   // Looks that run at the same moment: altogether, because each can hold several pages in memory, and for one sender,
   // so that nobody fills all places with slow ones.
   atOnce: { all: 10, sender: 2 },
-  // Requests to one host, by all looks together: about three full looks, because being sent on counts too. Otherwise somebody could send many names that
-  // lead to one site, or own a site that sends us on to somebody else's.
-  // One sender may use only a part of them, or one alone could switch the look off for a company.
-  host: { most: 60, ofSender: 20, ms: 10 * MINUTE },
+  // Requests to one website, by all looks together. Otherwise somebody could send many names that lead to one site, or
+  // own a site that sends us on to somebody else's. One sender may use only a part of them, or one alone could switch
+  // the look off for a company. That part must be as large as what one look may ask, or an honest look would end here.
+  host: { most: 60, ofSender: 30, ms: 10 * MINUTE },
   kept: { most: 300, ms: 10 * MINUTE }
 };
 const SWEEP_MS = 10 * MINUTE;

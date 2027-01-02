@@ -78,13 +78,13 @@ it('lets one website be asked 60 times in 10 minutes, with and without www', () 
   expect(mayAsk('shop.example', START + 10 * MINUTE, 'ben')).toBe(true);
 });
 
-it('lets one sender use only 20 of them, so nobody can switch the look off for a company', () => {
+it('lets one sender use only 30 of them, so nobody can switch the look off for a company', () => {
   const mayAsk = makeHostLimit();
-  expect(times(20, () => mayAsk('shop.example', START, 'ann')).every(Boolean)).toBe(true);
+  expect(times(30, () => mayAsk('shop.example', START, 'ann')).every(Boolean)).toBe(true);
   expect(times(100, () => mayAsk('shop.example', START, 'ann')).some(Boolean)).toBe(false);
   expect(mayAsk('other.example', START, 'ann')).toBe(true);
-  // What was refused is not counted, so the others still have their 40.
-  expect(times(40, (at) => mayAsk('shop.example', START, `sender ${at % 2}`)).every(Boolean)).toBe(true);
+  // What was refused is not counted, so the others still have their 30.
+  expect(times(30, (at) => mayAsk('shop.example', START, `sender ${at % 2}`)).every(Boolean)).toBe(true);
   expect(mayAsk('shop.example', START, 'ben')).toBe(false);
   expect(mayAsk('shop.example', START + 10 * MINUTE, 'ann')).toBe(true);
 });

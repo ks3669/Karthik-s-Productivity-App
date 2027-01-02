@@ -165,7 +165,7 @@ describe('one look', () => {
     expect(fetching.get).toHaveBeenCalledTimes(1);
   });
 
-  it('sends 20 requests at most, and being sent on counts too', async () => {
+  it('sends 30 requests at most, and being sent on counts too', async () => {
     let sent = 0;
     fetching.get.mockImplementation(async (url, { mayAsk }) => {
       for (let hop = 0; hop < 4; hop += 1) {
@@ -179,7 +179,27 @@ describe('one look', () => {
       return nothing;
     });
     expect((await ask('Lingopath')).status).toBe(200);
-    expect(sent).toBe(20);
+    expect(sent).toBe(30);
+  });
+
+  it('may use all of its requests on one website, also as the first look of a sender', async () => {
+    // Twelve pages, and the site sends every address on once: an honest look that needs 24 requests. Then one of all 30.
+    for (const [name, hops, calls] of [['Lingopath', 2, 12], ['Tunehaven', 3, 10]]) {
+      const pages = [];
+      fetching.get.mockImplementation(async (url, { mayAsk }) => {
+        for (let hop = 0; hop < hops; hop += 1) if (!mayAsk(new URL(url).hostname)) return { status: 0, url, type: '', text: '' };
+        return page(url);
+      });
+      reader.lookFor.mockReset().mockImplementation(async (_, { get }) => {
+        for (let at = 0; at < calls; at += 1) pages.push((await get(`https://${name.toLowerCase()}.example/${at}`)).status);
+        return nothing;
+      });
+      expect((await ask(name)).status).toBe(200);
+      expect(pages).toEqual(Array(calls).fill(200));
+      // And it is kept.
+      expect((await ask(name)).status).toBe(200);
+      expect(reader.lookFor).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('goes to 6 hosts at most, and may still ask those again', async () => {
@@ -310,7 +330,7 @@ describe('the limits', () => {
     expect((await ask('One more', { from: '203.0.113.1' })).status).toBe(200);
   });
 
-  it('let one website be asked 60 times in 10 minutes, and 20 times by one sender, whatever names lead to it', async () => {
+  it('let one website be asked 60 times in 10 minutes, and 30 times by one sender, whatever names lead to it', async () => {
     let reached = 0;
     fetching.get.mockImplementation(async (url, { mayAsk }) => {
       if (!mayAsk(new URL(url).hostname)) return { status: 0, url, type: '', text: '' };
@@ -321,9 +341,9 @@ describe('the limits', () => {
       await Promise.all(Array.from({ length: 10 }, (__, at) => get(`https://victim.example/${at}`)));
       return nothing;
     });
-    // One sender gets two of these looks, and the third one nothing more of this website.
-    expect(await many(3)).toEqual([200, 200, 429]);
-    expect(reached).toBe(20);
+    // One sender gets three of these looks, and the fourth one nothing more of this website.
+    expect(await many(4)).toEqual([200, 200, 200, 429]);
+    expect(reached).toBe(30);
     expect(await many(7, (at) => ({ from: `203.0.113.${Math.floor(at / 2)}`, headers: {} })).then((all) => all.length)).toBe(7);
     expect(reached).toBe(60);
     expect(await ask('One more', { from: '203.0.113.99' })).toMatchObject(LATER);
@@ -542,7 +562,7 @@ describe.each([['a name', { name: 'Inside' }], ['a typed address', { site: 'insi
     const ways = Array.from({ length: 12 }, (__, at) => send(body.site ? { site: `a${at}.victim.example` } : { name: `Inside ${'abcdefghijkl'[at]}` }));
     await Promise.all(ways);
     expect(reader.lookFor).toHaveBeenCalledTimes(2);
-    expect(arrived.length).toBeLessThanOrEqual(40);
+    expect(arrived.length).toBeLessThanOrEqual(60);
     // At most 6 hosts for a look: the one that was asked, and five of the other one.
     expect(new Set(arrived.map((one) => one.split('/')[0]).filter((host) => host.endsWith('victim.example'))).size).toBeLessThanOrEqual(10);
   });

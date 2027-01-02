@@ -7,8 +7,9 @@ import { lookFor } from '../local-notifier/prices/look.mjs';
 // One look altogether, whatever the reader does. In the last second nothing new is asked, so the reader can still
 // answer with what it has.
 const MOST_CALLS = 14;
-// A page that sends us on needs more than one request. All of them count, and so does every host they go to.
-const MOST_REQUESTS = 20;
+// A page that sends us on needs more than one request. All of them count, and so does every host they go to. Honest
+// sites often send every address on once, so the reader's twelve pages can need 24.
+const MOST_REQUESTS = 30;
 const MOST_HOSTS = 6;
 const ASKING_MS = 11_000;
 const LOOK_MS = 12_000;
