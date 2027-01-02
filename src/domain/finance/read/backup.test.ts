@@ -17,7 +17,7 @@ const first = data.rows[0];
 if (!first) throw new Error('The story has lines');
 const full: FinanceData = {
   ...data,
-  rows: [{ ...first, company: 'Maple Court', companyBy: 'you', category: 'Housing', categoryBy: 'model', note: 'half is for Sam', noteId: 'n1', fine: ['duplicate', 'unusual'], memo: 'm', bankId: '1', checkNumber: '7' }, ...data.rows.slice(1)]
+  rows: [{ ...first, company: 'Maple Court', companyBy: 'you', category: 'Housing', categoryBy: 'model', note: 'half is for Sam', noteId: 'n1', fine: ['duplicate', 'unusual', 'price', 'new', 'fee'], memo: 'm', bankId: '1', checkNumber: '7' }, ...data.rows.slice(1)]
 };
 
 /** The backup with one place changed, given as a path like 'rows.0.amount'. */
@@ -84,7 +84,16 @@ describe('our own backup', () => {
   });
 
   it('asks for the newest app when the backup is newer', () => {
-    expect(readBackup(changed('version', 2))).toEqual({ problem: expect.stringContaining('newer version of the app') });
+    expect(readBackup(changed('version', 3))).toEqual({ problem: expect.stringContaining('newer version of the app') });
+  });
+
+  it('reads the versions it knows, whatever words are in them, and gives back the same data', () => {
+    const plain = { ...full, rows: data.rows };
+    for (const version of [1, 2]) {
+      expect(readBackup(changed('version', version))).toEqual(full);
+      expect(readBackup(JSON.stringify({ ...plain, version }))).toEqual(plain);
+    }
+    for (const version of [0, 1.5, -1, '2', null]) expect(readBackup(changed('version', version))).toEqual({ problem: expect.stringContaining('This is not a backup of Finance.') });
   });
 
   it('never throws, however deep the file is', () => {

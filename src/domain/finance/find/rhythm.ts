@@ -20,7 +20,7 @@ export const STEPS: readonly Step[] = [
 ];
 
 /** The day that lies so many periods away. */
-function away(day: number, step: Step, periods: number): number {
+export function away(day: number, step: Step, periods: number): number {
   if (step.days) return day + periods * step.days;
   const from = dayOf(day);
   return onDay(monthPlus(monthOf(from), periods * (step.months ?? 1)), +from.slice(8, 10));

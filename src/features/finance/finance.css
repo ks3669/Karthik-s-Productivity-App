@@ -238,7 +238,8 @@
 
   /* ---------- After an import ---------- */
   /* What the models say comes while somebody looks at the page (`useHeld`). Every row keeps its one line until then and
-     after it, and what has no room there is cut. An open line has all of it. */
+     after it, and what has no room there is cut. An open line has all of it. The rows of 'To look at' come only after a
+     press, and nothing opens there to show the rest. So their words go on in the next line, as they always do. */
   .finance-found {
     align-items: center;
     min-height: 40px;
@@ -248,22 +249,22 @@
     --held-note: calc(3.375rem + 8px);
     --held-lines: 3;
   }
-  .finance-held .finance-line > .row-words {
+  .finance-held .finance-day .finance-line > .row-words {
     display: flex;
     overflow: hidden;
     white-space: nowrap;
   }
-  .finance-held .finance-line .row-title {
+  .finance-held .finance-day .finance-line .row-title {
     flex: none;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .finance-held .finance-line .row-info {
+  .finance-held .finance-day .finance-line .row-info {
     flex-wrap: nowrap;
     min-width: 0;
   }
-  .finance-held .finance-line .row-info > * {
+  .finance-held .finance-day .finance-line .row-info > * {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

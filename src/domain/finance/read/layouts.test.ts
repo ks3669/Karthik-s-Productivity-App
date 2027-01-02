@@ -26,7 +26,7 @@ interface Expected {
 }
 
 /** Samples with too many lines to write them all down here. Further below they have tests of their own. */
-const STORIES = ['checking-three-months.csv', 'checking-december.qfx', 'chase4821_sam-bank.csv', 'chase9931_sam-card.csv'];
+const STORIES = ['checking-three-months.csv', 'checking-new-flags.csv', 'checking-december.qfx', 'chase4821_sam-bank.csv', 'chase9931_sam-card.csv'];
 
 const SAMPLES: Record<string, Expected> = {
   'chase-card.csv': {
