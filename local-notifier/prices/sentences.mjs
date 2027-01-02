@@ -1,4 +1,7 @@
 import { MOST } from './answer.mjs';
+import { isNoLess, payNoLess } from './compare.mjs';
+import { dayIn, timeOf } from './dates.mjs';
+import { IS_OVER, IS_WORK, isDoubtful, isPaidTo } from './doubt.mjs';
 
 /**
  * Finds the sentences that give a lower price to a group of people, in the page's own words.
@@ -76,7 +79,7 @@ const CUT = [
   '\\bwaived? (?:the |your |our )?(?:[a-z]+ ){0,3}fees?\\b'
 ].join('|');
 /** 'Free' as in 'ad-free' or 'feel free' has nothing to do with money, and a free guide is no lower price. */
-const FREE = "\\b(?:for free|free of charge|complimentary|(?<!\\bfeel )(?<![-'’])free)(?! (?:from|up|time|range|speech|spirit|guides?|resources?|content|toolkits?|curriculum|webinars?|workshops?|e-?books?|newsletters?|lesson plans?|lessons?|consultations?|quotes?|advice|worksheets?|templates?|downloads?|tools?|samples?|materials?|events?|and open|to (?:choose|cancel|ask|explore|contact|bring|call)))(?![-'’])\\b";
+const FREE = "\\b(?:for free|free of charge|complimentary|(?<!\\bfeel )(?<![-'’])free)(?! (?:from|up|time|range|speech|spirit|guides?|resources?|content|toolkits?|curriculum|webinars?|workshops?|e-?books?|newsletters?|lesson plans?|lessons?|consultations?|quotes?|advice|worksheets?|templates?|downloads?|tools?|samples?|materials?|events?|and open|to (?:choose|cancel|ask|explore|contact|bring|call|go|leave|come|move|take|do|make|work|share|speak|say|add|change|stop|talk|reach|decide|roam)))(?![-'’])\\b";
 const LOWER_WORD = '\\b(?:discounts?|discounted (?:[a-z]+ )?(?:rates?|prices?|pricing|memberships?|plans?|tickets?|admission|subscriptions?|fees?)|reduced (?:[a-z]+ )?(?:rates?|prices?|admission|fees?|pricing|fares?)|special (?:rates?|pricing|prices?)|lower (?:rates?|prices?)|(?:exclusive|special|extra|big) savings)\\b';
 
 /** Money after one of these is what to spend first, or what it used to cost. */
@@ -115,14 +118,14 @@ function letterFor(letter, text, from, to, isShort) {
 }
 
 /**
- * The shape of a sentence, and which group each of its G stands for.
- * @returns {{ shape: string, groups: string[] }}
+ * The shape of a sentence, which group each of its G stands for, and all places that got a letter.
+ * @returns {{ shape: string, groups: string[], marks: import('./compare.mjs').Mark[] }}
  */
-export function shapeOf(sentence) {
+function readShape(sentence) {
   const text = sentence.replace(/[’‘]/g, "'").replace(/[\u2010\u2011]/g, '-').replace(/\bw\/ ?(?=[\p{L}\d])/giu, 'with ').replace(/\s+/g, ' ');
   const low = text.toLowerCase();
   // Letters that change their length when they become small would move everything behind them.
-  if (low.length !== text.length) return { shape: '', groups: [] };
+  if (low.length !== text.length) return { shape: '', groups: [], marks: [] };
   const marks = [];
   for (const [letter, find, group, isShort] of MARKS) {
     for (const { 0: words, index } of low.matchAll(find)) {
@@ -130,7 +133,7 @@ export function shapeOf(sentence) {
       if (!words.trim() || marks.some((mark) => index < mark.to && to > mark.from)) continue;
       if (group && PLAIN_TWINS.test(words) && !IN_CAPITALS.test(text.slice(index, to))) continue;
       const is = letterFor(letter, low, index, to, isShort);
-      if (is) marks.push({ from: index, to, letter: is, group });
+      if (is) marks.push({ from: index, to, letter: is, group, words });
     }
   }
   marks.sort((one, other) => one.from - other.from);
@@ -141,7 +144,13 @@ export function shapeOf(sentence) {
     at = mark.to;
   }
   shape += low.slice(at);
-  return { shape: withoutMixed(shape), groups: marks.filter(({ letter }) => letter === 'G').map(({ group }) => group) };
+  return { shape: withoutMixed(shape), groups: marks.filter(({ letter }) => letter === 'G').map(({ group }) => group), marks };
+}
+
+/** The shape of a sentence, and which group each of its G stands for. */
+export function shapeOf(sentence) {
+  const { shape, groups } = readShape(sentence);
+  return { shape, groups };
 }
 
 // Small building blocks of the ways below. A word is always in small letters, so no gap ever runs over another
@@ -157,7 +166,7 @@ const OTHERS = `(?:,? (?:and|or|&) (?:${WORD} ){0,2}?(?:more|others|employees|wo
 const WHO = `${ONE}(?:${AND}(?:${WORD},? ){0,3}?${ONE})*${FAMILY}${OTHERS}`;
 const PRICE = '[CPF]';
 const IS = "(?:can|may|could|will|now|also|always|still|both|all|who|automatically|each|even|only|'ll)";
-const GET = '(?:get|gets|receive|receives|enjoy|enjoys|pay|pays|save|saves|qualify for|are eligible for|are eligible to receive|are entitled to|join|joins|join for|subscribe at|sign up at|start at|starts at|start from|take|access|have access to|score|unlock|claim|redeem|try|subscribe for|sign up for|ride|rides|eat|eats|enter|enters|attend|visit|train|play|fly|stay|park|use|travel|ski|get in|upgrade)\\b';
+const GET = '(?:get|gets|receive|receives|enjoy|enjoys|pay|pays|save|saves|qualify for|(?:are|be) eligible (?:for|to (?:receive|get))|(?:are|be) entitled to|join|joins|join for|subscribe at|sign up at|start at|starts at|start from|take|access|have access to|score|unlock|claim|redeem|try|subscribe for|sign up for|ride|rides|eat|eats|dine|stream|watch|listen|ski|golf|bowl|swim|climb|skate|enter|enters|attend|visit|train|play|fly|stay|park|use|travel|get in|upgrade)\\b';
 const THAT = `(?:,? ?(?:with|who|at|in|from|enrolled|attending|over|under|age[sd]?|of) [^A-Z;:]{1,70}?,?)?`;
 
 /** A chain that has everybody in it as well, like 'individuals, students and families', is not for a group. */
@@ -228,8 +237,16 @@ const NOT_SO = /\b(?:used to (?:offer|have|give|get|be|provide)|previously offer
 const NO_HARM = /\b(?:not (?:just|only)|no (?:commitment|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|don't (?:miss|forget|wait|worry))\b/g;
 /** Somebody else does it, or it is told of them. */
 const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet|how|why|what|where|because|watch) (?:the )?$/;
+/** 'Classes for seniors start at $12' names a class, while 'Tickets for seniors start at $12' has a price for them. */
+const isNameOfAThing = (before) => {
+  const thing = /([a-z]+) for (?:the )?$/.exec(before)?.[1];
+  return thing !== undefined && !SERVICES.test(thing);
+};
+/** 'Students with a teacher get 20% off' is not for teachers, and 'with a student plan you pay $4' is for students. */
+const WITH_ONE = /\b(?:with|of|by) an? $/;
+const DOES = /^(?: (?:can|will|may|also))* (?:gets?|receives?|saves?|pays?|enjoys?|enters?)\b/;
 /** Lists where the price belongs to a thing and not to what the company sells. */
-const SAFE_PLURALS = new Set(['orders', 'plans', 'memberships', 'subscriptions', 'tickets', 'purchases', 'prices', 'rates', 'classes', 'sessions', 'months', 'weeks', 'days', 'years', 'products', 'items', 'services', 'courses', 'passes', 'accounts', 'fees', 'programs', 'visits', 'licenses', 'options', 'features', 'tools', 'rides', 'fares', 'stays', 'meals', 'entrees', 'accessories', 'discounts', 'times', 'dues', 'offers', 'deals', 'taxes',
+const SAFE_PLURALS = new Set(['orders', 'plans', 'memberships', 'subscriptions', 'tickets', 'purchases', 'prices', 'rates', 'classes', 'sessions', 'months', 'weeks', 'days', 'years', 'products', 'items', 'services', 'courses', 'passes', 'accounts', 'fees', 'programs', 'visits', 'licenses', 'options', 'features', 'tools', 'rides', 'fares', 'stays', 'meals', 'entrees', 'accessories', 'discounts', 'times', 'dues', 'offers', 'deals', 'taxes', 'takes', 'gives', 'gets', 'saves', 'means', 'costs', 'months',
   'is', 'as', 'this', 'plus', 'its', 'us', 'always', 'access', 'pass', 'class', 'fitness', 'express', 'news', 'yes', 'press', 'less', 'process', 'business', 'sports', 'sunglasses', 'starts', 'includes', 'comes', 'applies']);
 
 /**
@@ -243,6 +260,24 @@ function isTogether(words, original) {
   return words.split(/[^a-z']+/).every((word) => !/[a-z]{2}s$/.test(word) || SAFE_PLURALS.has(word) || names.has(word));
 }
 
+/** What somebody has a subscription, a ticket or an order for. Every other thing could be one that is called 'for students'. */
+const SERVICES = new RegExp(`^(?:${KIND}|everything|anything|all|each|every|any|off|on|order|purchase|booking|visit|stay|ride|trip|trips|class|course|entry|access|service|internet|broadband|wireless|fiber|data|streaming|music|delivery|shipping|bill|dues|fees?|year|month|week|season|day|term|semester|premium|plus|pro|online|in-store|stores?|here|now|time|more|cost|parking|transit|streaming|coaching|training|care|insurance|checkout|sitewide|digital|print|news|tuition|available|only|just|exclusively|free|annual|annually|monthly|yearly|regular|today|menu|meal|food|books|shoes|scrubs|apparel|clothing|gear|supplies|software|apps?|accounts?|suite|version|period|trial|cash|charge)$`);
+/** '50% off desk for students' and '$20 off the laptop for students' are things with that name, and who pays is not said. */
+const THING = /\b(?:off|on|for|of)(?: (?:the|an?|our|this|your|any|every|each|all))* ((?:[a-z-]+ )*[a-z-]+)$/;
+const isForAThing = (between, original) => {
+  const thing = THING.exec(between.trimEnd())?.[1];
+  const last = thing?.split(' ').at(-1);
+  return Boolean(last) && !SERVICES.test(last) && !SAFE_PLURALS.has(last) && !new RegExp(`\\b${last[0].toUpperCase()}${last.slice(1)}\\b`).test(original);
+};
+
+/** What follows a question like 'Are you a student?' must speak to that reader, and not to everybody. */
+const SPEAKS_TO_THEM = /^(?:(?:then|just|now|yes|great|good news|well)[,!:]? )?(?:get|enjoy|save|take|join|start|try|claim|unlock|receive|subscribe|sign up|show|verify|use|you|we (?:offer|give|have)|pay|here|this|your|it|for you|grab|redeem|with|[CPFW])/;
+const FOR_ALL = /O|\b(?:sitewide|storewide|site-wide|store-wide|all orders|(?:spring|summer|fall|winter|holiday|annual|flash|big|our) sale)\b/;
+/** True when a question or a greeting names the group, and the sentence behind it gives something to others. */
+function isOnlyBeside(shape) {
+  const [, first, second] = /^([^?!]*[?!]+) (.+)$/.exec(shape) ?? [];
+  return Boolean(first) && /G/.test(first) && !/G/.test(second) && /[CPFW]/.test(second) && (FOR_ALL.test(second) || !SPEAKS_TO_THEM.test(second));
+}
 
 /** The groups that a way of giving a price leads to, or none when something in the sentence speaks against it. */
 function groupsBy(way, { shape, groups }, original) {
@@ -252,9 +287,10 @@ function groupsBy(way, { shape, groups }, original) {
     const [from, to] = fit.indices.groups.who;
     const start = Math.max(0, ...[';', '. ', '! ', ' but ', ': '].map((stop) => shape.lastIndexOf(stop, fit.index)));
     const around = `${shape.slice(start, fit.index + fit[0].length)}${shape.slice(fit.index + fit[0].length).split(/[,;.(–—]/)[0].split(' ').slice(0, 7).join(' ')}`;
-    const isTold = from === fit.index && TOLD_OF_THEM.test(shape.slice(0, from));
+    const before = shape.slice(0, from);
+    const isTold = from === fit.index && (TOLD_OF_THEM.test(before) || (WITH_ONE.test(before) && DOES.test(shape.slice(to))) || isNameOfAThing(before));
     const isTheirs = /\b(?:your|our|my|every|each|\d+)\b/.test(who.replace(/\([^)]*\)/g, ''));
-    if (isTold || isTheirs || NOT_SO.test(around.replace(NO_HARM, ' ')) || !isTogether(between, original)) continue;
+    if (isTold || isTheirs || NOT_SO.test(around.replace(NO_HARM, ' ')) || !isTogether(between, original) || (/(?:for|to) $/.test(before) && isForAThing(`${price}${between}`.replace(/^C/, 'off'), original))) continue;
     const first = count(shape.slice(0, from), 'G');
     found.push({ price, groups: groups.slice(first, first + count(shape.slice(from, to), 'G')) });
   }
@@ -268,7 +304,7 @@ const UNFINISHED = /\{\{|\}\}|\$\{|\[object /;
  * beyond these is not looked at, so that no page can keep the server busy.
  */
 const MOST_TELLING = 80;
-const MOST_SENTENCES = 4_000;
+export const MOST_SENTENCES = 4_000;
 /** A quick first look: without a group and a price in it, a sentence needs no second one. */
 const MAY_TELL = [/[$€£%\d]|free|complimentary|discount|half|percent|no cost|waive|reduced|special|lower|savings/i, new RegExp(PEOPLE.map(({ words, short }) => (short ? `${words}|${short}` : words)).join('|'), 'i')];
 
@@ -296,28 +332,37 @@ export const isWhole = (said) => /^[\p{Lu}\p{N}$€£“"]/u.test(said) && /[.!�
 
 const WORTH = { C: 30, P: 28, N: 28, F: 24, W: 8 };
 
+/** The quick look: a group and something lower, and no word of another matter. */
+const isPromising = (shape) => shape.includes('G') && /[CPFNW]/.test(shape) && !ABOUT_OTHERS.test(shape) && !shape.endsWith('?');
+/** Accessories and the like are for sale beside what somebody pays for again and again. */
+const BESIDE = /\b(?:select|accessor(?:y|ies)|devices?|hardware|merch(?:andise)?|apparel|parking|shipping|workshops?|gift shop|food|drinks?)\b/i;
+
 /**
  * What a sentence offers and to whom, or null when it does not truly give a group a lower price.
  * @param {string} sentence
+ * @param {string} [today]  Like '2027-01-01'. Without it, no sentence with a date in it is an offer.
+ * @param {string[]} [names]  How this company is called, in letters.
  * @returns {Offer | null}
  */
-export function offerIn(sentence) {
+export function offerIn(sentence, today, names) {
   const said = sentence.replace(/^[\s•·*–—-]+(?=[\p{L}\p{N}$€£])/u, '').trim();
   if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || UNFINISHED.test(said)) return null;
-  const shaped = shapeOf(said);
+  const shaped = readShape(said);
   const { shape } = shaped;
   // So much in one sentence is a table or a menu that ran together, and no sentence.
   if (count(shape, /[GXOPCFWNT]/) > MOST_MARKS) return null;
-  if (!shape.includes('G') || !/[CPFNW]/.test(shape) || ABOUT_OTHERS.test(shape) || shape.endsWith('?')) return null;
+  if (!isPromising(shape) || isDoubtful(shape, said, names) || isPaidTo(said) || isNoLess(said, shape) || isOnlyBeside(shape) || timeOf(said, dayIn(today)) !== 'now') return null;
   const found = WAYS.flatMap((way) => groupsBy(way, shaped, said));
   if (!found.length) return null;
-  const groups = [...new Set(found.flatMap((one) => one.groups))].slice(0, MOST.groups);
+  const dear = payNoLess(shaped.marks);
+  const groups = [...new Set(found.flatMap((one) => one.groups))].filter((group) => !dear.has(group)).slice(0, MOST.groups);
+  if (!groups.length) return null;
   const worth = Math.max(...found.map(({ price }) => WORTH[price]));
   const hasNumber = /[\d]\s?(?:%|percent)|[$€£]\s?\d/.test(said) ? 4 : 0;
   // Some pages say everything twice, once for the eye and once for those who listen to it.
   const isDoubled = saysTwice(said) ? 12 : 0;
   const goesOn = /[:,]$/.test(said) ? 6 : 0;
-  return { groups, said, score: worth + hasNumber + (isWhole(said) ? 3 : 0) + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn };
+  return { groups, said, score: worth + hasNumber + (isWhole(said) ? 3 : 0) + Math.min(groups.length, 3) - said.length / 60 - isDoubled - goesOn - (BESIDE.test(said) ? 6 : 0) };
 }
 
 /** What ends with a dot and is no end of a sentence. */
@@ -356,13 +401,16 @@ const IS_PRICE = /^[PF]$/;
  * Only a colon shows that the two belong together. In a table without one the price may be the one of the next column.
  * @param {string[]} blocks
  */
-export function rowsIn(blocks) {
+export const rowsIn = (blocks) => rowsAt(blocks).map(({ said }) => said);
+
+/** The same with the place where each of them stands. */
+export function rowsAt(blocks) {
   // Only so many rows are looked at, for the same reason.
   const rows = blocks.flatMap((block, at) => (block.endsWith(':') && block.length < 80 && (blocks[at + 1] ?? '').length < 40 ? [at] : [])).slice(0, MOST_TELLING);
   return rows.flatMap((at) => {
     const block = blocks[at];
     const next = blocks[at + 1] ?? '';
-    return IS_LABEL.test(shapeOf(block).shape) && IS_PRICE.test(shapeOf(next).shape) ? [`${block} ${next}`] : [];
+    return IS_LABEL.test(shapeOf(block).shape) && IS_PRICE.test(shapeOf(next).shape) ? [{ said: `${block} ${next}`, block: at }] : [];
   });
 }
 
@@ -373,19 +421,37 @@ const WHO_MAY = [
   [`\\b(?:available|open|valid|offered|limited) to (?:${WORD} ){0,6}?G|G[^.;]{0,90} (?:is|are) eligible\\b|\\beligib(?:le|ility)\\b[^.;]{0,60} includes? [^.;]{0,90}G`, 3]
 ].map(([way, worth]) => [new RegExp(way), worth]);
 
+/** Such a sentence must speak of an offer itself. That a library is open to students says nothing about a price. */
+const OF_AN_OFFER = new RegExp(`\\b(?:W|eligib(?:le|ility)|qualify|${KIND}|discount(?:ed)? [a-z]+)\\b|\\bmust (?:show|present|provide|have|verify) .*\\b(?:ids?|identification|proof|status|enrollment|e-?mails?)\\b`);
+/** Rooms, lessons and help can be 'only for students' as well. */
+const OF_SOMETHING_ELSE = /\b(?:librar(?:y|ies)|campus|dorms?|housing|class(?:es)?|courses?|contests?|competitions?|events?|clubs?|labs?|applicants?|appl(?:y|ications?) for|was|were|awards?|parking|lounges?|study room)\b/;
+/** So many sentences of a page are looked at for this. Real pages have at most a dozen. */
+const MOST_TERMS = 40;
+const MAY_BE_TERMS = /\b(?:only|exclusively|solely|must|available|open|valid|offered|limited|eligib)/i;
+
 /**
- * The page's own sentence about who may have an offer, for a group of that offer. Undefined when it has none.
+ * The sentences of a page that say who may have an offer, with the groups each is for.
  * @param {string[]} sentences
- * @param {Offer} offer
+ * @param {string} [today]
  */
-export function termsFor(sentences, offer) {
-  let best = { worth: 0, text: undefined };
-  for (const text of sentences) {
-    if (text === offer.said || text.length > MOST.said || text.length < 30 || UNFINISHED.test(text) || /[?:]$|[?!]\s|^(?:yes|no)\b/i.test(text)) continue;
+export function termsIn(sentences, today) {
+  const some = sentences.filter((text) => text.length >= 30 && text.length <= MOST.said && MAY_BE_TERMS.test(text) && MAY_TELL[1].test(text)).slice(0, MOST_TERMS);
+  return some.flatMap((text) => {
+    if (UNFINISHED.test(text) || /[?:]$|[?!]\s|^(?:yes|no)\b/i.test(text)) return [];
     const { shape, groups } = shapeOf(text);
     const worth = WHO_MAY.find(([way]) => way.test(shape))?.[1] ?? 0;
-    const isForThem = groups.some((group) => offer.groups.includes(group));
-    if (worth > best.worth && isForThem && !/[CPFN]/.test(shape) && !ABOUT_OTHERS.test(shape) && !NOT_SO.test(shape.replace(NO_HARM, ' '))) best = { worth, text };
-  }
-  return best.text;
+    const isAgainstIt = [ABOUT_OTHERS, IS_OVER, IS_WORK, OF_SOMETHING_ELSE].some((way) => way.test(shape)) || NOT_SO.test(shape.replace(NO_HARM, ' '));
+    return worth && OF_AN_OFFER.test(shape) && !/[CPFN]/.test(shape) && !isAgainstIt && timeOf(text, dayIn(today)) === 'now' ? [{ text, worth, groups }] : [];
+  });
+}
+
+/**
+ * The page's own sentence about who may have an offer, for a group of that offer. Undefined when it has none.
+ * @param {ReturnType<typeof termsIn>} terms
+ * @param {Offer} offer
+ */
+export function termsFor(terms, offer) {
+  let best;
+  for (const one of terms) if (one.text !== offer.said && one.worth > (best?.worth ?? 0) && one.groups.some((group) => offer.groups.includes(group))) best = one;
+  return best?.text;
 }

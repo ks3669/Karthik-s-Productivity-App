@@ -55,6 +55,10 @@ describe('the rules of a site for programs', () => {
     expect(readRules(rules)('https://www.fernwood.example/search')).toBe(true);
   });
 
+  it.each(['Useragent: *', 'User agent: *', 'USER-AGENTS:*', '\u00EF\u00BB\u00BFUser-agent: *', '  User-agent :  *  '])('understands who is meant by: %s', (line) => {
+    expect(readRules(`${line}\nDisallow: /student`)('https://fernwood.example/student')).toBe(false);
+  });
+
   it('knows the same address in another way of writing', () => {
     expect(may(['User-agent: *', 'Disallow: /%7Eanna', 'Disallow: /caf%c3%a9'], '/~anna')).toBe(false);
     expect(may(['User-agent: *', 'Disallow: /café'], '/caf%C3%A9')).toBe(false);
@@ -81,6 +85,18 @@ describe('the rules of a site for programs', () => {
     const text = 'User-agent: *\nDisallow: /private\nDisallow: /';
     expect(rulesFrom({ status: 200, text })('https://fernwood.example/student')).toBe(false);
     expect(['/student', '/private'].map((path) => rulesFrom({ status: 200, text, cut: true })(`https://fernwood.example${path}`))).toEqual([true, false]);
+  });
+
+  it('is done at once with a file that was made to keep it busy', () => {
+    const lines = (count, line) => Array.from({ length: count }, (_, i) => `Disallow: ${line}${i}`).join('\n');
+    const files = [lines(5_000, `/${'*a'.repeat(40)}`), lines(5_000, `/*${'a'.repeat(80)}`), `Disallow${' '.repeat(490_000)}x`, `Disallow: ${'a '.repeat(240_000)}x`, `Disallow: a${`${' '.repeat(3_000)}a`.repeat(160)}`, '\n'.repeat(490_000), `Disallow: /${'%61'.repeat(160_000)}`];
+    for (const file of files) {
+      const began = performance.now();
+      const mayRead = rulesFrom({ status: 200, text: `User-agent: *\n${file}` });
+      for (let i = 0; i < 60; i++) mayRead(`https://fernwood.example/${'a'.repeat(200)}${i}`);
+      // Each takes less than a twentieth of a second on a usual machine. The first of them took more than one second.
+      expect(performance.now() - began, file.slice(0, 40)).toBeLessThan(500);
+    }
   });
 
   it('asks nothing where there are more rules than can be checked, and reads as much of a file as the standard asks for', () => {

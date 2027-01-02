@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { percentOff } from './bigger.mjs';
+import { percentOff, thingOf } from './bigger.mjs';
 import { offersFrom } from './offers.mjs';
 import { readHtml } from './html.mjs';
 
@@ -15,6 +15,15 @@ describe('the percentage that a sentence takes off', () => {
     'Students pay $5 a month.', 'Students get the first month free.', 'Students get half price.', 'Students are 40% of our readers.', 'Students get a plan that is 100% free.'
   ])('is not guessed from: %s', (said) => {
     expect(percentOff(said)).toBeUndefined();
+  });
+});
+
+describe('what a percentage is taken off', () => {
+  it.each([
+    ['Students get 50% off every plan.', ''], ['Get 50% off your first year of Bramble.', ''], ['Students get a 20% discount on an annual membership with a valid ID.', ''], ['Students save 71%.', ''],
+    ['Students get 50% off the Brush Pro camera.', 'brush pro camera'], ['Students get 20% off Bramble Reader.', 'reader'], ['Save 10% on lamps for seniors.', 'lamps']
+  ])('is read from: %s', (said, thing) => {
+    expect(thingOf(said, ['bramble'])).toBe(thing);
   });
 });
 
@@ -45,6 +54,8 @@ describe('two pages that give one group different discounts', () => {
     ['something free', 'Students get the first month free on every plan that we have.'],
     ['only up to a percentage', 'Students save up to 60% on every plan that we have.'],
     ['a thing beside the plan', 'Students get 25% off select accessories.'],
+    ['another thing with a name', 'Students get 50% off the Brush Pro camera.'],
+    ['another kind of plan', 'Students get 50% off Radio plans.'],
     ['the first month alone', 'Students get 60% off their first month.'],
     ['a sale that ends', 'Students get 60% off every plan, today only.']
   ])('are not compared when the other names %s', (_, other) => {

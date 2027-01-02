@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offerIn, rowsIn, sentencesIn, shapeOf, termsFor } from './sentences.mjs';
+import { offerIn, rowsIn, sentencesIn, shapeOf, termsFor, termsIn } from './sentences.mjs';
 
 describe('a sentence that gives a group a lower price', () => {
   it.each([
@@ -196,12 +196,12 @@ describe('who may have an offer', () => {
   const offer = { groups: ['students'], said: 'Students save 20%.' };
 
   it('is told by the page’s own sentence, the plainest one', () => {
-    expect(termsFor(['Students must verify once a year.', 'Offer available only to students at an accredited college.', 'Cancel anytime.'], offer))
+    expect(termsFor(termsIn(['Students must verify once a year.', 'Offer available only to students at an accredited college.', 'Cancel anytime.']), offer))
       .toBe('Offer available only to students at an accredited college.');
   });
 
   it('is left away when the page does not say it, asks it, or says it about others', () => {
-    expect(termsFor(['Terms apply to every order that is made.', 'Is the offer only available to students here?', 'Teachers must show a valid school ID at the desk.', 'Only for students, and only $5 for the first month.'], offer)).toBeUndefined();
+    expect(termsFor(termsIn(['Terms apply to every order that is made.', 'Is the offer only available to students here?', 'Teachers must show a valid school ID at the desk.', 'Only for students, and only $5 for the first month.']), offer)).toBeUndefined();
   });
 });
 

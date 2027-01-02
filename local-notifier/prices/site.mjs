@@ -17,6 +17,13 @@ export const SENT_AWAY = [401, 403, 429, 503];
 const GUARD_TITLE = /^(?:just a moment|attention required|access denied|access to this page|pardon our interruption|robot or human|are you (?:a )?(?:human|robot)|security check|verify(?:ing)? you are|human verification|bot verification|please wait|request (?:blocked|rejected)|403 forbidden|error 403)|\bcaptcha\b/i;
 /** An address that nobody uses and somebody sells. */
 const IS_FOR_SALE = /\b(?:domain|website|\.(?:com|org|net|co|io|app))\b.{0,40}\b(?:for sale|is parked|parked (?:free|domain)|is available for purchase)\b|\bbuy this domain\b|\bparked domain\b|\bdomain name for sale\b/i;
+/** The same without the word 'domain'. On a page with many words it can be something else, like a shop where people bargain. */
+const MAY_BE_FOR_SALE = /\b(?:this|premium|domain|your) (?:[a-z]+ )?(?:domain|name|address|website)\b.{0,60}\b(?:can be yours|is available|for sale|be yours|to buy|to purchase|make (?:us )?an offer)\b|\bmake (?:us )?an offer\b|\b(?:interested in|inquire about|enquire about|acquir\w+|purchas\w+|buy|buying|own) (?:[a-z]+ )?(?:this|the) (?:premium )?(?:domain|name|address)\b|\bdomain (?:broker|marketplace|owner)\b/i;
+const LITTLE = { links: 12, letters: 1_500 };
+const isForSale = ({ title, links, blocks }) => {
+  const text = blocks.join(' ');
+  return IS_FOR_SALE.test(`${title} ${blocks.slice(0, 5).join(' ').slice(0, 400)}`) || (links.length <= LITTLE.links && text.length <= LITTLE.letters && MAY_BE_FOR_SALE.test(`${title} ${text}`));
+};
 const SELLERS = new Set(['hugedomains.com', 'sedo.com', 'dan.com', 'afternic.com', 'godaddy.com', 'namecheap.com', 'domainmarket.com', 'buydomains.com', 'uniregistry.com', 'atom.com', 'squadhelp.com', 'brandbucket.com']);
 /** Where a company is looked for when 'name.com' is not it. Zoos, museums and city buses often live at '.org'. */
 const OTHER_ENDINGS = ['co', 'app', 'io'];
@@ -43,10 +50,10 @@ async function open(url, asker) {
   const page = await asker.ask(url);
   const at = siteAt(page.url);
   if (SELLERS.has(at) && at !== siteAt(url)) return {};
-  if (SENT_AWAY.includes(page.status)) return { refuses: at };
+  if (SENT_AWAY.includes(page.status) || page.forbidden) return { refuses: at };
   if (!isPage(page)) return {};
   const seen = readHtml(page.text, page.cut);
-  if (IS_FOR_SALE.test(`${seen.title} ${seen.blocks.slice(0, 5).join(' ').slice(0, 400)}`)) return {};
+  if (isForSale(seen)) return {};
   // The guard can stand on the address of the firm that makes it. It is the site that was asked that does not want us.
   if (isGuard(seen)) return { refuses: siteAt(url) };
   // It can send on to another host, and that one has rules of its own.

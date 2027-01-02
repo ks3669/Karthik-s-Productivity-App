@@ -12,18 +12,18 @@ const page = (title, body) => shell(title, `<p>Home, about us, find a shop near 
 
 /** Looks in a made-up internet, and checks what must be true of every look. */
 async function look(ask, places) {
-  const { asked, get, endOf } = makeWeb(places);
+  const { asked, reached, get } = makeWeb(places);
   const looked = await lookFor(typeof ask === 'string' ? { name: ask } : ask, { get });
   expect(isLooked(looked)).toBe(true);
   expect(asked.length).toBeLessThanOrEqual(MOST_CALLS);
   expect(new Set(asked).size).toBe(asked.length);
-  // The rules of a host come before its pages. They are known as well when another host sent on to them.
-  for (const [at, url] of asked.entries()) {
+  // The rules of a host come before its pages, also when another host sends on to them.
+  for (const [at, url] of reached.entries()) {
     const { host, pathname } = new URL(url);
-    if (pathname !== '/robots.txt') expect(asked.slice(0, at).flatMap((one) => [one, endOf(one)])).toContain(`https://${host}/robots.txt`);
+    if (pathname !== '/robots.txt') expect(reached.slice(0, at)).toContain(`https://${host}/robots.txt`);
   }
   for (const { link } of looked.offers ?? []) expect(isOwnLink(link, looked.site)).toBe(true);
-  return { looked, asked };
+  return { looked, asked, reached };
 }
 
 /** Companies here end in '.example', which nobody can own. 'name.com' is what the reader asks, so it sends on. */
@@ -101,6 +101,46 @@ describe('the rules of a site', () => {
     expect(looked).toEqual({ state: 'nothing', site: 'fernwoodbooks.com', pages: 1 });
   });
 
+  describe('when a site sends on to another host', () => {
+    const CLOSED = { text: 'User-agent: *\nDisallow: /' };
+    const sentOn = (rules, home = { to: 'https://club.fernwood.example/' }) => look({ site: 'fernwood.example' }, {
+      'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': home,
+      'https://club.fernwood.example/robots.txt': rules, 'https://club.fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>')
+    });
+
+    it('reads the rules there before it goes on, and stays away when they say no', async () => {
+      const { looked, reached } = await sentOn(CLOSED);
+      expect(looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
+      expect(reached).toContain('https://club.fernwood.example/robots.txt');
+      expect(reached).not.toContain('https://club.fernwood.example/');
+      expect((await sentOn(OPEN)).looked).toMatchObject({ state: 'found', site: 'fernwood.example' });
+      // Rules that do not come may forbid everything.
+      expect((await sentOn({ status: 503 })).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
+    });
+
+    it('does not follow a question for the rules to a page whose own rules nobody has read', async () => {
+      const club = (rules) => look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
+        'https://club.fernwood.example/robots.txt': rules, 'https://club.fernwood.example/rules': page('Nothing here', '')
+      });
+      const shut = await club(CLOSED);
+      expect(shut.reached).not.toContain('https://club.fernwood.example/rules');
+      expect(shut.looked.state).not.toBe('found');
+      expect((await club(OPEN)).looked.state).toBe('found');
+    });
+
+    it('does not wait for ever when two hosts send on to each other', async () => {
+      const a = 'https://fernwood.example', b = 'https://www.fernwood.example';
+      const { looked } = await look({ site: 'fernwood.example' }, { [`${a}/robots.txt`]: { to: `${b}/x` }, [`${b}/robots.txt`]: { to: `${a}/x` }, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
+      expect(looked.state).toBe('no-site');
+    });
+
+    it('takes the page that stands where the rules should be for no rules', async () => {
+      const { get } = makeWeb({ 'https://fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://fernwood.example/start': page('Fernwood', ''), 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>') });
+      expect((await lookFor({ site: 'fernwood.example' }, { get })).state).toBe('found');
+    });
+  });
+
   it.each([401, 403, 429, 503])('says that a site refuses when its front page answers %i', async (status) => {
     expect((await look('Quillmart', at('quillmart', { status }))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
@@ -110,6 +150,11 @@ describe('the rules of a site', () => {
     expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Hello</p>'), shut))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
     expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Hello</p>'), { ...shut, '/plans': { status: 404 } }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
     expect((await look('Quillmart', at('quillmart', page('Quillmart', '<p>Students save 20% on every order.</p>'), shut))).looked.state).toBe('found');
+    // One page that gives no answer at all shows that not everything was sent away.
+    const places = at('quillmart', page('Quillmart', '<p>Hello</p>'), shut);
+    const { get } = makeWeb(places);
+    const silent = async (url, more) => (url.endsWith('/military') ? { status: 0, url, type: '', text: '' } : get(url, more));
+    expect(await lookFor({ name: 'Quillmart' }, { get: silent })).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
   });
 
   it('knows a page that only asks whether somebody is human', async () => {
@@ -136,6 +181,9 @@ describe('the rules of a site', () => {
       const test = page('Just a moment...', '<p>Checking your browser.</p>');
       expect((await look('Quillmart', everywhere(test, { '/pricing': page('Prices', '<p>A lamp costs $20.</p>') }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 2 });
       expect((await look('Quillmart', everywhere(test, { '/student': page('Students', offer) }))).looked).toMatchObject({ state: 'found', pages: 2 });
+      // One test among pages that are not there, and an offer on the front page with tests behind it.
+      expect((await look('Quillmart', everywhere({ status: 404 }, { '/student': test }))).looked).toEqual({ state: 'nothing', site: 'quillmart.com', pages: 1 });
+      expect((await look('Quillmart', { ...everywhere(test), 'https://www.quillmart.com/': page('Quillmart', offer) })).looked).toMatchObject({ state: 'found', pages: 1 });
     });
 
     it.each([
@@ -264,6 +312,22 @@ describe('whose site it is', () => {
     expect((await look('Ironwood Fitness', sold)).looked).toEqual({ state: 'no-site' });
   });
 
+  it.each(['This premium name can be yours. Make an offer.', 'Interested in this domain?', 'Inquire about acquiring this name.', 'Contact the domain owner.'])('does not take a page for a company that says: %s', async (words) => {
+    const sold = at('ironwoodfitness', page('Ironwood Fitness', `<p>${words}</p><p>Students save 20% on every plan.</p>`));
+    expect((await look('Ironwood Fitness', sold)).looked).toEqual({ state: 'no-site' });
+    expect((await look({ site: 'ironwoodfitness.com' }, Object.fromEntries(Object.entries(sold).map(([url, place]) => [url.replace('www.', ''), place])))).looked).toEqual({ state: 'no-site' });
+  });
+
+  it('still takes a shop where people can make an offer', async () => {
+    const menu = Array.from({ length: 20 }, (_, i) => `<a href="/bikes-${i}">Bike ${i}</a>`).join(' ');
+    expect((await look('Ironwood Bikes', at('ironwoodbikes', page('Ironwood Bikes', `${menu}<p>Like a used bike? Make an offer.</p><p>Students save 20% on every order.</p>`)))).looked.state).toBe('found');
+  });
+
+  it('does not take two companies under one ending of a country for one', async () => {
+    const { asked } = await look({ site: 'fernwood.co.ke' }, { 'https://fernwood.co.ke/robots.txt': OPEN, 'https://fernwood.co.ke/': page('Fernwood', '<a href="https://rivalo.co.ke/student-discount">Student discount</a>') });
+    expect(asked.some((url) => url.includes('rivalo'))).toBe(false);
+  });
+
   it('tries another ending, and for one common word only when nobody has the first address', async () => {
     const org = there('ironwood.org', page('Ironwood', offer));
     expect((await look('Fernwood Zoo', there('fernwoodzoo.org', page('Fernwood Zoo', offer)))).looked).toMatchObject({ state: 'found', site: 'fernwoodzoo.org' });
@@ -365,18 +429,26 @@ describe('what a look gives back', () => {
     expect(await lookFor({ name: 'Fernwood Books' }, { get: tired })).toMatchObject({ state: 'found', pages: 1 });
   });
 
-  it('always answers, whatever it is asked and whatever it gets', async () => {
-    const odd = [async () => { throw new Error('broken'); }, async () => undefined, async () => ({}), async () => ({ status: 200, url: 'no address', type: 7, text: null }),
+  it('always answers, whatever the pages of a site look like', async () => {
+    const odd = [async () => ({}), async () => ({ status: 200, url: 'no address', type: 7, text: null }),
       async (url) => ({ status: 200, url, type: 'text/html', text: '<a href="/student">'.repeat(5000) }), async (url) => ({ status: 200, url, type: 'application/json', text: '{"search":[{"id":5},null],"claims":7}' })];
-    for (const get of odd) for (const ask of [{ name: 'Ironwood' }, { name: 'Яблоко' }, { site: 'ironwood.example' }, {}, null]) {
+    for (const get of odd) for (const ask of [{ name: 'Ironwood' }, { name: 'Яблоко' }, { site: 'ironwood.example' }]) {
       expect(isLooked(await lookFor(ask, { get }))).toBe(true);
     }
+  });
+
+  it('throws what is a fault of our own, and does not say that the site does not exist', async () => {
+    const nobody = async (url) => ({ status: 0, url, type: '', text: '' });
+    await expect(lookFor({ name: 'Ironwood' }, { get: async () => { throw new Error('broken'); } })).rejects.toThrow('broken');
+    await expect(lookFor({ name: 'Ironwood' }, { get: async () => undefined })).rejects.toThrow();
+    await expect(lookFor(null, { get: nobody })).rejects.toThrow();
+    expect(await lookFor({ name: 'Ironwood' }, { get: nobody })).toEqual({ state: 'no-site' });
   });
 
   it('is never kept busy by a page that was made for that', async () => {
     const fill = (text, letters = 1_500_000) => text.repeat(Math.ceil(letters / text.length)).slice(0, letters);
     const links = Array.from({ length: 30_000 }, (_, i) => `<a href="/student-${i}">Student ${i}</a>`).join('');
-    const nasty = ['<', '<script', '<a href="', '<a href="/student">', '<h1>', '<span>a</span>', '&#9', ' ', 'a', 'a! ', '<p>Seniors:</p><p>$5</p>', '<p>Students save 20% on all books.</p>', `<p>${fill('a-', 300)} $5 students</p>`].map((text) => [fill(text), '']);
+    const nasty = [`<a ${fill('x ')}>`, `<meta ${fill('a="b" ')}>`, '<', '<script', '<a href="', '<a href="/student">', '<h1>', '<span>a</span>', '&#9', ' ', 'a', 'a! ', '<p>Seniors:</p><p>$5</p>', '<p>Students save 20% on all books.</p>', `<p>${fill('a-', 300)} $5 students</p>`].map((text) => [fill(text), '']);
     nasty.push([links, `User-agent: *\nDisallow: /student\n${fill('Disallow: /*s*t*u*d*e*n*t*x\n')}`], [`<title>${fill('for a - ')}`, fill('Disallow: /*a\n')]);
     for (const [body, rules] of nasty) {
       const began = performance.now();

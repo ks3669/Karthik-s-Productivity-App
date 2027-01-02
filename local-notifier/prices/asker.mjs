@@ -3,7 +3,8 @@ import { rulesFrom } from './rules.mjs';
 /** One look asks at most this often, counted over everything: rules and pages. */
 export const MOST_CALLS = 12;
 
-const NOTHING = { status: 0, url: '', type: '', text: '', cut: false };
+const NOTHING = { status: 0, url: '', type: '', text: '', cut: false, forbidden: false };
+const isWeb = (url) => URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
 
 /**
  * Asks for pages on behalf of one look. It counts every call, and it knows the rules of each host it has met.
@@ -13,22 +14,30 @@ export function makeAsker(get, most = MOST_CALLS) {
   let asked = 0;
   const hosts = new Map();
 
-  async function ask(url) {
+  async function ask(url, mayFollow = async (to) => (await rulesOf(to)).mayRead(to)) {
     if (asked >= most) return { ...NOTHING, url };
     asked += 1;
-    try {
-      const { status, url: end, type, text, cut } = await get(url);
-      return { status: Number(status) || 0, url: URL.canParse(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true };
-    } catch {
-      return { ...NOTHING, url };
-    }
+    const { status, url: end, type, text, cut, forbidden } = await get(url, { mayFollow });
+    return { status: Number(status) || 0, url: isWeb(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true, forbidden: forbidden === true };
   }
 
+  /**
+   * Whether the question for the rules of `host` may be sent on. The rules of another host may always be read. The
+   * standard for them (RFC 9309) says to follow on the same host wherever it leads, because there is nothing else to ask.
+   * Any other page of another host needs the rules of that host first. `isFar` is true when this is already the second
+   * host in a row, and then nothing more is asked: two hosts that send on to each other would wait for ever.
+   */
+  const mayFollowForRules = (host, isFar) => async (to) => {
+    const next = new URL(to);
+    if (next.pathname === '/robots.txt' || next.host === host) return true;
+    return !isFar && !hosts.has(next.host) ? (await rulesOf(to, true)).mayRead(to) : false;
+  };
+
   /** What the host of an address answered about its rules, and the address where that answer stood. Asked once for each host. */
-  function rulesOf(url) {
+  function rulesOf(url, isFar = false) {
     const { host } = new URL(url);
     if (!hosts.has(host)) {
-      hosts.set(host, ask(`https://${host}/robots.txt`).then((page) => {
+      hosts.set(host, ask(`https://${host}/robots.txt`, mayFollowForRules(host, isFar)).then((page) => {
         const rules = { isThere: page.status !== 0, mayRead: rulesFrom(page), end: page.url };
         // 'name.com' often sends on to 'www.name.com', for its rules as well. Then those are known already.
         const end = new URL(page.url);

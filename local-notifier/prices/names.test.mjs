@@ -7,6 +7,9 @@ describe('names of companies and their addresses', () => {
   it('finds the part of a host that belongs to one company', () => {
     expect(['www.spotify.com', 'open.spotify.com', 'spotify.com', 'shop.fernwood.co.uk', 'www.fernwood.com.au', 'fernwood.myshopify.com'].map(companyOf))
       .toEqual(['spotify.com', 'spotify.com', 'spotify.com', 'fernwood.co.uk', 'fernwood.com.au', 'fernwood.myshopify.com']);
+    // A country with the kind of place before it is an ending of two parts, whether it is on the list or not.
+    expect(['fernwood.co.ke', 'www.fernwood.com.gr', 'a.b.fernwood.gov.ng', 'fernwood.ke', 'go.fernwood.tv', 'fernwood.co'].map(companyOf))
+      .toEqual(['fernwood.co.ke', 'fernwood.com.gr', 'fernwood.gov.ng', 'fernwood.ke', 'fernwood.tv', 'fernwood.co']);
   });
 
   it('writes a name as it would stand in an address', () => {
