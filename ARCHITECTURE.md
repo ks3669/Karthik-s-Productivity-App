@@ -208,16 +208,23 @@ one company, for a look at that company's own price pages (the last two points b
   business can get a request for its rules and its front page; the page always shows which site was read. No search
   service and no list kept by somebody else is asked. The program keeps each site's rules for programs (`robots.txt`)
   and answers with the page's own sentences and a link to each. It reads a host's rules before it asks that host for
-  anything else, also when another site sends it on there (`asker.mjs`). It has no clock: the server tells it the
+  anything else, also when another site sends it on there (`asker.mjs`). Only the front page and a rules file may lead
+  to another company's host: a page inside the site that sends on to another company is not followed, and a link to
+  another company never is. It has no clock: the server tells it the
   day, so that an offer that is over is not shown (`dates.mjs`). Text that nobody sees on the page is not read
   (`html.mjs`), and a sentence is shown only when nothing in it or around it speaks against it (`doubt.mjs`,
   `neighbours.mjs`, `giver.mjs`): when in doubt, nothing is shown. There are six answers: found, nothing, refuses,
   unreadable (the pages hold no words without a browser), no site, and later (too many looks). Only
   `local-notifier/prices/fetching.mjs` connects to an
   outside site. An outsider can choose the host, so it checks the machine's address at the moment of connecting and
-  never reaches an address inside a network; there is no setting for that check. Nothing is saved or logged: an
-  answer stays in memory for ten minutes, a sender only as a code that cannot be turned back. The limits in
-  `limits.mjs` count in memory, so they hold for one running copy and are no fixed ceiling. One look sends at most
+  never reaches an address inside a network; there is no setting for that check. Nothing about a look is saved or
+  logged: an answer stays in memory for ten minutes, a sender only as a code that cannot be turned back. The limits in
+  `limits.mjs` count in memory, so they hold for one running copy only. The fixed ceiling for everybody together is
+  in the database: right before a look, `ceiling.mjs` calls `public.price_check_take()` (`supabase/price-check.sql`)
+  with the app's public key and with no input. It counts one look for the day (UTC) and says whether the day has room:
+  60 looks by default, one number in `account_private.price_check_rules`, where 0 switches the check off. Without a
+  clear yes, no website is asked. So the database knows how many looks a day had, and never the company, the website
+  or the person. See `docs/price-check-rollout.md`. One look sends at most
   30 requests to at most 6 hosts, and all hosts of one company share one limit.
 
 `.github/quality/finance.mjs` takes in a made-up statement in real browsers and fails when any request carries a word of it.
@@ -281,6 +288,8 @@ See `docs/smart-search-rollout.md`.
 A look at price pages in Finance is the second thing that leaves, and it is no AI service. On a press, the name of one
 company goes to our own server (`api/price-check.js`), or the web address that the person typed for it. Nothing else
 of a statement goes with it, and nothing about the person. The server asks only websites whose address it makes from
-that name, or the one that was typed, and no other service. It saves and logs nothing. The owner of the app decided
-both on 2027-01-01. Anything beyond this, such as an amount, an
+that name, or the one that was typed, or where the front page of such a site sends it on, and no other service. It
+logs nothing, and it saves one thing: that there was
+one look more today, a number in the app's own database that says nothing about the look. The owner of the app decided
+both on 2027-01-01, and the count on the same day. Anything beyond this, such as an amount, an
 address taken from a bank's line, or another service that is asked, needs a new decision by the owner of the app.

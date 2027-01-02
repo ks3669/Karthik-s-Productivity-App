@@ -165,11 +165,18 @@
           name with &ldquo;.com&rdquo;. It goes on only with a website whose front page says that
           it belongs to that company. There it reads a few public pages and gives back the sentences
           it found, with a link to each. It asks no search engine, no AI service and no list kept by
-          anybody else. The websites it tries see a visit from our server, not from you. An address
+          anybody else. The websites it tries see a visit from our server, not from you. A
+          company&apos;s front page can send our program on to another address, for example after
+          the company was renamed. Then that address sees the visit too. The program never follows a
+          link to another company. An address
           it tries can belong to somebody else, so the app always shows which website was read, and
           you can say that it is not theirs.</li>
-        <li><strong>What our server keeps:</strong> nothing on disk and nothing in a log. In its
-          memory it keeps the answer for a company for up to ten minutes, so that one company is not
+        <li><strong>What our server keeps:</strong> nothing in a log, and nothing about you or about
+          the company. Before it looks, it adds one to a number in our database at Supabase: how many
+          price checks everybody together made on that day. That number keeps the price check within
+          what this site may use for free. It does not say who looked or for which company, and a
+          day&apos;s number is removed after 60 days, when the next check runs. In its
+          memory the server keeps the answer for a company for up to ten minutes, so that one company is not
           read again and again. That answer is not tied to you. To stop misuse it counts how often an
           internet address asks, for up to a day, and for ten minutes how many pages of one website
           were asked for it. It keeps that address only as a code that cannot be turned back into
