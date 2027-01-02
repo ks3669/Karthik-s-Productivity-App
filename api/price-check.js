@@ -3,6 +3,7 @@ import { isAnswer, isAsk, isLooked } from '../local-notifier/prices/answer.mjs';
 import { makeGet } from '../local-notifier/prices/fetching.mjs';
 import { LIMITS, makeCodes, makeHostLimit, makeKept, makeLimits, senderOf } from '../local-notifier/prices/limits.mjs';
 import { lookFor } from '../local-notifier/prices/look.mjs';
+import { companyOf } from '../local-notifier/prices/names.mjs';
 
 // One look altogether, whatever the reader does. In the last second nothing new is asked, so the reader can still
 // answer with what it has.
@@ -19,7 +20,8 @@ const LATER = { state: 'later' };
 const get = makeGet();
 const codeOf = makeCodes();
 const limits = makeLimits();
-const mayAskHost = makeHostLimit();
+// All hosts of one company are one website here: 'a.shop.example' and 'www.shop.example' share one limit.
+const mayAskHost = makeHostLimit(companyOf);
 const kept = makeKept();
 /** Looks that are running now, each with who began it. Who asks for the same company meanwhile gets the same answer. */
 const running = new Map();

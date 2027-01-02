@@ -374,6 +374,22 @@ describe('the limits', () => {
     vi.setSystemTime(NOW + 600_000);
     expect((await ask('One more', { from: '203.0.113.99' })).status).toBe(200);
   });
+
+  it('count every host of one company as one website, so new host names open no new limit', async () => {
+    let reached = 0;
+    fetching.get.mockImplementation(async (url, { mayAsk }) => {
+      if (!mayAsk(new URL(url).hostname)) return { status: 0, url, type: '', text: '' };
+      reached += 1;
+      return page(url);
+    });
+    reader.lookFor.mockImplementation(async ({ name }, { get }) => {
+      // Five hosts for each look, and other ones every time: 'a-<look>-0.shop.example' to '…-4.shop.example'.
+      await Promise.all(Array.from({ length: 10 }, (__, at) => get(`https://a-${name.replace(/\W/g, '')}-${at % 5}.shop.example/${at}`)));
+      return nothing;
+    });
+    expect(await many(7)).toEqual([...Array(6).fill(200), 429]);
+    expect(reached).toBe(60);
+  });
 });
 
 describe('the kept answers', () => {
