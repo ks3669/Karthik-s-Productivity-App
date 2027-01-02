@@ -22,8 +22,9 @@ export const LIMITS = {
   atOnce: { all: 10, sender: 2 },
   // Requests to one website, by all looks together. Otherwise somebody could send many names that lead to one site, or
   // own a site that sends us on to somebody else's. One sender may use only a part of them, or one alone could switch
-  // the look off for a company. That part must be as large as what one look may ask, or an honest look would end here.
-  host: { most: 60, ofSender: 30, ms: 10 * MINUTE },
+  // the look off for a company. That part must hold at least two full looks: 'Amazon Prime' and 'Amazon Music' are two
+  // lines on a statement and one website.
+  host: { most: 120, ofSender: 60, ms: 10 * MINUTE },
   kept: { most: 300, ms: 10 * MINUTE }
 };
 const SWEEP_MS = 10 * MINUTE;

@@ -150,6 +150,29 @@ describe('one look', () => {
     expect(pages).toStrictEqual([{ ...page('https://lingopath.example/'), cut: true }]);
   });
 
+  it('leaves one sender room for two full looks at one website, and not for a third', async () => {
+    let sent = 0;
+    fetching.get.mockImplementation(async (url, { mayAsk }) => {
+      for (let hop = 0; hop < 3; hop += 1) {
+        if (!mayAsk('www.amazing.example')) return { status: 0, url, type: '', text: '' };
+        sent += 1;
+      }
+      return page(url);
+    });
+    // It always wants more than it may have, so each look uses all of its requests, whatever their number is.
+    reader.lookFor.mockImplementation(async (_, { get }) => {
+      for (let at = 0; at < 14; at += 1) await get(`https://www.amazing.example/${at}`);
+      return nothing;
+    });
+    expect((await ask('Amazing Prime')).status).toBe(200);
+    const ofOneLook = sent;
+    expect((await ask('Amazing Music')).status).toBe(200);
+    expect(sent).toBe(2 * ofOneLook);
+    expect(await ask('Amazing Books')).toMatchObject(LATER);
+    // Somebody else still has room there.
+    expect((await ask('Amazing Books', { from: '203.0.113.1' })).status).toBe(200);
+  });
+
   it('ends every open page after 11 seconds, and takes what the reader has then', async () => {
     fetching.get.mockImplementation((url, { signal }) => new Promise((done) => {
       signal.addEventListener('abort', () => done({ status: 0, url, type: '', text: '' }));
@@ -330,7 +353,7 @@ describe('the limits', () => {
     expect((await ask('One more', { from: '203.0.113.1' })).status).toBe(200);
   });
 
-  it('let one website be asked 60 times in 10 minutes, and 30 times by one sender, whatever names lead to it', async () => {
+  it('let one website be asked 120 times in 10 minutes, and 60 times by one sender, whatever names lead to it', async () => {
     let reached = 0;
     fetching.get.mockImplementation(async (url, { mayAsk }) => {
       if (!mayAsk(new URL(url).hostname)) return { status: 0, url, type: '', text: '' };
@@ -341,11 +364,11 @@ describe('the limits', () => {
       await Promise.all(Array.from({ length: 10 }, (__, at) => get(`https://victim.example/${at}`)));
       return nothing;
     });
-    // One sender gets three of these looks, and the fourth one nothing more of this website.
-    expect(await many(4)).toEqual([200, 200, 200, 429]);
-    expect(reached).toBe(30);
-    expect(await many(7, (at) => ({ from: `203.0.113.${Math.floor(at / 2)}`, headers: {} })).then((all) => all.length)).toBe(7);
+    // One sender gets six of these looks, and the seventh one nothing more of this website.
+    expect(await many(7)).toEqual([...Array(6).fill(200), 429]);
     expect(reached).toBe(60);
+    expect(await many(13, (at) => ({ from: `203.0.113.${Math.floor(at / 2)}`, headers: {} })).then((all) => all.at(-1))).toBe(429);
+    expect(reached).toBe(120);
     expect(await ask('One more', { from: '203.0.113.99' })).toMatchObject(LATER);
     // A look that was stopped by this is not kept: later it is done again.
     vi.setSystemTime(NOW + 600_000);
