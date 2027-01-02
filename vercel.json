@@ -8,7 +8,8 @@
       "includeFiles": "local-notifier/search/model/**",
       "excludeFiles": "local-notifier/search/node_modules/onnxruntime-node/bin/napi-v6/{darwin/**,win32/**,linux/arm64/**}",
       "maxDuration": 30
-    }
+    },
+    "api/price-check.js": { "maxDuration": 20 }
   },
   "rewrites": [
     {
