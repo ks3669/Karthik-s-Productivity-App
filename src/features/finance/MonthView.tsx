@@ -3,7 +3,7 @@ import { askForDay } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Drawer } from '../../core/ui/Drawer';
 import { isStill } from '../../core/ui/isStill';
-import { byAccount, findDoubles, findHigh, findSeries, linesBegin, lookOf, stretchSum, type OneAccount } from '../../domain/finance/find';
+import { byAccount, findSeries, linesBegin, lookOf, stretchSum, type OneAccount } from '../../domain/finance/find';
 import type { FinanceData, Stretch, Transaction } from '../../domain/finance/types';
 import { accountWords } from './accountNames';
 import { ByAccount, besideOf, besideSentence } from './Accounts';
@@ -16,7 +16,8 @@ import { Lines } from './Lines';
 import { useHasOffers } from './links';
 import { ALL, type Only, type Shown } from './shown';
 import type { Held } from './useHeld';
-import { monthName, monthOf } from './words';
+import { useToLookAt } from './useToLookAt';
+import { monthName } from './words';
 
 interface MonthViewProps {
   /** All accounts and all lines. */
@@ -51,15 +52,8 @@ export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, on
   const sum = useMemo(() => stretchSum(rows, stretch), [rows, stretch]);
   const begin = useMemo(() => linesBegin(rows, stretch), [rows, stretch]);
   const series = useMemo(() => findSeries(rows, today), [rows, today]);
-  const found = useMemo(() => ({ doubles: findDoubles(rows), highs: findHigh(rows) }), [rows]);
-
-  // Whatever stands here belongs to the time that is shown. Reminders are about the time to come, so they stand in the newest.
-  const here = useMemo(
-    () => new Set(rows.filter(({ date }) => stretch.months.includes(monthOf(date))).map(({ id }) => id)),
-    [rows, stretch]
-  );
-  const doubles = found.doubles.filter(({ rowIds }) => rowIds.some((id) => here.has(id)));
-  const highs = found.highs.filter(({ rowId }) => here.has(rowId));
+  const items = useToLookAt({ data, rows, series, stretch, today });
+  // Reminders are about the time to come, so they stand in the newest month.
   const isNewest = month === newest;
   const hasOffers = useHasOffers(series, data.series, today) && isNewest;
 
@@ -94,8 +88,7 @@ export function MonthView({ data, only, onOnly, rows, newest, stretch, shown, on
       {accounts.length > 1 && <ByAccount accounts={accounts} sums={sums} stretch={stretch} onOnly={onOnly} />}
       <Found
         data={looked}
-        doubles={doubles}
-        highs={highs}
+        items={items}
         series={series}
         hasOffers={hasOffers}
         isNewest={isNewest}

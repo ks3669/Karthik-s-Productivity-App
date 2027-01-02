@@ -101,6 +101,12 @@ export interface ImportRecord {
   readBy?: number;
 }
 
+/**
+ * What somebody can say is fine about a line: that it was taken twice, that it is high, its new price, that it is a new charge
+ * that comes back, or a fee of the bank. It is saved, so a word never changes, and `read/backup.ts` has to know each of them.
+ */
+export type Fine = 'duplicate' | 'unusual' | 'price' | 'new' | 'fee';
+
 /** A saved line: what the bank wrote, plus what was worked out and what the person added. */
 export interface Transaction extends StatementLine {
   id: string;
@@ -118,7 +124,7 @@ export interface Transaction extends StatementLine {
   /** A note of the Notes page that belongs to it. */
   noteId?: string;
   /** What the person looked at and said is fine, so it is not asked again. */
-  fine?: Array<'duplicate' | 'unusual'>;
+  fine?: Fine[];
 }
 
 /** What the person taught the app: every line of this merchant is this company and category. */

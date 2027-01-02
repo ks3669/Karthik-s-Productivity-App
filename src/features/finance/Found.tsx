@@ -1,7 +1,8 @@
 import { useRef, useState, type RefObject } from 'react';
-import type { DoubleCharge, FinanceData, HighPayment, Series } from '../../domain/finance/types';
+import type { FinanceData, Series } from '../../domain/finance/types';
 import type { Save } from './change';
 import { ReminderOffers } from './links';
+import type { Item } from './lookItems';
 import type { Only } from './shown';
 import { ToLookAt } from './ToLookAt';
 import { useGoesOn } from './useGoesOn';
@@ -9,8 +10,8 @@ import type { Held } from './useHeld';
 
 interface FoundProps {
   data: FinanceData;
-  doubles: DoubleCharge[];
-  highs: HighPayment[];
+  /** From `useToLookAt`. */
+  items: Item[];
   series: Series[];
   hasOffers: boolean;
   /** Reminders are about the time to come, so they stand in the newest month. */
@@ -24,13 +25,13 @@ interface FoundProps {
 }
 
 /** What somebody should look at. After an import it is one line of fixed height, and opens when somebody wants it to. */
-export function Found({ data, doubles, highs, series, hasOffers, isNewest, today, save, onLead, after, held }: FoundProps) {
+export function Found({ data, items, series, hasOffers, isNewest, today, save, onLead, after, held }: FoundProps) {
   const [isOpen, setIsOpen] = useState(false);
   const part = useRef<HTMLDivElement>(null);
   const goesOn = useGoesOn();
   // The next file begins closed again.
   if (held === 'reading' && isOpen) setIsOpen(false);
-  const hasSome = doubles.length > 0 || highs.length > 0 || hasOffers;
+  const hasSome = items.length > 0 || hasOffers;
   const isClosed = held !== null && !isOpen;
 
   return (
@@ -54,7 +55,7 @@ export function Found({ data, doubles, highs, series, hasOffers, isNewest, today
           )}
         </div>
       )}
-      {!isClosed && <ToLookAt doubles={doubles} highs={highs} rows={data.rows} save={save} onLead={onLead} after={after} />}
+      {!isClosed && <ToLookAt items={items} save={save} onLead={onLead} after={after} />}
       {/* It stays also when it has nothing to say: the Undo of its last answer belongs to it. */}
       {!isClosed && isNewest && <ReminderOffers series={series} marks={data.series} today={today} />}
     </div>

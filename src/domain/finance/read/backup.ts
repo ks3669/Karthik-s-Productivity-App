@@ -1,5 +1,5 @@
 import { CATEGORIES } from '../types';
-import type { Account, FileProblem, FinanceData, ImportRecord, OwnRule, SeriesMark, Transaction } from '../types';
+import type { Account, FileProblem, FinanceData, Fine, ImportRecord, OwnRule, SeriesMark, Transaction } from '../types';
 import { readDay } from './day';
 import { LONGEST_TEXT, LONGEST_WORDS } from './lines';
 
@@ -81,9 +81,10 @@ const anyText: Check<string> = (fields, name, where) => text(fields, name, where
 const kindOf = oneOf(['checking', 'savings', 'card', 'other'] as const);
 const saidBy = oneOf(['you', 'list', 'rule', 'model'] as const);
 const category = oneOf(CATEGORIES);
-const fineOnes = ['duplicate', 'unusual'] as const;
+/** All of them, or a backup that we wrote ourselves would be refused. A new one that is missing here does not compile. */
+const fineOnes = Object.keys({ duplicate: 0, unusual: 0, price: 0, new: 0, fee: 0 } satisfies Record<Fine, 0>) as Fine[];
 
-const fine: Check<Array<(typeof fineOnes)[number]>> = (fields, name, where) => {
+const fine: Check<Fine[]> = (fields, name, where) => {
   const value = field(fields, name);
   if (!Array.isArray(value) || value.length > fineOnes.length) return wrong(`${where}, ${name}`);
   return value.map((it) => fineOnes.find((known) => known === it) ?? wrong(`${where}, ${name}`));
@@ -173,6 +174,12 @@ function dataOf(value: unknown): FinanceData {
   return { version: 1, accounts, imports, rows, rules: list(data, 'rules', ruleOf), series: list(data, 'series', markOf) };
 }
 
+/**
+ * The version of this reader. The number in a backup is the lowest version that can read it, and `saveBackup` writes it: 2 when a
+ * line carries 'price', 'new' or 'fee', and otherwise 1. Whatever the file says, the data that comes out is version 1.
+ */
+const READER = 2;
+
 const NO_BACKUP = 'This is not a backup of Finance. Choose the file that you saved here with a full backup.';
 
 /** Reads our own full backup. It either is right in every field, or there are words that say what is wrong with it. */
@@ -185,10 +192,10 @@ export function readBackup(written: string): FinanceData | FileProblem {
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { problem: NO_BACKUP };
   const version = field(value as Fields, 'version');
-  if (typeof version === 'number' && version > 1) {
+  if (typeof version === 'number' && version > READER) {
     return { problem: 'This backup was made with a newer version of the app. Load this page again and then try it once more.' };
   }
-  if (version !== 1) return { problem: NO_BACKUP };
+  if (version !== 1 && version !== READER) return { problem: NO_BACKUP };
   try {
     return dataOf(value);
   } catch (error) {
