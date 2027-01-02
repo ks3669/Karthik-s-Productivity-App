@@ -126,3 +126,10 @@ it('a gift for a group is a thing that everybody can buy', async () => {
   expect(await below('Gifts for nurses')).toEqual([]);
   expect(await below('Savings for nurses')).toEqual(['medical: Savings for nurses: 15% off mugs and socks.']);
 });
+
+it('a part with the heading "Who qualifies" says for whom the plan above it is', async () => {
+  const basic = (heading, said) => shownOn(h(1, 'Affordable internet') + h(3, 'Basic plan') + p('100 Mbps for $15 a month, one third of our normal price.') + h(3, heading) + p(said));
+  expect(await basic('Who qualifies', 'Your household does if anyone in it is on SNAP or Medicaid.')).toEqual(['assistance: Basic plan: 100 Mbps for $15 a month, one third of our normal price. Your household does if anyone in it is on SNAP or Medicaid.']);
+  expect(await basic('Who installs it', 'Your household does if anyone in it is on SNAP or Medicaid.')).toEqual([]);
+  expect(await basic('Who qualifies', 'Your household does if anyone in it is on our list.')).toEqual([]);
+});

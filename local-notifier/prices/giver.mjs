@@ -49,6 +49,8 @@ const OTHERS = new RegExp([
 ].join('|'), 'i');
 
 const PLACES = '(?:companies|stores|shops|gyms|brands|museums|restaurants|airlines|theat(?:er|re)s|cinemas|hotels|banks|services|apps|sites|websites|businesses|carriers|providers|universities|colleges|schools|cities|states|parks|zoos|publishers|newspapers|chains|sellers|agencies|organi[sz]ations|places|venues|people|employers|programs)';
+/** 'Some companies raise the price first and then take 10% off for veterans.' */
+const SOME_OTHERS = new RegExp(`(?:^|[.!?;:] )(?:but |and |while |although |sadly,? )?(?:some|many|most|other|a few|few|certain|plenty of|lots of|a lot of) (?:[a-z]+ ){0,2}${PLACES}\\b(?!.*\\b(?:we|us|our|ours|we've|we're)\\b)`, 'i');
 const GIVES = /\b(?:offers?|offering|gives?|giving|gave|provides?|providing|extends?|extending|has|have|takes(?= (?:an? )?(?:extra )?[$\d])|grants?|granting|introduces?|announces?|announced|launch(?:es|ed)?|charges?|sells?|lets?|cuts?|rewards?|thanks?|honors?|approves?|knocks|waives|trims|shaves|deducts|slashes|lowers|reduces|admits)\b/gi;
 /** Where the part of a sentence begins that says who does something. */
 const CLAUSE = /[.!?;:,()–—|]\s|\s-\s|\b(?:that|which|who|because|and|but|when|while|if|why|so|how|where|sure|know|did you know)\s/gi;
@@ -209,8 +211,11 @@ function belongsToAnother(said, us) {
  * @param {string} said
  * @param {Us} us
  */
-export function giverIn(said, us) {
-  if (OTHERS.test(said) || [anotherGives, isAtAnother, isOfAnother, belongsToAnother].some((is) => is(said, us))) return 'other';
+/** The cards of soldiers and veterans are called by letters that look like the name of a shop. */
+const WITH_THEIR_CARD = /\bwith (?:an? |your |their )?(?:valid |current )?(?:CAC|DoD ID|VHIC|VA (?:ID|card))\b/g;
+export function giverIn(sentence, us) {
+  const said = sentence.replace(WITH_THEIR_CARD, 'with ID');
+  if (OTHERS.test(said) || SOME_OTHERS.test(said) || [anotherGives, isAtAnother, isOfAnother, belongsToAnother].some((is) => is(said, us))) return 'other';
   if (OURS.test(said)) return 'us';
   return [...said.matchAll(NAME)].some(([name]) => isOurs(name, us) || (strange(name).length > 0 && isOurs(name.slice(name.indexOf(strange(name)[0])), us))) ? 'us' : undefined;
 }

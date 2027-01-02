@@ -58,3 +58,29 @@ describe('a list of what is free and for whom', () => {
     expect(await free(heading, row, 'Children under 3')).toEqual([]);
   });
 });
+
+describe('a row of a group beside the row that it is a part of', () => {
+  it('is shown when it costs less, and not when it costs the same', async () => {
+    const tuition = (price) => shownOn(h(1, 'Tuition') + table(['Program', 'Rate'], ['Undergraduate', '$890 per credit'], ['Graduate', '$615 per credit'], ['Graduate, working K–12 teachers', price]));
+    expect(await tuition('$395 per credit')).toEqual(['teachers: Graduate, working K–12 teachers $395 per credit']);
+    expect(await tuition('$615 per credit')).toEqual([]);
+  });
+  it.each([['Plus: $65', 1], ['Plus (one person): $65', 1], ['Plus: $40', 0], ['Plus (one person): $40', 0], ['Plus: $30', 0]])('counts also when it asks for a badge: beside "%s" %i is shown', async (plus, count) => {
+    expect(await shownOn(h(1, 'Membership') + list(plus, 'Plus for teachers: $40. Bring your badge.', 'Duo (two people): $95'))).toHaveLength(count);
+  });
+  it('is no row when a second price stands behind it', async () => {
+    expect(await shownOn(h(1, 'Tickets') + list('Student ticket: $20. Adult ticket: $18.', 'Parking: $5'))).toEqual([]);
+  });
+  it('can be free with an ID in one column and have nothing in the others', async () => {
+    const fares = (who) => shownOn(h(1, 'Fares') + table(['Rider', 'One ride', 'Day pass'], ['Regular', '$2.00', '$5.00'], [who, 'Free with school ID', '–']));
+    expect(await fares('K-12 and college students')).toEqual(['students: K-12 and college students Free with school ID']);
+    expect(await fares('Children under 6')).toEqual([]);
+  });
+});
+
+it('a table of plans compares them with each other, and a table of other things does not', async () => {
+  const table3 = (head, price) => shownOn(h(1, 'Pricing') + table([head, 'Price', 'Who it is for'], ['Solo', '$14', 'Freelancers and hobbyists'], ['Student', price, 'Anyone enrolled in high school, college or trade school']));
+  expect(await table3('Plan', '$4')).toEqual(['students: Student: $4 (price). Anyone enrolled in high school, college or trade school']);
+  expect(await table3('Plan', '$14')).toEqual([]);
+  expect(await table3('Extra', '$4')).toEqual([]);
+});

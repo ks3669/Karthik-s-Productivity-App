@@ -86,10 +86,15 @@ describe('the order on a front page with many links', () => {
   it('lets no more than three pages of a trade go before the last guess', () => {
     expect(order(['/loans', 'Loans'], ['/auto', 'Auto'], ['/mortgages', 'Mortgages'], ['/classes', 'Classes']).slice(-2)).toEqual(['/education', '/classes']);
   });
-  it.each([['Zoo for Everyone', 'Zoo for children'], ['Fernwood Connect', "Let's connect"], ['Save', 'Save your work'], ['Coupons', 'Coupling']])('has "%s" before all guesses, and "%s" nowhere', (words, others) => {
+  it.each([['Zoo for Everyone', 'Zoo for children'], ['Fernwood Connect', "Let's connect"], ['Save', 'Save your work'], ['Coupons', 'Coupling'], ['Reduced Fees', 'Reduced Noise'], ['Frontline Unlimited', 'Skyline Unlimited']])('has "%s" before all guesses, and "%s" nowhere', (words, others) => {
     expect(order(['/p/1', words])[0]).toBe('/p/1');
     expect(order(['/p/1', others])).not.toContain('/p/1');
   });
+});
+
+it('a page called "Community Discount" is no place to talk', () => {
+  expect(picked([['/community', 'Community Discount']])).toEqual(['/community']);
+  expect(picked([['/community', 'Community']])).toEqual([]);
 });
 
 describe('pages that are guessed', () => {

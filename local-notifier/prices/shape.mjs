@@ -78,9 +78,11 @@ const CUT = [
   "\\bdo(?:es)?(?: not|n't) (?:have to )?pay(?: (?:it|this|for (?:admission|entry|parking|shipping|delivery)))?(?=$|[.,;!])",
   `\\bexempt from (?:(?:the|our|all|any|paying) )*(?:${AMOUNT}${PER} )?(?:[a-z-]+ ){0,5}?(?:fees?|charges?|deposits?|dues|admission|tuition)\\b`,
   '(?<=\\bpays? )half\\b',
-  '\\b(?:never|do(?:es)?(?: not|n\'t)) (?:have to )?pay (?:(?:an?|any|the|our) )?(?:cover|admission|tuition|fares?|deposits?|shipping|dues)\\b(?! (?:more|extra|again))',
+  '\\b(?:never|do(?:es)?(?: not|n\'t)) (?:have to )?pay (?:for )?(?:(?:an?|any|the|our) )?(?:cover|admission|tuition|fares?|deposits?|shipping|dues|installation|activation|set-?up|delivery)\\b(?! (?:more|extra|again))',
+  // 'The surcharge does not apply to service members'.
+  '\\b(?:fees?|surcharges?|charges?) do(?:es)?(?: not|n\'t) apply(?= to\\b)',
   // 'A quarter of the usual price', 'green fees drop to $30'.
-  '\\b(?:an?|one) (?:third|quarter|fifth|tenth) of (?:the|our|what) (?:(?:regular|usual|normal|full|standard|adult|others|everyone else) )+(?:price|rate|fare|cost|admission|tuition|pays?)\\b',
+  '\\b(?:(?:an?|one) (?:third|quarter|fifth|tenth)|two thirds) of (?:the|our|what) (?:(?:regular|usual|normal|full|standard|adult|others|everyone else) )+(?:price|rate|fare|cost|admission|tuition|pays?)\\b',
   `\\b(?:drops?|falls?|goes down|go down|comes down|come down|(?:is|are) (?:reduced|lowered|cut)) to (?:just |only )?${AMOUNT}${PER}`,
   '\\bhalf (?:of )?the (?:(?:regular|usual|normal|full|standard|adult|cash) )*(?:price|rate|fare|cost|admission|tuition)\\b',
   // 'Volunteer firefighters have half of their tuition waived'.

@@ -34,7 +34,7 @@ export const PROVES = new RegExp([
   '\\bproof of (?:enrol?lment|service|age|employment|eligibility|status|income|military|student|teaching|benefits|assistance)', '\\b(?:confirm|verif|prov)\\w* (?:your |their |of )?(?:enrol?lment|service|status|job|employment|eligibility|identity|age|student|military|teach\\w+|income|you (?:are|work|serve))', '\\b(?:verify|get verified|once verified|after verification)\\b(?! (?:your |an? |the )?(?:e-?mail|phone|number|account|address|payment|card))', '\\benrolled (?:in|at) (?:an? )?(?:[a-z]+ ){0,2}(?:school|college|university|program|degree)\\b', '\\bin uniform\\b', '\\byour (?:date of birth|birth ?date|age)\\b'
 ].join('|'));
 /** A saving that is measured by what others pay. 'Regular-priced items' are in every sale. */
-const OFF_THE_REGULAR = /\bC (?:(?:of|from|on) )?(?:(?:the|our|your) )?(?:regular|normal|standard|full|usual|list|retail|individual)(?! ?-?priced\b) (?:(?!price[ds]? (?:items?|styles?|products?|merchandise))[a-z]+ ){0,2}(?:price|rate|plan|admission|fare|cost|tuition|membership|subscription)\b/;
+const OFF_THE_REGULAR = /\bC (?:(?:of|from|on|than) )?(?:(?:the|our|your) )?(?:regular|normal|standard|full|usual|list|retail|individual)(?! ?-?priced\b) (?:(?!price[ds]? (?:items?|styles?|products?|merchandise))[a-z]+ ){0,2}(?:price|rate|plan|admission|fare|cost|tuition|membership|subscription)\b/;
 /** What everybody can have, also below such a heading. */
 const FOR_ALL = /\b(?:trials?|newsletters?|inbox|sms|refer\w*|clearance|(?:end of|big|our|summer|winter|spring|fall|holiday|semi-annual|annual|flash|[a-z]+day) sale|sale (?:items?|styles?|prices?|ends?)|black friday|cyber monday|new (?:customers?|members?|subscribers?)|everyone|everybody|all (?:customers|members|guests|visitors|shoppers)|code|no (?:id|proof|verification|documents?|papers?) (?:is |are )?(?:needed|required|necessary))\b|\bfor all[.!]?$/;
 
@@ -153,6 +153,9 @@ function whoOfList(seen, { said, block }) {
   const groups = [...new Set(items.flatMap((item) => item.groups))];
   return groups.length ? { groups, said: `${said.replace(/[:.]$/, '')}: ${items.map(({ text }) => text).join(', ')}` } : undefined;
 }
+/** 'Who qualifies' above 'Your household does if anyone in it is on SNAP.' */
+const IS_WHO_HEAD = /^(?:who (?:qualifies|(?:can|may) (?:get|have|join|apply|sign up|qualify)|is (?:eligible|it for))|eligibility|(?:do|am|are|can) (?:i|you) (?:qualif|eligib|get|join))/i;
+const ANSWERS_WHO = /^(?:you|your (?:household|family|home)|anyone|people|homes|families) (?:do(?:es)?|qualif(?:y|ies)|can|may|are|is) (?:if|when)\b[^CPFNTXW]*G/;
 const isWho = ({ said }, today) => {
   const { shape } = shapeOf(said);
   return WHO_MAY.test(shape) && !/[CPFNTX]/.test(shape) && !isAgainst(said, shape) && !/[?:]$/.test(said) && timeOf(said, dayIn(today)) === 'now';
@@ -160,17 +163,29 @@ const isWho = ({ said }, today) => {
 /** Where somebody lives is for those people alone, and costs them what it costs. */
 export const IS_HOME = /\b(?:apartments?|rents?|rentals?|(?<!\bstorage )units?|homes?(?! (?:internet|delivery|phone|pay|gets?|customers?)\b)|residences?|bedrooms?|studios?|leas\w+|floor ?plans?|villas?|condos?|communit(?:y|ies)|dorms?)\b/i;
 
+/** Who may have what a piece names, as the next sentences say it, or the part right below it with a heading like 'Who qualifies'. */
+function whoBehind(seen, pieces, at, today) {
+  const piece = pieces[at];
+  const isNear = (one) => one && one.block >= piece.block && !(seen.levels[one.block] && one.block !== piece.block);
+  const behind = pieces.slice(at + 1, at + 4);
+  const listed = behind.map((one) => whoOfList(seen, one)).find(Boolean);
+  const said = listed ?? behind.find((one, far) => isNear(one) && (!far || isNear(pieces[at + 1])) && isWho(one, today));
+  if (said) return said;
+  const next = behind.find((one) => one.block > piece.block);
+  const answer = next && seen.levels[next.block] && IS_WHO_HEAD.test(next.said) ? pieces[pieces.indexOf(next) + 1] : undefined;
+  if (!answer || seen.levels[answer.block]) return undefined;
+  const { shape } = shapeOf(answer.said);
+  return ANSWERS_WHO.test(shape) && !isAgainst(answer.said, shape) ? answer : undefined;
+}
+
 /** '$14.95 a month' and 'You qualify if someone in your home receives SNAP.' */
 function besideWho(seen, pieces, at, { today, names }) {
   const piece = pieces[at];
   const { shape } = shapeOf(piece.said);
   if (!/[CP]/.test(shape) || /[GXOTN]/.test(shape) || (/F/.test(shape) && !/C.*F/.test(shape)) || FOR_ALL.test(piece.said.toLowerCase())) return [];
-  const isNear = (one) => one && one.block >= piece.block && !(seen.levels[one.block] && one.block !== piece.block);
-  const behind = pieces.slice(at + 1, at + 4);
-  const listed = behind.map((one) => whoOfList(seen, one)).find(Boolean);
-  const who = listed ?? behind.find((one, far) => isNear(one) && (!far || isNear(pieces[at + 1])) && isWho(one, today));
+  const who = whoBehind(seen, pieces, at, today);
   if (!who || !isSound(piece.said, today, names)) return [];
-  const { groups } = listed ?? shapeOf(who.said);
+  const { groups } = who.groups ? who : shapeOf(who.said);
   const [near = '', above = ''] = headsAbove({ ...seen, levels: seen.levels.with(piece.block, seen.levels[piece.block] || 9) }, piece.block);
   const heads = [near, above].filter((text) => text && text.length <= 80);
   // A price alone must be that of a plan with the group in its name, or be meant for people with little money.

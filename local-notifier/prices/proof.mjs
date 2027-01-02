@@ -64,6 +64,15 @@ function besideOffer({ blocks, levels }, block, from, to) {
   });
 }
 
+const NAME_FOR = /^(?<name>\p{L}[\p{L}\d'’& -]{2,40}?) for [^:$€£]{3,40}: [$€£]/u;
+/** True when 'Plus' costs everybody as little as 'Plus for teachers: $40', even if that one asks for a badge. */
+function costsAllTheSame(said, own, { blocks }) {
+  const name = NAME_FOR.exec(said)?.groups.name;
+  if (!name) return false;
+  const row = new RegExp(`(?:^|[.!?] |\\n)${name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?: \\([^)]*\\))?(?::| is| costs)? ?([$€£]\\s?\\d[^\\n.;]{0,20}(?:\\.\\d\\d)?)`, 'gi');
+  return besideOthers(own, blocks.flatMap((text) => [...text.matchAll(row)].flatMap(([, price]) => pricesIn(price)))) === 'no less';
+}
+
 function withoutDearer(offer, isLess) {
   const without = new Set(offer.plain.filter((one) => !isLess(one)).map(({ group }) => group));
   const left = offer.groups.filter((group) => !without.has(group));
@@ -107,6 +116,6 @@ export function withProof(found, { seen, place, ofPage, plans = [], names = [], 
   const isAskedFor = !isHome && after.some((text) => PROVES.test(text.toLowerCase()) && !/[XO]/.test(shapeOf(text).shape));
   // In a place for students, that they have to prove it says nothing: everybody there has to.
   const isMeant = ({ group, isProven }) => !own.has(group) && (isProven || isAskedFor || ofPage.has(group) || isBelowTheirs(group) || (isInList(seen, block, said) && isBelowSaving(seen, block)));
-  const isLess = (one) => !isNoMore(one.own, [...others, ...far.filter((other) => one.own.some((price) => isSamePrice(price, other)))]) && isOfPrices(seen, block) && (isMeant(one) || isLower(one));
+  const isLess = (one) => !costsAllTheSame(said, one.own, seen) && !isNoMore(one.own, [...others, ...far.filter((other) => one.own.some((price) => isSamePrice(price, other)))]) && isOfPrices(seen, block) && (isMeant(one) || isLower(one));
   return withoutDearer(offer, isLess);
 }

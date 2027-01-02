@@ -159,7 +159,7 @@ const WAYS = [
 const ABOUT_OTHERS = /^(?:join|sign up|register|create an account) (?:for )?F\b|\b(?:(?:card|sign-?up|signing up|joining) is (?:always )?F|donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|(?<!\b(?:an?|minimum) (?:[ab][+-]? |\d\.\d )(?:grade )?)average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) (?:friends?|G(?! (?:[a-z]+ )?(?:ids?|cards?|badges?|e-?mails?|status|W|identification)))\b|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?(?! (?:is|are) C)|tuition (?:assistance|reimbursements?|help|payments?|aid|benefits?)|(?<![CWF][^.;]*)tuition(?![^.;]*[CWF])|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
 /** What was, what may come, or what is not. */
 const NOT_SO = /\b(?:used to (?:offer|have|give|get|be|provide)|previously offered|stopped|discontinued|unable|neither|nor|coming soon|in the future|not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|without|exclud\w+|except|ineligible|unavailable|expired?|ended)\b/;
-const NO_HARM = /\b(?:that|which) (?:is|are) not (?:yet |already )?sold(?: out\b|$)|(?<=[,;.!(–—-] ?|\b(?:everything|anything)(?: [a-z]+){0,5} )(?:(?:but|and|this|offer|these|discounts?|it|some [a-z]+|sale items|alcohol|gift cards) )*(?:is |are )?(?:excludes?|excluding|excluded|except(?: for)?|exclusions|not valid|not combinable|(?:cannot|can't|may not|not) (?:to )?be (?:combined|used|sold|stacked|bought|redeemed|applied))\b[^.;GXOCPF]*|\bdon't (?:pay|worry|wait|miss|forget|shovel)[^.;,!CPF]*[.,!]|\bso (?:we|you) don't have to\b|\bnot (?:the )?[PT]\b|\b(?:if|when) you(?:'re| are)? (?:not|don't|aren't)[.]?$|\bno [a-z]+(?: [a-z]+)? (?:needed|required|necessary)\b|\bwithout (?:it|one|assistance|an? [a-z]+), (?:it's|you pay)|\b(?:not (?:just|only)|no (?:commitment|minimum|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|matter|don't (?:miss|forget|wait|worry)|without (?:insurance|coverage))\b/g;
+const NO_HARM = /\b(?:that|which) (?:is|are) not (?:yet |already )?sold(?: out\b|$)|(?<=[,;.!(–—-] ?|\b(?:everything|anything)(?: [a-z]+){0,5} )(?:(?:but|and|this|offer|these|discounts?|it|some [a-z]+|sale items|alcohol|gift cards) )*(?:is |are )?(?:excludes?|excluding|excluded|except(?: for)?|exclusions|not valid|not combinable|(?:cannot|can't|may not|not) (?:to )?be (?:combined|used|sold|stacked|bought|redeemed|applied))\b[^.;GXOCPF]*|\bdon't (?:pay|worry|wait|miss|forget|shovel)[^.;,!CPF]*[.,!]|\bso (?:we|you) don't have to\b|\bnot (?:the )?[PT]\b|\b(?:if|when) you(?:'re| are)? (?:not|don't|aren't)[.]?$|\bno [a-z]+(?: [a-z]+)? (?:needed|required|necessary)\b|\bwithout (?:it|one|assistance|an? [a-z]+), (?:it's|you pay)|\b(?:not (?:just|only)|no (?:commitment|limit|minimum|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|matter|don't (?:miss|forget|wait|worry)|without (?:insurance|coverage))\b/g;
 /** Somebody else does it, or it is told of them. */
 const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet|how|why|what|where|because|watch) (?:the )?$/;
 /** 'Ask for the military discount', 'open for teachers': here 'for' follows no thing. */
@@ -364,6 +364,8 @@ const NOT_IN_FULL = /(?<before>^|[,.!?;:] |\b(?:and|so) )(?:don['’]t|do not|ne
 /** True when a sentence itself makes it doubtful that the group pays less now. `plainly` is without the reason for it. */
 const isAgainstIt = ({ said, plainly, shape }, today, names) => isDoubtful(shape, plainly, names) || isPaidTo(said) || isNoLess(plainly, shape) || isOnlyBeside(shape) || timeOf(said, dayIn(today)) !== 'now';
 
+/** '10% off, all year, for students': words between the saving and the group that only say when. */
+const WHENEVER = /, (?:all year(?: long| round)?|year[- ]round|every day|any day|no limit|always|any ?time|every time),(?= (?:for|to)\b)/i;
 /**
  * What a sentence offers and to whom, or null when it does not truly give a group a lower price. Of a group in `plain`
  * it is not known yet whether its price is lower.
@@ -375,7 +377,7 @@ const isAgainstIt = ({ said, plainly, shape }, today, names) => isDoubtful(shape
 export function offerIn(sentence, today, names) {
   const said = sentence.replace(/^[\s•·*–—-]+(?=[\p{L}\p{N}$€£])/u, '').trim();
   if (said.length > MOST.said || ((said.length < 12 || said.split(' ').length < 3) && !IS_A_ROW.test(said)) || UNFINISHED.test(said)) return null;
-  const plainly = inDigits(withoutReason(said)).replace(NOT_IN_FULL, '$<before>');
+  const plainly = inDigits(withoutReason(said)).replace(NOT_IN_FULL, '$<before>').replace(WHENEVER, '');
   const shaped = readShape(plainly);
   const shape = withoutOwnName(shaped.shape, names);
   // So much in one sentence is a table or a menu that ran together, and no sentence.

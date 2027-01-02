@@ -35,7 +35,10 @@ const LONGEST = 120;
 const AGE_RANGE = /^(?:age[sd]? )?(?:5[05]|6\d) ?(?:to|[-–—]) ?[6-9]\d$/i;
 
 /** What a cell costs, or undefined when it holds no price. Nothing to pay is a price as well. */
+/** 'Free with school ID' in the row of the students. */
+const FREE_WITH_ID = /^free with (?:(?:an?|your|valid|current|their) ){0,2}(?:(?:school|student|college|photo|work|military|employee) ){0,2}(?:ids?|cards?|badges?)[.*†]*$/i;
 const priceIn = (text = '') => {
+  if (FREE_WITH_ID.test(text)) return { money: 0, per: '' };
   if (text.length > LONGEST || !IS_PRICE.test(text)) return undefined;
   return /^[^$€£]*$/.test(text) ? { money: 0, per: '' } : pricesIn(text)[0];
 };
@@ -90,12 +93,14 @@ const whoIn = (text) => (/^(?:for |only for |open to |available to )?([^.]{3,70}
 const one = (first, second) => (first.length ? first : second);
 /** The column that says who may have the plan of a row: 'Students with proof of enrollment' in one row, 'Most people' in another. */
 const columnOfWho = (rows) => (rows[0]?.cells ?? []).findIndex((_, at) => at > 0 && rows.every(({ cells }) => !priceIn(cells[at])) && rows.some(({ cells }) => (cells[at] ?? '').length <= LONGEST && payersIn(whoIn(cells[at]) ?? '')));
+/** On top of the names in a table where each row is something for one person. */
+const IS_OF_PLANS = /^(?:plans?|accounts?|pass(?:es)?|memberships?|tiers?|levels?|tickets?|licen[sc]es?|subscriptions?)$/i;
 /** 'Campus', '$7.50 a month', 'Students with proof of enrollment': not the name of the plan says who may have it. */
 function entryFor({ cells, block, last }, { list, heads, column }) {
   const own = column > 0 ? priced(cells, heads) : [];
   if (!own.length || !isLabel(cells[0]) || (own.length > 1 && !own.every(({ head }) => head))) return [];
   const who = whoIn(cells[column]) ?? '';
-  const place = { list, block, last };
+  const place = { list, block, last, ofPlans: IS_OF_PLANS.test(heads[0] ?? '') };
   if (!payersIn(who)) return [{ label: cells[0], cells: own, said: written(cells[0], own), ofWhom: who, ...place }];
   const prices = own.length === 1 ? `${own[0].text}${own[0].head ? ` (${own[0].head.toLowerCase()})` : ''}` : own.map(({ head, text }) => join(head.replace(/:$/, ''), text)).join(', ');
   return [{ label: who, cells: own, said: `${cells[0]}: ${prices}. ${cells[column]}`, told: cells[column], ...place }];
@@ -118,8 +123,12 @@ function entriesIn({ list, rows }) {
 const IS_SAID = / (?:is|are|was|were|costs?|pays?|charges?|starts?|runs?|comes?|of|to|and|or|by|gets?|saves?)$/i;
 /** 'Students: $5' as an entry, in its own words. */
 function inOneLine(line, place) {
-  const [, label, text] = (line.length <= LONGEST && IN_ONE.exec(line)) || [];
-  return label && isLabel(label) && !IS_SAID.test(label) ? [{ label, cells: [{ at: 1, head: '', text, price: priceIn(text) }], said: line, ...place }] : [];
+  // 'Plus for teachers: $40. Bring your badge.' is a row with a word more about it.
+  // With a second price behind it, like 'Adult ticket: $18', it is no row but a small list.
+  const [first = '', ...rest] = /^[^.]{3,60}[$€£]/.test(line) ? sentencesIn(line) : [];
+  const row = !IN_ONE.test(line) && rest.length && !/[$€£%]|\bfree\b/i.test(rest.join(' ')) ? first : line;
+  const [, label, text] = (row.length <= LONGEST && IN_ONE.exec(row)) || [];
+  return label && isLabel(label) && !IS_SAID.test(label) ? [{ label, cells: [{ at: 1, head: '', text, price: priceIn(text) }], said: row, ...place }] : [];
 }
 
 /** 'General $13 | Member $8 | Student $9' are three rows in one line. */
@@ -194,7 +203,7 @@ export function groupsIn(whole, names = []) {
 }
 
 /** Beside a row for other people, more words can stand around a group: 'Reader 65+', 'U.S. military, past or present', 'Students 13 and older with school ID'. */
-const WHO_PAYS = /^(?:[a-z.'-]+ ){0,2}G(?:(?:,| \(| with\b| who\b| age| of any age\b| \d| and\b| or\b| &|\/).*)?$/;
+const WHO_PAYS = /^(?:[a-z.'-]+,? ){0,2}G(?:(?:,| \(| with\b| who\b| age| of any age\b| \d| and\b| or\b| &|\/).*)?$/;
 const IS_COLLEGE = /^college (?:players?|golfers?|skiers?|riders?|visitors?|guests?|members?|readers?|adults?|climbers?|swimmers?|runners?)\b/i;
 function payersIn(label, names) {
   if (IS_COLLEGE.test(label)) return ['students'];
@@ -218,12 +227,12 @@ function comparedWith(own, other) {
 const hasPeriod = ({ cells }) => cells.every(({ price, head }) => price.per || /\b(?:month|year|week)/i.test(head));
 const kindOf = (label) => /\b(pass|membership|plan|checking|account|admission|card)(?:es|s)?\b[^\p{L}]*$/iu.exec(label)?.[1].toLowerCase();
 /** 'Annual for students' without the group is 'annual', and that is another row of the same list. */
-const withoutGroup = (label) => shapeOf(label.replace(DOTS, ' ')).shape.replace(/G|\b(?:for|with|ids?|an?|the|rates?|price|only)\b/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const withoutGroup = (label) => shapeOf(label.replace(DOTS, ' ')).shape.replace(/G|\b(?:for|with|ids?|an?|the|rates?|price|only|working)\b/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** What the label of each entry says, read once. A page can have many rows, and each is compared with all others. */
 const READ = new WeakMap();
 export function labelOf(entry) {
-  if (!READ.has(entry)) READ.set(entry, { isOfGroup: shapeOf(entry.label).groups.length > 0 || Boolean(groupsIn(entry.label)), bare: withoutGroup(entry.label) });
+  if (!READ.has(entry)) READ.set(entry, { isOfGroup: shapeOf(entry.label).groups.length > 0 || Boolean(groupsIn(entry.label)), bare: withoutGroup(entry.label.replace(/\([^)]*\)/g, ' ')) });
   return READ.get(entry);
 }
 
@@ -257,7 +266,7 @@ export function besideRows(entry, all, names) {
   if (same) return same;
   // Where all pay again and again and every usual plan is dearer, the one of the group is the cheapest, however the others are called.
   // The same goes for passes and accounts, which are for a year though nobody says so.
-  const isLike = (one) => hasPeriod(entry) ? hasPeriod(one) : kindOf(one.label) !== undefined && kindOf(one.label) === kindOf(entry.label);
+  const isLike = (one) => (entry.ofPlans && one.ofPlans) || (hasPeriod(entry) ? hasPeriod(one) : kindOf(one.label) !== undefined && kindOf(one.label) === kindOf(entry.label));
   const plans = beside.filter((one) => isLike(one) && !IS_NO_MEASURE.test(one.label));
   return verdictOf(plans) === 'less' ? 'less' : undefined;
 }

@@ -81,6 +81,8 @@ const OTHERS = [
 const OTHER = new RegExp(`\\b(?:${OTHERS})`);
 /** Directly behind its price: '$12 for adults', '$12 adult tickets'. */
 const IS_THEIRS = new RegExp(`^ ?\\(?(?:(?:for|per) )?(?:an? |the |all )?(?:${OTHERS})`);
+/** 'Our regular two-line price is $75', 'The same rooms start at $149'. */
+const IS_USUAL = new RegExp('\\b(?:regular|usual|normal|standard|full|public|everyday) (?:[a-z0-9-]+ ){0,3}(?:prices?|rates?|fares?|fees?|costs?) (?:is|are|starts? at|begins? at|runs?)(?: at| from)? $|\\bthe same (?:[a-z-]+ ){1,3}(?:starts? at|begins? at|costs?|is|are|runs?|go(?:es)? for|sells? for|rents? for)(?: from)? $');
 /** Directly behind it as well: 'a $9 value', '$149 if you are not'. */
 const IS_WORTH = /^ ?(?:\/[a-z]+ )?(?:value\b|otherwise\b|for (?:the )?(?:rest|others|everyone else|non-)|if you(?:'re| are)? (?:not|don't)|when you don't|after(?:ward)?s?[.)]|(?:[a-z]+ )?the rest of the week|list\b|at the door|sticker|retail)/;
 /** 'Cuts the price from $2.75 to $1.35.' */
@@ -118,7 +120,7 @@ export function othersIn(text) {
     const isBehind = theirs !== undefined && (next === low.length || /[,;.)\n]/.test(behind.slice(theirs.length)));
     const isSaved = price[1] !== undefined && (IS_SAVED.before.test(lead) || IS_SAVED.after.test(behind));
     const isDown = COMES_DOWN.lead.test(lead) && COMES_DOWN.behind.test(behind);
-    if (!isSaved && (OTHER.test(lead) || INSTEAD.test(lead) || isBehind || IS_WORTH.test(behind) || isDown || (next < low.length && IS_REDUCED.test(behind)))) found.push(feeOr(priceOf(price), lead, behind));
+    if (!isSaved && (OTHER.test(lead) || IS_USUAL.test(lead) || INSTEAD.test(lead) || isBehind || IS_WORTH.test(behind) || isDown || (next < low.length && IS_REDUCED.test(behind)))) found.push(feeOr(priceOf(price), lead, behind));
     from = isBehind ? end + theirs.length : end;
   }
   return found;

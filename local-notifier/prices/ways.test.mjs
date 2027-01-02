@@ -96,6 +96,20 @@ const PAIRS = {
     ['Visit us at no charge with a VA card.', 'Visit us at no charge with a friend.'],
     ['Students pay $30 a month with AutoPay instead of $45.', 'Students get $10 off with AutoPay.'],
     ['Free rush tickets are offered to students an hour before the show.', 'Doors open to students an hour before the show.']
+  ],
+  'what real pages say beside it': [
+    ['We look at your roof first and then take 10% off for veterans.', 'Some companies raise the price first and then take 10% off for veterans.'],
+    ['Nurses get free entry on any day.', 'Nurses get free entry on those two days.'],
+    ['The baggage fee does not apply to active-duty service members.', 'The baggage rules do not apply to active-duty service members.'],
+    ['Students do not pay for installation.', 'Students do not pay for installation again.'],
+    ['10% off, all year, for students.', '10% off, all year, for members.'],
+    ['10% off all labor, no limit, for active and former military.', '10% off all labor, no limit, for active and former members.'],
+    ['Military families get 10% knocked off the hourly rate.', 'Military families get $30 as an hourly rate.'],
+    ['The annual permit is issued free of charge to residents who are serving in the armed forces.', 'The annual permit is issued free of charge to residents who are serving on the board.'],
+    ['K-12 and college students ride free with a school ID.', 'K-12 and college buildings are free of ice.'],
+    ['Veterans stay from $119 a night. The same rooms start at $149.', 'Veterans stay from $119 a night. The same rooms start at $99.'],
+    ['Seniors pay $60 a month. Our regular two-line price is $75.', 'Seniors pay $60 a month. Our regular two-line price is $60.'],
+    ['Seniors pay one third of our normal price.', 'Seniors make up one third of our normal crowd.']
   ]
 };
 

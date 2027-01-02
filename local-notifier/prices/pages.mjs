@@ -9,9 +9,9 @@ import { companyOf } from './names.mjs';
 
 const GROUP = /student|\b(?:college|university|military|veterans?|teachers?|educators?|seniors?|first[- ]responders?|nurses?|medical[- ](?:professionals?|workers?|staff|personnel)|healthcare[- ](?:professionals?|workers?)|ebt|snap|medicaid|government[- ]assistance)\b/i;
 /** How sites call a page for people with little money, for older people, and for those who care for others, without the word for the group itself. */
-const MEANS_GROUP = /\b(?:(?<!\b(?:roadside|emergency|technical|travel|accessibility|wheelchair|shopping|home ?buyers?) )assistance|lifeline|affordab(?:le|ility)|(?:low|limited|fixed)[- ]income|income[- ](?:qualified|eligible|based)|reduced[- ]fares?|(?:financial|bill|payment|energy|rent) (?:help|relief)|help (?:with|paying) (?:your |my )?bills?|[a-z]+ for (?:all|every(?:one|body))|older adults?|academic (?:subscriptions?|pricing|prices?|rates?|plans?|discounts?|licen[sc]es?|memberships?)|golden (?:agers?|years|pass)|heroes)\b|(?<![\d$])(?:5[05]|6[025]) ?(?:\+|plus\b|and (?:over|older|up|better)\b)/i;
+const MEANS_GROUP = /\b(?:(?:reduced|lower|sliding) (?:fees?|costs?)|sliding[- ]scale|(?<!\b(?:roadside|emergency|technical|travel|accessibility|wheelchair|shopping|home ?buyers?) )assistance|lifeline|affordab(?:le|ility)|(?:low|limited|fixed)[- ]income|income[- ](?:qualified|eligible|based)|reduced[- ]fares?|(?:financial|bill|payment|energy|rent) (?:help|relief)|help (?:with|paying) (?:your |my )?bills?|[a-z]+ for (?:all|every(?:one|body))|older adults?|academic (?:subscriptions?|pricing|prices?|rates?|plans?|discounts?|licen[sc]es?|memberships?)|golden (?:agers?|years|pass)|heroes)\b|(?<![\d$])(?:5[05]|6[025]) ?(?:\+|plus\b|and (?:over|older|up|better)\b)/i;
 /** The same for words that can also lead to a page for doctors' offices, or to one for blind people. */
-const MAY_MEAN_GROUP = /\b(?:health ?care|medical|responders?|perks|salutes?|appreciation|(?:those|people) who (?:serve|served|care)|fair share|(?!(?:let|s|stay|get|quick|we|to|and|please|us|can)\b)[a-z]+ connect$|access (?:program|pass|card|plan|membership))\b|(?<!\b(?:all|early|request|get|digital|full|vip|online|remote|unlimited) )\b(?:access|assist)$/i;
+const MAY_MEAN_GROUP = /\b(?:health ?care|frontline|medical|responders?|perks|salutes?|appreciation|(?:those|people) who (?:serve|served|care)|fair share|(?!(?:let|s|stay|get|quick|we|to|and|please|us|can)\b)[a-z]+ connect$|access (?:program|pass|card|plan|membership))\b|(?<!\b(?:all|early|request|get|digital|full|vip|online|remote|unlimited) )\b(?:access|assist)$/i;
 const LOWER = /\b(?:discounts?|offers?|deals?|promo(?:tion)?s?|savings?|ways to save|specials?|coupons?|rebates?|for less)\b/i;
 /** 'Save' alone, and not 'Save your work'. */
 const IS_SAVE = /^save(?: (?:money|more|big|now|with us|here))?$/i;
@@ -106,7 +106,7 @@ function rankOf(url, text, place) {
   const path = pathOf(url);
   const all = `${words(path)} ${text}`;
   if (FILE.test(path) || NEVER.test(path) || NEVER.test(url.hostname.replaceAll('.', ' ')) || NEVER.test(words(path)) || SCHOOL.test(all)) return Infinity;
-  if (MAY_BE_TALK.test(words(path))) return place.isSmall && place.isOwn && isNearFront(path) ? OWN.any : Infinity;
+  if (MAY_BE_TALK.test(words(path)) && !LOWER.test(text)) return place.isSmall && place.isOwn && isNearFront(path) ? OWN.any : Infinity;
   // A long text is a whole card of the page, and a word in it says little about where the link goes.
   const short = text.split(' ').length <= 7 ? all : words(path);
   const last = path.split('/').filter(Boolean).at(-1) ?? '';
