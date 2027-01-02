@@ -265,7 +265,7 @@ async function problems({ page, button, press, says, answers, now }) {
   await says(...BEFORE('Tunehaven'));
   answers({ state: 'later' }, 429);
   await press(button('Look for a lower price'));
-  await says('Too many checks right now. Try again in a few minutes.', 'Look again');
+  await says('Too many checks right now. Try again later.', 'Look again');
   for (const [what, ...said] of [
     ['a request that gets lost', null], ['a server that fails', { error: 'Not now' }, 500],
     ['a link to another site', { state: 'found', site: 'tunehaven.example', pages: 8, read: await now(), offers: [{ ...STUDENTS, link: 'https://other.example/' }] }]

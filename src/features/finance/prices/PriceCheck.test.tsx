@@ -152,7 +152,7 @@ it('says when nothing was found, when programs are not allowed or find no words,
 
 it('says when there were too many checks, and when no answer came that can be trusted', async () => {
   await look('Tunehaven', { state: 'later' }, 429);
-  expect(words()).toBe('Too many checks right now. Try again in a few minutes.Look again');
+  expect(words()).toBe('Too many checks right now. Try again later.Look again');
   await press('Look again');
   expect(asked.at(-1)!.body).toBe('{"name":"Tunehaven"}');
   await asked.at(-1)!.answer({ ...found(), html: '<p>a whole page</p>' });

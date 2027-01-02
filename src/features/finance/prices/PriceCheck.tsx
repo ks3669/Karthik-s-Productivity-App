@@ -108,7 +108,7 @@ function Answered({ look, name, quiet }: AnsweredProps) {
       return (
         <>
           <p className="finance-quiet finance-price-line">
-            {look.state === 'later' ? 'Too many checks right now. Try again in a few minutes.' : 'The check did not get through.'}
+            {look.state === 'later' ? 'Too many checks right now. Try again later.' : 'The check did not get through.'}
           </p>
           <div className="finance-price-answers">{quiet('again')}</div>
         </>
