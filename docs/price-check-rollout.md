@@ -92,6 +92,8 @@ a day can cost up to half an hour more in 30 days. Honest looks cost much less.
   often in the last ten minutes, has counted.
 - **What the number does not cover:** a request that is refused costs a little processor time as well.
   Against very many of those helps only a rate limit in Vercel's firewall for `/api/price-check`.
+- **The public key may be an old or a new one** (`eyJ…` or `sb_publishable_…`). If it is ever exchanged,
+  change `VITE_SUPABASE_ANON_KEY` on Vercel and release again, as for the rest of the app.
 - Supabase's security check may name `price_check_take` as a function that everybody can call. That is
   meant to be so.
 

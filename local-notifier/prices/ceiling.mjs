@@ -20,6 +20,7 @@ export async function takeOneLook() {
   try {
     const response = await fetch(`${address}/rest/v1/rpc/price_check_take`, {
       method: 'POST',
+      // Both must hold the very same key. Supabase takes its new kind of key in the second one only then.
       headers: { apikey, Authorization: `Bearer ${apikey}`, 'Content-Type': 'application/json' },
       body: '{}',
       // The key must not travel on to another address.
