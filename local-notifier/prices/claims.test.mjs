@@ -339,11 +339,15 @@ describe('text that nobody can see', () => {
 
   it('is read when the page itself moves it into view at once, as React does', async () => {
     const part = (id) => `<div hidden id="${id}"><p>${TRUE}</p></div>`;
-    expect(await saidOn(`${part('S:0')}<script>$RC("B:0","S:0")</script>`)).toEqual([TRUE]);
-    expect(await saidOn(`${part('S:1')}<script>$RS("S:1","P:1")</script>`)).toEqual([TRUE]);
-    // The order for another part, or none, changes nothing.
-    expect(await saidOn(`${part('S:0')}<script>$RC("B:1","S:1")</script>`)).toEqual([]);
+    const orders = ['$RC("B:0","S:0")', '$RS("S:0","P:1")', '$RR("B:0","S:0",[["/a.css","b"]])'].flatMap((order) => [order, order.replace(/"/g, "'")]);
+    for (const order of orders) {
+      expect(await saidOn(`${part('S:0')}<script>${order}</script>`), order).toEqual([TRUE]);
+      // The order for another part, or none, changes nothing.
+      expect(await saidOn(`${part('S:1')}<script>${order}</script>`), order).toEqual([]);
+    }
     expect(await saidOn(part('S:0'))).toEqual([]);
+    // These name the part in the wrong place, or are no order of React.
+    for (const other of ['$RR("S:0","B:0",[])', '$RX("B:0","S:0")', '$RC("B:0")']) expect(await saidOn(`${part('S:0')}<script>${other}</script>`), other).toEqual([]);
   });
 
   it('is read when the page hides all of itself until a script has run', async () => {

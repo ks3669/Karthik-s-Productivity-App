@@ -29,23 +29,14 @@ export function makeAsker(get, most = MOST_CALLS) {
     return { status: Number(status) || 0, url: isWeb(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true, forbidden: forbidden === true && !isCircle };
   }
 
-  /**
-   * Whether the question for the rules of `host` may be sent on. The rules of another host may always be read. The
-   * standard for them (RFC 9309) says to follow on the same host wherever it leads, because there is nothing else to ask.
-   * Any other page of another host needs the rules of that host first. `isFar` is true when this is already the second
-   * host in a row, and then nothing more is asked: two hosts that send on to each other would wait for ever.
-   */
-  const mayFollowForRules = (host, isFar) => async (to) => {
-    const next = new URL(to);
-    if (next.pathname === '/robots.txt' || next.host === host) return true;
-    return !isFar && !hosts.has(next.host) ? (await rulesOf(to, true)).mayRead(to) : false;
-  };
+  /** A question for the rules may be sent on to the rules of another host, and to no other page: nobody knows yet whether that one may be read. */
+  const isForRules = (to) => new URL(to).pathname === '/robots.txt';
 
   /** What the host of an address answered about its rules, and the address where that answer stood. Asked once for each host. */
-  function rulesOf(url, isFar = false) {
+  function rulesOf(url) {
     const { host } = new URL(url);
     if (!hosts.has(host)) {
-      hosts.set(host, ask(`https://${host}/robots.txt`, mayFollowForRules(host, isFar)).then((page) => {
+      hosts.set(host, ask(`https://${host}/robots.txt`, isForRules).then((page) => {
         const rules = { isThere: page.status !== 0, mayRead: rulesFrom(page), end: page.url };
         // 'name.com' often sends on to 'www.name.com', for its rules as well. Then those are known already.
         const end = new URL(page.url);
