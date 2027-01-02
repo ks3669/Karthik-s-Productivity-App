@@ -27,6 +27,13 @@ const PAIRS = {
     ['Students get 50% off until December 31, 2026.', 'Students get 50% off until January 1, 2027.'],
     ['Student discount: 50% off until December 2025.', 'Student discount: 50% off until December 2027.'],
     ['Students get 50% off through August 2024.', 'Students get 50% off through August 2027.'],
+    // A year that is over ends an offer, or begins it. Where nobody can tell which, nothing is shown.
+    ['Until 2019, students get 50% off.', 'Since 2019, students get 50% off.'],
+    ['Students get 50% off in 2024.', 'Students get 50% off since 2024.'],
+    ['Only on May 5, 2024: students get 50% off.', 'Starting May 5, 2024, students get 50% off.'],
+    ['From 2019 to 2021, students get 50% off.', 'From 2019 onwards, students get 50% off.'],
+    ['Since 2019 and until 2023, students get 50% off.', 'Since 2019 and until 2028, students get 50% off.'],
+    ['Student discount for the 2023-24 school year: 50% off.', 'Beginning in the 2023-24 school year, students get 50% off.'],
     ['Offer valid 1/1/2024 to 3/1/2024: students get 50% off.', 'Offer valid 12/1/2026 to 3/1/2027: students get 50% off.'],
     ['Save 50% with a student plan between March 1 and March 31, 2024.', 'Save 50% with a student plan between December 1 and March 31, 2027.'],
     ['Students get 50% off only on Black Friday 2024.', 'Students get 50% off on every day of the week.'],
@@ -246,7 +253,7 @@ describe('a true sentence whose neighbours say that it is not so', () => {
   });
 
   it.each([
-    '<p>© 2019-2026 Lumora. All rights reserved.</p>', '<p>Terms updated March 3, 2026.</p>', '<p>Rated best app of 2025.</p>', '<p>We are closed on Mondays.</p>', '<p>Offer is not valid with other discounts.</p>',
+    '<p>© 2019-2026 Lumora. All rights reserved.</p>', '<h2>Helping students since 1998</h2>', '<p>We have had this offer since 2019.</p>', '<p>Terms updated March 3, 2026.</p>', '<p>Rated best app of 2025.</p>', '<p>We are closed on Mondays.</p>', '<p>Offer is not valid with other discounts.</p>',
     '<p>Your plan is no longer discounted once you graduate.</p>', '<p>If your ID has expired, please renew it first.</p>', '<p>Your offer ends after four years.</p>', '<p>We do not offer a military discount.</p>', '<h2>What happens when I am no longer a student?</h2>', '<button>No, thanks</button>'
   ])('is still shown when this stands beside it: %s', async (words) => {
     expect(await saidOn(`${P}${words}`)).toEqual([TRUE]);

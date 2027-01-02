@@ -75,6 +75,9 @@ function withYears(dates, today) {
 
 const IS_START = /\b(?:from|starting|starts?|begin(?:s|ning)?|effective|as of|since|after|launch(?:es|ing)?|coming|available|between)(?: (?:on|in|at|this|the|early|late|mid))*\s*$/;
 const IS_END = /(?:\b(?:until|till|til|through|thru|to|by|before|ends?|ended|ending|expires?|expired|expiring|and|valid|deadline:?)(?: (?:on|in|the|end of|the end of|early|late|mid))*|[-–])\s*$/;
+/** Words that can only mean a beginning: 'Since 2019, students pay half.' After 'from' or 'available' the day could be the only one. */
+const IS_OPEN_START = /\b(?:since|starting|beginning|effective|as of)(?: (?:on|in|at|the|early|late|mid))*\s*$/;
+const AND_ON = /^\s*onwards?\b/;
 const LEADS_ON = /^\s*(?:to|through|thru|until|till|and|[-–])\s*$/;
 
 /** What is not now, said without any date. */
@@ -102,8 +105,9 @@ export function timeOf(sentence, today) {
   const moments = withYears(dates, today);
   const startsAt = (date, at) => IS_START.test(low.slice(0, date.at)) || (moments[at + 1] !== undefined && LEADS_ON.test(low.slice(date.end, moments[at + 1].at)));
   const last = moments.reduce((latest, one) => (one.to > latest.to ? one : latest));
-  // 'Starting September 1' with no year has begun, when that was the last one. A year that is over is over.
-  if (last.to < today && (last.hasYear || !startsAt(last, moments.indexOf(last)))) return 'over';
+  // 'Starting September 1' with no year has begun, when that was the last one. A year that is over must plainly be a beginning.
+  const hasBegun = (one) => (one.hasYear ? IS_OPEN_START.test(low.slice(0, one.at)) || AND_ON.test(low.slice(one.end)) : startsAt(one, moments.indexOf(one)));
+  if (last.to < today && !(last.hasYear ? moments.every(hasBegun) : hasBegun(last))) return 'over';
   return moments.some((one, at) => one.from > today && (startsAt(one, at) || !IS_END.test(low.slice(0, one.at)))) ? 'later' : 'now';
 }
 

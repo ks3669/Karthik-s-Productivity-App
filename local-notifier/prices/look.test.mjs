@@ -135,6 +135,24 @@ describe('the rules of a site', () => {
       expect(looked.state).toBe('no-site');
     });
 
+    it('goes round a circle of addresses only once, and does not call that a no', async () => {
+      const a = 'https://fernwood.example', b = 'https://www.fernwood.example';
+      const circle = { [`${a}/robots.txt`]: { to: `${b}/robots.txt` }, [`${b}/robots.txt`]: { to: `${a}/robots.txt` } };
+      const rules = await look({ site: 'fernwood.example' }, circle);
+      expect(rules.looked.state).toBe('no-site');
+      // Once round from the address that was asked for, and once from the same one with 'www' before it.
+      expect(rules.reached).toEqual([`${a}/robots.txt`, `${b}/robots.txt`, `${b}/robots.txt`, `${a}/robots.txt`]);
+      const pages = await look({ site: 'fernwood.example' }, { ...circle, [`${b}/robots.txt`]: OPEN, [`${a}/`]: { to: `${b}/` }, [`${b}/`]: { to: `${a}/` } });
+      expect(pages.looked.state).toBe('no-site');
+      expect(pages.reached.filter((url) => url === `${a}/`).length).toBeLessThan(3);
+    });
+
+    it('takes an address that leads back to itself for no answer', async () => {
+      const { looked, reached } = await look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://fernwood.example/' } });
+      expect(looked.state).toBe('no-site');
+      expect(reached.filter((url) => url === 'https://fernwood.example/')).toHaveLength(1);
+    });
+
     it('takes the page that stands where the rules should be for no rules', async () => {
       const { get } = makeWeb({ 'https://fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://fernwood.example/start': page('Fernwood', ''), 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>') });
       expect((await lookFor({ site: 'fernwood.example' }, { get })).state).toBe('found');

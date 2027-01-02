@@ -17,8 +17,16 @@ export function makeAsker(get, most = MOST_CALLS) {
   async function ask(url, mayFollow = async (to) => (await rulesOf(to)).mayRead(to)) {
     if (asked >= most) return { ...NOTHING, url };
     asked += 1;
-    const { status, url: end, type, text, cut, forbidden } = await get(url, { mayFollow });
-    return { status: Number(status) || 0, url: isWeb(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true, forbidden: forbidden === true };
+    // A site that sends on to an address where we have just been goes round in a circle. That is no answer, and no refusal.
+    const been = new Set([url]);
+    let isCircle = false;
+    const mayGoOn = (to) => {
+      isCircle = been.has(to);
+      been.add(to);
+      return !isCircle && mayFollow(to);
+    };
+    const { status, url: end, type, text, cut, forbidden } = await get(url, { mayFollow: mayGoOn });
+    return { status: Number(status) || 0, url: isWeb(end) ? end : url, type: String(type ?? ''), text: String(text ?? ''), cut: cut === true, forbidden: forbidden === true && !isCircle };
   }
 
   /**
