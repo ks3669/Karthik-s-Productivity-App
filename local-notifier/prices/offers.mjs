@@ -1,10 +1,10 @@
 import { MOST, isOwnLink } from './answer.mjs';
 import { offersUnderHeading } from './about.mjs';
 import { bestOf } from './bigger.mjs';
-import { isUsualBeside } from './compare.mjs';
-import { headlinesIn, isAboutJobs, isOurOffer, isStory, usFrom } from './giver.mjs';
+import { headlinesIn, isAboutJobs, isOurOffer, isStory, usFrom, wordsOfPage } from './giver.mjs';
 import { lettersOf } from './names.mjs';
-import { groupsWithout, isBadPage, isTakenBack } from './neighbours.mjs';
+import { groupsWithout, headingAbove, isBadPage, isTakenBack } from './neighbours.mjs';
+import { groupsOfPage, withProof } from './proof.mjs';
 import { MOST_SENTENCES, offerIn, rowsAt, sentencesIn, shapeOf, tellingOf, termsIn, termsFor } from './sentences.mjs';
 
 /** How the address of a page names each group. The page for them says it better than the one for everybody. */
@@ -28,7 +28,7 @@ function placesOf({ blocks }) {
 function withNeighbours({ blocks }, { said, block, isRow }) {
   const nextOf = (from, most) => blocks.slice(from, from + most).map((text) => sentencesIn(text)[0] ?? '');
   // The price of a row is the next piece of text, so what comes after it begins one later.
-  if (isRow) return { said, block, before: '', after: nextOf(block + 2, 1) };
+  if (isRow) return { said, block, isRow, before: '', after: nextOf(block + 2, 1) };
   const own = sentencesIn(blocks[block]);
   const at = own.indexOf(said);
   // 'Are you a student? Get 50% off.' stands beside its own two parts, and they are no neighbours.
@@ -50,10 +50,12 @@ const FREE_FOR_ALL = /\b(?:free|no charge) (?:for|to) (?:everyone|everybody|all(
 /**
  * The offers of one page.
  * @param {{ seen: import('./html.mjs').Seen, link: string }} page
- * @param {{ us: import('./giver.mjs').Us, onHome: Set<string>, today?: string }} about  `onHome` are the sentences of the front page.
+ * @param {{ us: import('./giver.mjs').Us, home: import('./html.mjs').Seen, onHome: Set<string>, today?: string }} about
+ *   `home` is the front page, and `onHome` are its sentences.
  */
-function offersOn({ seen, link }, { us, onHome, today }) {
+function offersOn({ seen, link }, { us: company, home, onHome, today }) {
   if (isAboutJobs(seen, link) || isBadPage(seen, today)) return [];
+  let us = company;
   const places = placesOf(seen);
   const sentences = [...places.keys()];
   const without = deniedOn(sentences);
@@ -65,7 +67,13 @@ function offersOn({ seen, link }, { us, onHome, today }) {
     if (isFreeForAll && !/\d/.test(said)) return false;
     const place = places.get(said);
     const isHeadline = headlines.some((words) => words.includes(said.slice(0, 100)) || (said.length > 30 && said.includes(words)));
-    return isOurOffer(said, us, isTold || isHeadline) && (!place || (!isTakenBack(seen, withNeighbours(seen, place), today) && !isUsualBeside(said, seen.blocks.slice(Math.max(0, place.block - 6), place.block + 8))));
+    return isOurOffer(said, us, isTold || isHeadline, place && headingAbove(seen, place.block)) && (!place || !isTakenBack(seen, withNeighbours(seen, place), today));
+  };
+  const ofPage = groupsOfPage(seen);
+  const proven = (offer) => {
+    const place = places.get(offer.said);
+    const some = withProof(offer, { seen, place: place && withNeighbours(seen, place), ofPage });
+    return some ? [some] : [];
   };
   // A page about a group says it best, so it goes before a front page that says the same.
   const isAbout = /student|military|veteran|teacher|educat|senior|discount|college/i.test(new URL(link).pathname) ? 3 : 0;
@@ -73,7 +81,10 @@ function offersOn({ seen, link }, { us, onHome, today }) {
     const offer = offerIn(said, today, us.names);
     return offer ? [offer] : [];
   });
-  const all = [...found, ...offersUnderHeading(seen, onHome, today)].map((offer) => ({ ...offer, groups: offer.groups.filter((group) => !without.has(group)) })).filter((offer) => offer.groups.length && mayStand(offer));
+  found.push(...offersUnderHeading(seen, onHome, today));
+  if (!found.length) return [];
+  us = { ...company, page: wordsOfPage(seen, home) };
+  const all = found.map((offer) => ({ ...offer, groups: offer.groups.filter((group) => !without.has(group)) })).filter((offer) => offer.groups.length && mayStand(offer)).flatMap(proven);
   const terms = all.length ? termsIn(sentences, today).filter(({ text }) => !isTakenBack(seen, withNeighbours(seen, places.get(text)), today)) : [];
   return all.map((offer) => ({ ...offer, score: offer.score + isAbout + (offer.groups.some((group) => PATH_OF[group].test(new URL(link).pathname)) ? 1 : 0), link, terms }));
 }
@@ -94,7 +105,7 @@ export function offersFrom(pages, site, name = '', today) {
   // Some sites send on to an address too long to show. The one that was asked leads to the same page.
   const linked = pages.map(({ url, asked, seen }) => ({ seen, link: [url, asked].find((one) => isOwnLink(one, site)) })).filter(({ link }) => link);
   const onHome = new Set(pages[0].seen.blocks.flatMap(sentencesIn));
-  const all = linked.flatMap((page) => offersOn(page, { us, onHome, today }))
+  const all = linked.flatMap((page) => offersOn(page, { us, home: pages[0].seen, onHome, today }))
     .map((offer) => ({ ...offer, isAsked: isAsked(offer.said), score: offer.score + (isAsked(offer.said) ? 8 : 0) }))
     .sort((one, other) => other.score - one.score);
   const best = new Map([...new Set(all.flatMap(({ groups }) => groups))].map((group) => [group, bestOf(all.filter(({ groups }) => groups.includes(group)), us.names)]));

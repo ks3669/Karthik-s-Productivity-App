@@ -1,4 +1,4 @@
-import { MOST, isLooked } from './answer.mjs';
+import { MOST, isLooked, isSite } from './answer.mjs';
 import { makeAsker } from './asker.mjs';
 import { holdsWords, readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
@@ -72,8 +72,9 @@ async function readPages(home, asker) {
 
 async function look(ask, asker, today) {
   const { home, refuses } = await findSite(ask, asker);
+  // A site can send on to anything, like the number of a computer. That is no site that could be named to somebody.
+  if (!isSite(refuses ?? (home && companyOf(new URL(home.url).hostname)))) return NO_SITE;
   if (refuses) return { state: 'refuses', site: refuses };
-  if (!home) return NO_SITE;
   const { site, pages, sentAway } = await readPages(home, asker);
   const offers = offersFrom(pages, site, ask.name, today);
   // Only pages with words were read. One with an offer is among them, however short it is.

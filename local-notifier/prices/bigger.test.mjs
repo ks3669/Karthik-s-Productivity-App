@@ -50,7 +50,7 @@ describe('two pages that give one group different discounts', () => {
   // The first sentence is the clearer one, and its number is the smaller. It stays, whichever page comes first.
   const PLAIN = 'Students get 20% off.';
   it.each([
-    ['a price', 'Students pay only $3 a month for every plan that we have.'],
+    ['a price', 'Students pay only $3 a month for every plan that we have, instead of $5.'],
     ['something free', 'Students get the first month free on every plan that we have.'],
     ['only up to a percentage', 'Students save up to 60% on every plan that we have.'],
     ['a thing beside the plan', 'Students get 25% off select accessories.'],

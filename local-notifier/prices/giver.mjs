@@ -6,7 +6,8 @@ import { COMMON } from './words.mjs';
  * compares itself with the one next door. So when a sentence names who gives, it must be the company of this site:
  * 'we', 'our', or its own name. And a page that is a story gives an offer only when it names this company.
  *
- * @typedef {{ names: string[], isPaper: boolean }} Us  How this company is called, in letters, and whether it is a newspaper.
+ * @typedef {{ names: string[], isPaper: boolean, page?: PageWords }} Us  How this company is called, in letters, and whether it is a newspaper.
+ * @typedef {{ titles: string, text: string, low: string }} PageWords  The titles in small letters, and all text of a page, as it is and in small letters.
  */
 
 /** How newspapers are called. It is the end of their name: 'Daily and hourly car rental' is none. */
@@ -36,7 +37,7 @@ const isOurs = (words, { names }) => {
 const OURS = /\b(?:we|us|our|ours|we've|we're|we'll|i|my)\b/i;
 /** Somebody else, said without a name. */
 const OTHERS = new RegExp([
-  '\\bour (?:[a-z-]+ )?(?:partners?|competitors?|competition|rivals?|affiliates?|sponsors?|friends|neighbou?rs?)\\b', '\\b(?:competitors?|competition|rivals?|retailers|merchants|vendors)\\b',
+  '\\b(?:sister|parent|partner) (?:[a-z]+ )?(?:stores?|shops?|brands?|compan(?:y|ies)|sites?|apps?|hotels?|locations?)\\b', '\\b(?:courtesy of|in partnership with|sponsored by)\\b', '\\bour (?:[a-z-]+ )?(?:partners?|competitors?|competition|rivals?|affiliates?|sponsors?|friends|neighbou?rs?)\\b', '\\b(?:competitors?|competition|rivals?|retailers|merchants|vendors)\\b',
   '\\b(?:partner|third-party) [a-z]+', '\\bfrom (?:the|their|your) (?:federal |local )?(?:government|state|city|county|bank|employer|school|insurer)\\b', '\\bparticipating (?:hotels?|stores?|brands?|business(?:es)?|companies|shops?|museums?|organi[sz]ations?|venues?|partners?|sites?|airlines?)\\b',
   '\\bat (?:their|your|his|her) (?:own )?(?:school|college|university|library|workplace|hospital)\\b', '\\b(?:somewhere else|elsewhere|down the (?:road|street)|next door|across (?:town|the (?:road|street)))\\b', '\\b(?:at|from|by|with) (?:an?|the )?(?:other|another|some|many|most|certain|different|nearby|local|competing|select partner)\\b'
 ].join('|'), 'i');
@@ -48,10 +49,12 @@ const CLAUSE = /[.!?;:,()–—|]\s|\s-\s|\b(?:that|which|who|because|and|but|wh
 const NAME = /(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’&.+*®™-]*(?:\s+(?:(?:of|and|the|&)\s+)?(?:\p{Lu}|\d)[\p{L}\p{N}'’&.+*®™-]*)*/gu;
 
 const DAY_OR_PLACE = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|spring|summer|fall|winter|america|american|u\.?s\.?a?|united|states|canada|id|ids|faq|faqs|ok|tv|vip|good|great|special|limited|student|students|college|university|teacher|teachers|educator|educators|military|veteran|veterans|senior|seniors|nurse|nurses|first|responders?|medical|healthcare|snap|ebt|medicaid|aarp|k-12)/i;
+/** They only look at the ID for many shops, and give nothing themselves. */
+const CHECKS_IDS = /^(?:sheer ?id|id\.me|unidays|myunidays|student ?beans|beans|govx|verifypass|wesalute)$/i;
 /** The words of a name that are no usual words: 'Rivalo Music' is a name, and 'Student Discount' is none. */
 const strange = (words) => words.split(/[^\p{L}\p{N}'’.+-]+/u).filter((word) => {
   const plain = word.toLowerCase().replace(/’/g, "'").replace(/'s$/, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  return plain.length > 1 && !COMMON.has(plain) && !DAY_OR_PLACE.test(plain) && !/^\d/.test(plain) && !plain.split('-').every((part) => COMMON.has(part) || DAY_OR_PLACE.test(part));
+  return plain.length > 1 && !COMMON.has(plain) && !DAY_OR_PLACE.test(plain) && !CHECKS_IDS.test(plain) && !/^\d/.test(plain) && !plain.split('-').every((part) => COMMON.has(part) || DAY_OR_PLACE.test(part));
 });
 /** What a company sells can have a capital letter as well: 'Our Premium Plan gives you' names nobody. */
 const A_PLAN = /\b(?:plans?|premium|memberships?|subscriptions?|pass(?:es)?|tickets?|admission|access|student|plus|pro|account|card|program|offer|discount)\b/i;
@@ -61,7 +64,7 @@ const isHeadline = (said) => {
   return long.filter((word) => /^\p{Ll}/u.test(word)).length <= long.length / 5;
 };
 /** 'Good Lamp' and 'Bright' can be names, though they are made of usual words. Only inside of a usual sentence the capital letters show it. */
-const isPlainName = (words, us) => /^(?:the )?\p{Lu}[\p{L}'’&-]*(?: \p{Lu}[\p{L}'’&-]*)*$/u.test(words) && !A_PLAN.test(words) && !DAY_OR_PLACE.test(words.replace(/^the /i, '')) && !isOurs(words, us);
+const isPlainName = (words, us) => /^(?:the )?\p{Lu}[\p{L}'’&-]*(?: \p{Lu}[\p{L}'’&-]*)*$/u.test(words) && !A_PLAN.test(words) && !DAY_OR_PLACE.test(words.replace(/^the /i, '')) && !CHECKS_IDS.test(words) && !isOurs(words, us);
 
 /** True when a row of words holds the name of somebody that is not this company. */
 function namesAnother(words, us) {
@@ -73,6 +76,45 @@ function namesAnother(words, us) {
     if (!isOurs(name.slice(from), us)) return true;
   }
   return false;
+}
+
+/** True when a page writes the name of this company right before a name, like 'Lumora Studio'. Then it is a thing of its own. */
+const isProduct = (name, { names, page }) => Boolean(page) && strange(name).every((word) => names.some((own) => page.low.includes(`${own} ${word.toLowerCase()}`)));
+
+/** All words of a page, for the questions below. Only asked for when there is an offer on it. */
+export const wordsOfPage = (seen, home) => {
+  const text = seen.blocks.join('\n');
+  return { titles: `${seen.title}\n${home.title}`.toLowerCase(), text, low: text.toLowerCase() };
+};
+
+/** True for a word that is no name: the page also uses it with a small letter, or its title has it. */
+const isUsualOn = (page, word) => COMMON.has(word.replace(/s$/, '')) || page.titles.includes(word) || new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(page.text);
+/** Kinds of students that need no name before them. */
+const KINDS = /^(?:undergrad\w*|grad\w*|post-?grad\w*|nursing|law|medical|dental|pharmacy|veterinary|art|music|dance|design|film|drama|theat(?:er|re)|architecture|engineering|business|trade|vocational|culinary|homeschool\w*|transfer|exchange|foreign|domestic|adult|esl|stem|mba|phd|doctoral|masters?|postsecondary|secondary|elementary|international)$/i;
+/** 'Rivalo students get 50% off' is for the people of one place. */
+const areOfOnePlace = (said, { page, names }) => {
+  const [, word] = /(?:^|[.!?:] )(\p{Lu}[\p{L}'’-]+) (?:students|teachers|nurses|members)\b/u.exec(said) ?? [];
+  return Boolean(word && page) && strange(word).length > 0 && !KINDS.test(word) && !names.includes(lettersOf(word)) && !isUsualOn(page, word.toLowerCase());
+};
+
+/** Words that stand in a sentence and in no name: 'Scholars Save More' is no shop. */
+const IN_NO_NAME = /\b(?:for|your|our|you|we|us|is|are|be|can|get|save|enjoy|how|why|what|when|where|who|with|without|to|from|more|all|every|any|this|that|it|do|does|not|no|yes|free|now|see|find|meet|start|try|join|choose|about|questions?|offers?|discounts?|plans?|pricing|prices?)\b/i;
+/**
+ * True when the heading above an offer is the name of somebody else, or says that it is theirs: 'Burger Barn' on a page
+ * with the perks of a student card. A word that the page also uses with a small letter is a usual one, and a name in
+ * the title of the page is that of something this company makes.
+ * @param {string} heading
+ * @param {Us & { page: PageWords }} us
+ */
+export function isTheirHeading(heading, us) {
+  if (!heading || heading.length > 60 || heading.endsWith('?')) return false;
+  const words = heading.split(/\s+/).filter((word) => /\p{L}/u.test(word));
+  const isName = words.length <= 5 && words.every((word) => /^\P{L}*\p{Lu}/u.test(word) || /^(?:of|and|the|at|by|&)$/.test(word)) && !IN_NO_NAME.test(heading);
+  const [, at = ''] = /\b(?:at|from|by|with|through) (?:the )?((?:\p{Lu}\S*\s?){1,4})/u.exec(heading) ?? [];
+  return [isName ? heading : '', at].some((name) => {
+    if (!name || !namesAnother(name, us) || isProduct(name, us)) return false;
+    return strange(name).some((word) => !isUsualOn(us.page, word.toLowerCase().replace(/['’]s$|[^\p{L}\p{N}]+$/gu, '')));
+  });
 }
 
 /** Who does the giving, for each verb that gives: the words between the beginning of that part and the verb. */
@@ -90,12 +132,51 @@ function giversIn(said) {
 /** 'Lumora Music: Students get 50% off' tells in front whose offer it is. */
 const labelOf = (said) => {
   const label = /^(.{2,60}?)(?::|\s[–—|-])\s/.exec(said)?.[1] ?? '';
-  // 'Save big this fall: …' begins with a usual word, which has its capital letter only because it is the first.
-  return /^\p{Lu}[\p{L}'’]* (?!(?:for )?(?:student|teacher|educator|military|veteran|senior|nurse))\p{Ll}/u.test(label) ? label.replace(/^\S+ /, '') : label;
+  // 'Save big this fall: …' and 'Bingo, brunch and bargains: …' begin with a usual word, which has its capital letter only because it is the first.
+  return /^\p{Lu}[\p{L}'’-]*,? (?!(?:for )?(?:student|teacher|educator|military|veteran|senior|nurse))\p{Ll}/u.test(label) ? label.replace(/^\S+ /, '') : label;
 };
-const AT = /\b(?:at|from|(?:offered|provided|given|brought to you|sponsored|available) (?:by|from|at|through)|(?<!\b(?:verified|verification|powered|confirmed|checked) )by) (?:the )?(?=\p{Lu})/giu;
+const AT = /\b(?:at|from|through|via|thanks to|(?:offered|provided|given|brought to you|sponsored|available) (?:by|from|at|through)|(?<!\b(?:verified|verification|powered|confirmed|checked) )by) (?:the )?(?=\p{Lu})/giu;
+/** What somebody has to belong to for the offer: 'when they subscribe to Rivalo Music'. */
+const BELONGS = /\b(?:subscri(?:be|bing|ption|bers?) (?:to|of|with|for)|sign(?:ing|ed)? up (?:with|at)|(?:members?|customers?|users?) (?:of|at)|accounts? (?:with|at)) (?:the )?(?=\p{Lu})/giu;
+/** Another name with a plan, sold by this company: '50% off Rivalo Premium with Lumora'. */
+const SOLD_HERE = /\b(?:off|on) ((?:\p{Lu}[\p{L}\p{N}&.*®™-]*\s+){1,2}(?:Premium|Plus|Pro|Music|TV|Prime|Unlimited)|\p{Lu}[\p{L}\p{N}&.-]*\+) (?:with|from|through|at|by) ([^,.;:!?()]{2,40})/gu;
 /** The name right before the offer: 'the Rivalo student discount', 'Rivalo's student plan'. */
 const OF = /((?:\p{Lu}[\p{L}\p{N}&.+*®™-]*\s+){0,2}\p{Lu}[\p{L}\p{N}&.+*®™-]*(?:['’]s)?) (?:new |own )?(?:student|military|veterans?|teacher|educator|senior|nurse|first responder|healthcare) (?:discount|plan|offer|deal|rate|pricing|price|membership|subscription|ticket|program)/giu;
+
+/** 'They offer', 'many companies offer', 'museums offer'. 'The zoo offers' is the zoo of this site. */
+function anotherGives(said, us) {
+  const isPlain = !isHeadline(said);
+  const isOther = ({ verb, words }) => !OURS.test(words) && (/(?:^|\s)they$/i.test(words) || new RegExp(`^(?:[a-z-]+ ){0,3}${PLACES}(?: [a-z]+)?$`, 'i').test(words) ||
+    namesAnother(words, us) || (isPlain && /s$/.test(verb) && isPlainName(words.replace(/ (?:also|now|currently|still|always|proudly)$/, ''), us)));
+  return giversIn(said).some(isOther) || namesAnother(labelOf(said), us);
+}
+
+/** 'Students get 50% off at Rivalo'. */
+function isAtAnother(said, us) {
+  const isPlain = !isHeadline(said);
+  return [...said.matchAll(AT)].some(({ 0: at, index }) => {
+    // 'Students at Ridge College' are who is meant, and not where they pay less.
+    if (/(?:students|teachers|nurses|educators|faculty|staff|enrolled|school|college|university) $/i.test(said.slice(0, index))) return false;
+    // 'From Basic to Premium' are two plans.
+    if (/^from/i.test(at) && /^\S+(?: \S+)? to \p{Lu}/u.test(said.slice(index + at.length))) return false;
+    const where = /^[^,.;:!?()]*/.exec(said.slice(index + at.length))[0].split(' ').slice(0, 5).join(' ');
+    return namesAnother(where, us) || (isPlain && isPlainName(/^(?:\p{Lu}\S*(?: (?=\p{Lu}))?)+/u.exec(where)?.[0].trim() ?? 'us', us));
+  });
+}
+
+/** 'Rivalo's tutor is half price', 'the Rivalo student discount'. */
+function isOfAnother(said, us) {
+  const owners = [...said.matchAll(/(?:^|\b(?:off|on|of|to|for) )(\p{Lu}[\p{L}\p{N}&.-]*)['’]s (?=\p{L})/gu)].map(([, name]) => name);
+  return [...said.matchAll(OF)].some(([, name]) => namesAnother(name.replace(/['’]s$/, ''), us)) ||
+    owners.some((name) => namesAnother(name, us) && !isProduct(name, us) && !(us.page && isUsualOn(us.page, name.toLowerCase())));
+}
+
+/** 'When they subscribe to Rivalo Music', '50% off Rivalo Premium with Lumora'. */
+function belongsToAnother(said, us) {
+  const isTheirs = (name) => namesAnother(name, us) && !isProduct(name, us);
+  return [...said.matchAll(BELONGS)].some(({ 0: to, index }) => isTheirs(/^(?:\p{Lu}\S*(?: (?=\p{Lu}))?){1,4}/u.exec(said.slice(index + to.length))?.[0] ?? '')) ||
+    [...said.matchAll(SOLD_HERE)].some(([, name, seller]) => isTheirs(name) && !namesAnother(seller, us) && isOurs(seller.replace(/^(?:the|our) /i, ''), us));
+}
 
 /**
  * Whether a sentence says who gives: 'us', 'other', or undefined when it says nothing about it.
@@ -103,20 +184,7 @@ const OF = /((?:\p{Lu}[\p{L}\p{N}&.+*®™-]*\s+){0,2}\p{Lu}[\p{L}\p{N}&.+*®™
  * @param {Us} us
  */
 export function giverIn(said, us) {
-  if (OTHERS.test(said)) return 'other';
-  const givers = giversIn(said);
-  // 'They offer', 'many companies offer', 'museums offer'. 'The zoo offers' is the zoo of this site.
-  const isPlain = !isHeadline(said);
-  const isOther = ({ verb, words }) => !OURS.test(words) && (/(?:^|\s)they$/i.test(words) || new RegExp(`^(?:[a-z-]+ ){0,3}${PLACES}(?: [a-z]+)?$`, 'i').test(words) ||
-    namesAnother(words, us) || (isPlain && /s$/.test(verb) && isPlainName(words.replace(/ (?:also|now|currently|still|always|proudly)$/, ''), us)));
-  if (givers.some(isOther) || namesAnother(labelOf(said), us)) return 'other';
-  for (const { 0: at, index } of said.matchAll(AT)) {
-    // 'Students at Ridge College' are who is meant, and not where they pay less.
-    if (/(?:students|teachers|nurses|educators|faculty|staff|enrolled|school|college|university) $/i.test(said.slice(0, index))) continue;
-    const where = /^[^,.;:!?()]*/.exec(said.slice(index + at.length))[0].split(' ').slice(0, 5).join(' ');
-    if (namesAnother(where, us) || (isPlain && isPlainName(/^(?:\p{Lu}\S*(?: (?=\p{Lu}))?)+/u.exec(where)?.[0].trim() ?? 'us', us))) return 'other';
-  }
-  for (const [, name] of said.matchAll(OF)) if (namesAnother(name.replace(/['’]s$/, ''), us)) return 'other';
+  if (OTHERS.test(said) || [anotherGives, isAtAnother, isOfAnother, belongsToAnother].some((is) => is(said, us))) return 'other';
   if (OURS.test(said)) return 'us';
   return [...said.matchAll(NAME)].some(([name]) => isOurs(name, us) || (strange(name).length > 0 && isOurs(name.slice(name.indexOf(strange(name)[0])), us))) ? 'us' : undefined;
 }
@@ -146,9 +214,10 @@ export const isAboutJobs = (seen, link) => seen.kinds.includes('JobPosting') || 
  * @param {string} said
  * @param {Us} us
  * @param {boolean} isTold  True when it stands in a story, or is the headline of one.
+ * @param {string} [heading]  The nearest one above it.
  */
-export function isOurOffer(said, us, isTold) {
+export function isOurOffer(said, us, isTold, heading = '') {
   const giver = giverIn(said, us);
-  if (giver === 'other') return false;
+  if (giver === 'other' || areOfOnePlace(said, us) || (giver !== 'us' && isTheirHeading(heading, us))) return false;
   return giver === 'us' || !(isTold || (us.isPaper && !OF_A_PAPER.test(said)));
 }

@@ -140,6 +140,19 @@ describe('the rules of a site', () => {
       expect(looked.state).toBe('no-site');
     });
 
+    it('takes only the exact address of a rules file for the rules of another host', async () => {
+      // The real rules of the other host forbid everything. An address with a question behind it, or a folder, says what it likes.
+      const sentTo = (to) => look({ site: 'fernwood.example' }, {
+        'https://fernwood.example/robots.txt': { to }, [to]: OPEN, 'https://fernwood.example/': page('Fernwood', '<a href="https://club.fernwood.example/student-discount">Student discount</a>'),
+        'https://club.fernwood.example/robots.txt': { text: 'User-agent: *\nDisallow: /' }, 'https://club.fernwood.example/student-discount': page('Students', '<p>Students save 20% on all books.</p>')
+      });
+      for (const end of ['/robots.txt?free', '/robots.txt/', '/a/robots.txt', '/robots.txt?']) {
+        const { looked, reached } = await sentTo(`https://club.fernwood.example${end}`);
+        expect(looked.offers, end).toBeUndefined();
+        expect(reached.filter((url) => url.startsWith('https://club.')), end).toEqual(['https://club.fernwood.example/robots.txt']);
+      }
+    });
+
     it('takes the rules of another host for its own when it sends on to them', async () => {
       const sentTo = (rules) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/robots.txt' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'), 'https://club.fernwood.example/robots.txt': rules });
       expect((await sentTo(OPEN)).looked.state).toBe('found');
@@ -395,11 +408,29 @@ describe('whose site it is', () => {
   });
 });
 
+describe('a site that sends its front page on to a place that is no site', () => {
+  it.each([
+    'https://192.0.2.1/', 'https://xn--bcher-kva.xn--p1ai/', 'https://a_b.example_x/', 'https://localhost/', `https://${'b'.repeat(63)}.${'c'.repeat(20)}/`, `https://${'b'.repeat(300)}.com/`
+  ])('is no site, and nothing breaks: %s', async (to) => {
+    const places = { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to }, [to]: page('Fernwood', '<p>Students save 20% on all books.</p>') };
+    for (const rules of [OPEN, { text: 'User-agent: *\nDisallow: /' }]) {
+      expect((await look({ site: 'fernwood.example' }, { ...places, [new URL('/robots.txt', to).href]: rules })).looked).toEqual({ state: 'no-site' });
+    }
+  });
+
+  it('refuses nobody when nothing answers there', async () => {
+    const places = { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://gone.example/' } };
+    expect((await look({ site: 'fernwood.example' }, places)).looked).toEqual({ state: 'no-site' });
+    // One that answers and forbids it does refuse.
+    expect((await look({ site: 'fernwood.example' }, { ...places, 'https://gone.example/robots.txt': { text: 'User-agent: *\nDisallow: /' } })).looked).toEqual({ state: 'refuses', site: 'gone.example' });
+  });
+});
+
 describe('what a look gives back', () => {
   it('has one offer for each group, the clearest, and one with several groups where a sentence names them', async () => {
-    const body = '<p>We offer special discounts for students.</p><p>Students and teachers save 30% on every plan.</p><p>Military discount available to veterans.</p><p>Veterans pay $5 a month.</p>';
+    const body = '<p>We offer special discounts for students.</p><p>Students and teachers save 30% on every plan.</p><p>Military discount available to veterans.</p><p>Veterans pay $5 a month instead of $9.</p>';
     const { looked } = await look('Fernwood Books', at('fernwoodbooks', page('Fernwood Books', body)));
-    expect(looked.offers.map(({ groups, said }) => [groups.join(), said])).toEqual([['students,teachers', 'Students and teachers save 30% on every plan.'], ['military', 'Veterans pay $5 a month.']]);
+    expect(looked.offers.map(({ groups, said }) => [groups.join(), said])).toEqual([['students,teachers', 'Students and teachers save 30% on every plan.'], ['military', 'Veterans pay $5 a month instead of $9.']]);
   });
 
   it('never reads more than eight pages or asks more than twelve times', async () => {

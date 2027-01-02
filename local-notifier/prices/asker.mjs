@@ -1,4 +1,4 @@
-import { rulesFrom } from './rules.mjs';
+import { isRulesFile, rulesFrom } from './rules.mjs';
 
 /** One look asks at most this often, counted over everything: rules and pages. */
 export const MOST_CALLS = 12;
@@ -33,14 +33,15 @@ export function makeAsker(get, most = MOST_CALLS) {
 
   /**
    * Whether the question for the rules of `host` may be sent on. On the same host it may, wherever that leads: the
-   * standard (RFC 9309) says so, and it is that host's own answer. To the rules of another host it may as well. To any
+   * standard (RFC 9309) says so, and it is that host's own answer. To the rules of another host it may as well, when it
+   * is exactly their address: what stands at '/robots.txt?a' is not what that host tells programs. To any
    * other page of another host only when the rules of that one allow it, and they are read first. `isFar` is true when
    * this is already the second host in a row. Then nothing more is asked, and rules that are still on their way are not
    * waited for: two hosts that send on to each other would wait for ever.
    */
   const mayFollowForRules = (host, isFar) => async (to) => {
     const next = new URL(to);
-    if (next.pathname === '/robots.txt' || next.host === host) return true;
+    if (isRulesFile(to) || next.host === host) return true;
     if (isFar || (hosts.has(next.host) && !settled.has(next.host))) return false;
     return (await rulesOf(to, true)).mayRead(to);
   };
@@ -53,7 +54,7 @@ export function makeAsker(get, most = MOST_CALLS) {
         const rules = { isThere: page.status !== 0, mayRead: rulesFrom(page), end: page.url };
         // 'name.com' often sends on to 'www.name.com', for its rules as well. Then those are known already.
         const end = new URL(page.url);
-        if (end.host !== host && end.pathname === '/robots.txt' && !hosts.has(end.host)) {
+        if (end.host !== host && isRulesFile(page.url) && !hosts.has(end.host)) {
           hosts.set(end.host, Promise.resolve(rules));
           settled.add(end.host);
         }

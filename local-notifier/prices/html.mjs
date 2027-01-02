@@ -3,10 +3,11 @@
  * It walks through the source once from the front to the end, so that no page, however odd, can keep it busy for long.
  *
  * @typedef {{ href: string, words: string }} Link
- * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], levels: number[], head: { from: number, to: number } | null, kinds: string[] }} Seen
+ * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], levels: number[], struck: Map<number, string>, head: { from: number, to: number } | null, kinds: string[] }} Seen
  *   `names` is what the page says it is called, beside its title. A block is the text of one paragraph, heading or
  *   button; a line break inside of it is '\n'. `levels` has a number for each block: 1 to 6 for a heading of that size,
- *   7 for a question or a term that opens what follows, and 0 for plain text. `head` says which blocks are the first
+ *   7 for a question or a term that opens what follows, and 0 for plain text. `struck` has what is struck out in or
+ *   right before a block, like an old price. `head` says which blocks are the first
  *   main heading. `kinds` is what the page says it is to search engines, like 'NewsArticle'.
  */
 
@@ -20,11 +21,14 @@ const MOST_READ = { letters: 1_600_000, tags: 45_000, links: 2_000, blocks: 3_20
 const UNSEEN = new Set(['script', 'style', 'noscript', 'svg', 'textarea', 'iframe', 'select', 'object', 'video', 'audio', 'canvas', 'math', 'pre']);
 /** What is not shown, or struck out because it is no longer so. Other parts can stand in it, so its end is counted. */
 const NOT_SHOWN = new Set(['template', 'datalist', 'del', 's', 'strike']);
+const STRUCK = new Set(['del', 's', 'strike']);
 /** These have no end, so nothing stands in them. */
 const EMPTY = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 /** Their end may be missing in the source. It is where the next one begins, unless that one stands in a list or a table of its own. */
 const MAY_STAY_OPEN = new Set(['li', 'dt', 'dd', 'tr', 'td', 'th', 'option']);
 const HOLDS_MORE = new Set(['ul', 'ol', 'dl', 'table', 'menu']);
+/** The end of one of these leaves everything open that stands in it. */
+const ENDS_NOTHING = new Set(['form', 'body', 'html']);
 /** What stands inside of a sentence. Everything else begins a new piece of text. */
 const INLINE = new Set(['a', 'abbr', 'acronym', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd',
   'label', 'mark', 'nobr', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr']);
@@ -116,6 +120,9 @@ const FOOTNOTE = /^[\d*†‡§,\s()[\]]{1,6}$/;
 class Text {
   blocks = [];
   levels = [];
+  /** What was struck out, for each block that has such a thing. It is no part of its text. */
+  struck = new Map();
+  strikes = '';
   /** How many letters all blocks have together. */
   size = 0;
   piece = '';
@@ -132,6 +139,8 @@ class Text {
   /** Where the first main heading with words in it stands among the blocks. */
   head = null;
   headFrom = -1;
+  /** How many of each kind stand open around what comes next. */
+  open = new Map();
   /** What is open of a part that is not shown: its name, and how many of each kind stand open in it. */
   hidden = null;
 
@@ -153,6 +162,7 @@ class Text {
     if (this.hidden) {
       // The words of a link still say where it leads: a menu is often hidden until somebody opens it.
       if (this.link && this.link.words.length < 1000) this.link.words += text;
+      if (STRUCK.has(this.hidden.name) && this.strikes.length < 100) this.strikes += `${text} `;
       return;
     }
     if (this.piece.length > MOST_READ.block) return;
@@ -196,6 +206,8 @@ class Text {
       this.blocks.push(lines.join('\n'));
       this.levels.push(this.level);
       this.size += this.blocks.at(-1).length;
+      if (this.strikes.trim()) this.struck.set(this.blocks.length - 1, this.strikes);
+      this.strikes = '';
     }
     this.piece = '';
     this.isJustClosed = false;
@@ -208,6 +220,14 @@ class Text {
     this.hidden = { name, open: new Map([[name, 1]]) };
   }
 
+  opens(name) {
+    if (!EMPTY.has(name)) this.open.set(name, (this.open.get(name) ?? 0) + 1);
+  }
+
+  closes(name) {
+    if (this.open.get(name)) this.open.set(name, this.open.get(name) - 1);
+  }
+
   /** Counts what opens in a part that is not shown. False when that part is over, because its own end was left out. */
   staysHiddenAt(name) {
     const { name: own, open } = this.hidden;
@@ -217,12 +237,17 @@ class Text {
     return this.hidden !== null;
   }
 
-  /** The same for what closes. What was never opened in it is the end of something around it. */
+  /**
+   * The same for what closes. What was never opened in it is the end of something around it, if that is open, and
+   * otherwise nothing: a '</p>' too many closes no '<div hidden>'.
+   */
   closeHidden(name) {
     const { name: own, open } = this.hidden;
-    const left = (open.get(name) ?? 0) - 1;
-    open.set(name, left);
-    if (name === own ? left <= 0 : left < 0 && !INLINE.has(name)) this.hidden = null;
+    const inside = open.get(name) ?? 0;
+    if (inside > 0) {
+      open.set(name, inside - 1);
+      if (name === own && inside === 1) this.hidden = null;
+    } else if (this.open.get(name) && !INLINE.has(name) && !ENDS_NOTHING.has(name) && (name !== 'p' || INLINE.has(own))) this.hidden = null;
   }
 }
 
@@ -233,17 +258,78 @@ class Text {
  */
 const idIn = (kind) => `["']${kind}:[\\da-f]{1,8}["']`;
 const ORDERS = new RegExp(`\\$R(?:C\\(${idIn('B')},(${idIn('S')})\\)|R\\(${idIn('B')},(${idIn('S')}),|S\\((${idIn('S')}),${idIn('P')}\\))`, 'g');
-const shownLater = (html) => new Set([...html.matchAll(ORDERS)].map(([, ...ids]) => ids.find(Boolean).slice(1, -1)));
+/** The words in a script, and the notes in it: an order that stands in one of them is none. */
+const WORDS_AND_NOTES = /"(?:[^"\\\n]|\\.)*(?:"|\n|$)|'(?:[^'\\\n]|\\.)*(?:'|\n|$)|`(?:[^`\\]|\\[^])*(?:`|$)|\/\/[^\n]*|\/\*[^]*?(?:\*\/|$)/g;
+const IS_ID = /^["'][BSP]:[\da-f]{1,8}["']$/;
+const CAN_RUN = /^(?:|module|(?:text|application)\/(?:java|ecma)script)$/i;
+/** React writes a short script for each order. A long one is the program of the page itself. */
+const LONGEST_ORDER = 20_000;
+
+/** The ids of all parts that a script of the page moves into view. Most pages have no such order, and are not looked through. */
+function shownLater(html) {
+  const shown = new Set();
+  if (!/\$R[CRS]\(/.test(html)) return shown;
+  for (let open = html.indexOf('<'); open >= 0;) {
+    const name = /^<([a-z][a-z0-9-]*)/i.exec(html.slice(open, open + 40))?.[1].toLowerCase();
+    if (!name) {
+      open = html.indexOf('<', afterNoTag(html, open));
+      continue;
+    }
+    const end = endOfTag(html, open);
+    let next = end + 1;
+    if (UNSEEN.has(name) || name === 'title') {
+      const part = skip(html, name, next);
+      next = part.next;
+      if (name === 'script' && part.text.length <= LONGEST_ORDER && CAN_RUN.test(attributesIn(html.slice(open + name.length + 1, end)).type?.trim() ?? '')) {
+        const orders = part.text.replace(WORDS_AND_NOTES, (words) => (IS_ID.test(words) ? words : ' '));
+        for (const [, ...ids] of orders.matchAll(ORDERS)) shown.add(ids.find(Boolean).slice(1, -1));
+      }
+    }
+    open = html.indexOf('<', next);
+  }
+  return shown;
+}
+
+/** What can take a part of a page out of sight. */
+const HIDES = /(?:^|;)\s*(display|visibility|content-visibility|opacity|font-size|overflow|(?:max-)?(?:height|width)|position|clip|clip-path|left|right|top|bottom|text-indent|margin-left|margin-top)\s*:([^;!]{0,60})[^;!]*(!\s*important)?/g;
+/** What the own style of a tag says, each thing once: the last one counts, unless an earlier one is 'important'. */
+function styleIn(style) {
+  const all = new Map();
+  for (const [, name, value, important] of style.toLowerCase().replace(/\/\*[^]*?(?:\*\/|$)/g, ' ').matchAll(HIDES)) {
+    if (important || !all.get(name)?.important) all.set(name, { value: value.trim(), important });
+  }
+  return (name) => all.get(name)?.value ?? '';
+}
+
+const IS_NOTHING = /^[0.]+(?:px|r?em|%|pt|vh|vw)?$/;
+const isNothing = (size) => IS_NOTHING.test(size);
+/** One point is as good as nothing. People who listen to a page get such parts read out. */
+const isTiny = (size) => isNothing(size) || size === '1px';
+const IS_FAR = /^-(?:\d{4,}(?:\.\d+)?px|\d{3,}(?:\.\d+)?r?em)$/;
+const isOutside = (style) => ['text-indent', 'margin-left', 'margin-top'].some((name) => IS_FAR.test(style(name))) ||
+  (/^(?:absolute|fixed|relative)$/.test(style('position')) && ['left', 'right', 'top', 'bottom'].some((name) => IS_FAR.test(style(name))));
+
+/** True when nobody sees what has this style. `seen` learns when it is only see-through. */
+function isUnseen(text, seen) {
+  const style = styleIn(text);
+  if (style('display') === 'none' || /^(?:hidden|collapse)$/.test(style('visibility')) || style('content-visibility') === 'hidden') return true;
+  if (isNothing(style('font-size')) || isOutside(style)) return true;
+  if (isNothing(style('opacity')) && !seen.isFadedIn) return seen.fades = true;
+  // An answer that grows when somebody presses its question is like a closed <details>: everybody can open it.
+  const isOpened = /\btransition(?:-property)?\s*:[^;]*\bheight\b/i.test(text);
+  if (/^(?:hidden|clip)/.test(style('overflow')) && [...(isOpened ? [] : ['height', 'max-height']), 'width', 'max-width'].some((name) => isTiny(style(name)))) return true;
+  return /^(?:absolute|fixed)$/.test(style('position')) && (/^rect\((?:\s*[01](?:px)?[\s,]*){4}\)$/.test(style('clip')) || /^inset\((?:[5-9]\d|100)%/.test(style('clip-path')));
+}
 
 /** True for a tag whose part of the page is not shown. Only what the tag itself says is known, and not what a style sheet does. */
-function isHiddenBy(name, tag, shown) {
+function isHiddenBy(name, tag, seen) {
   if (NOT_SHOWN.has(name)) return true;
   // A page that hides all of itself lets a script show it at once, or nobody would ever see anything there.
   if (name === 'body' || name === 'html') return false;
-  if (name !== 'dialog' && !/hidden|display/i.test(tag)) return false;
+  if (name !== 'dialog' && !/hidden|style\s*=/i.test(tag)) return false;
   const all = attributesIn(tag);
-  if (name === 'div' && shown.has(all.id)) return false;
-  return 'hidden' in all || (name === 'dialog' && !('open' in all)) || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(all.style ?? '');
+  const isHidden = 'hidden' in all && !(name === 'div' && seen.shown.has(all.id));
+  return isHidden || (name === 'dialog' && !('open' in all)) || Boolean(all.style && isUnseen(all.style, seen));
 }
 
 /** What the head of a page says about itself goes into `seen`. */
@@ -266,12 +352,13 @@ function openTag(name, tag, text, seen) {
     if (name === 'a') openLink(tag, text, seen);
     return;
   }
-  if (!EMPTY.has(name) && !tag.endsWith('/') && isHiddenBy(name, tag, seen.shown)) {
+  if (!EMPTY.has(name) && !tag.endsWith('/') && isHiddenBy(name, tag, seen)) {
     if (!INLINE.has(name)) text.endPiece();
     text.hide(name);
     if (name === 'a') openLink(tag, text, seen);
     return;
   }
+  if (!tag.endsWith('/')) text.opens(name);
   if (name === 'meta') readMeta(tag, seen);
   else if (name === 'br') text.piece += '\n';
   else if (!INLINE.has(name)) text.endPiece();
@@ -290,6 +377,7 @@ function closeTag(name, text) {
     // The end of something around it still counts for what stands there.
     if (text.hidden || name === own) return;
   }
+  text.closes(name);
   if (name === 'a') {
     text.link = null;
     text.sinceLink = '';
@@ -369,7 +457,15 @@ function walk(html, text, seen) {
  */
 export function readHtml(source, isCut = false) {
   const html = source.slice(0, MOST_READ.letters).replace(/\r/g, '');
-  const seen = { title: '', names: [], links: [], kinds: [], shown: shownLater(html) };
+  const more = { shown: shownLater(html), fades: false };
+  const seen = readAll(html, isCut, more);
+  // Some pages are see-through as a whole until a script has run. With nothing else on them, that script surely runs.
+  return more.fades && !holdsWords(seen) ? readAll(html, isCut, { ...more, isFadedIn: true }) : seen;
+}
+
+/** One walk through the page. `more` has the parts that a script shows, and learns whether a part is only see-through. */
+function readAll(html, isCut, more) {
+  const seen = Object.assign(more, { title: '', names: [], links: [], kinds: [] });
   const text = new Text();
   const isWhole = walk(html, text, seen);
   text.endPiece();
@@ -383,6 +479,7 @@ export function readHtml(source, isCut = false) {
     links: seen.links.map(({ href, words, label }) => ({ href, words: tidy((words || label).slice(0, 1000)).slice(0, 120) })),
     blocks: text.blocks,
     levels: text.levels,
+    struck: text.struck,
     head: text.head,
     kinds: [...new Set(seen.kinds)].slice(0, MOST_READ.names)
   };

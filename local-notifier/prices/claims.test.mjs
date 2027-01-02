@@ -1,26 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lookFor } from './look.mjs';
-import { makeWeb } from './madeUp/web.mjs';
+import { MENU, offersOf, page, saidOn, shows } from './madeUp/lumora.mjs';
 
 /**
  * Sentences that look like an offer and are none, each beside a true one that is built alike and must be shown.
  * The company is always the made-up Lumora, and the day is the first of January 2027.
  */
-const TODAY = '2027-01-01';
-const SITE = 'https://lumora.example';
-const MENU = '<p>Home, about us, find a shop near you, help and contact, our stories, buy a gift card</p>';
-const page = (title, body) => ({ text: `<!doctype html><html><head><title>${title}</title></head><body>${MENU}${body}</body></html>` });
-
-/** What is shown of a company with these pages beside its front page. */
-async function offersOf(pages, { home = '<h1>Lumora</h1>', today = TODAY, front = 'Lumora' } = {}) {
-  const places = { [`${SITE}/robots.txt`]: { text: 'User-agent: *\nDisallow:' }, [`${SITE}/`]: page(front, home) };
-  for (const [path, body] of Object.entries(pages)) places[`${SITE}${path}`] = typeof body === 'string' ? page('Lumora | Prices', body) : body;
-  const { offers = [] } = await lookFor({ site: 'lumora.example' }, { get: makeWeb(places).get, today: today ?? undefined });
-  return offers;
-}
-const saidOn = async (body, more) => (await offersOf({ '/student': `<h1>Info</h1>${body}` }, more)).map(({ said }) => said);
-const shows = async (sentence, more) => (await saidOn(`<p>${sentence}</p>`, more)).length > 0;
-
 const PAIRS = {
   'an offer that is over, or has not begun': [
     ['Students get 50% off until December 31, 2025.', 'Students get 50% off until December 31, 2027.'],
@@ -54,7 +38,7 @@ const PAIRS = {
     ['Students may soon enjoy 20% off.', 'Students may now enjoy 20% off.'],
     ['Students won\'t get 20% off after June.', 'Students will get 20% off all year.'],
     ['Students got the chance to save 20% in May.', 'Students get the chance to save 20% every day.'],
-    ['Students used to pay $5.', 'Students only pay $5.']
+    ['Students used to pay $5.', 'Students only pay $5 instead of $9.']
   ],
   'the offer of somebody else': [
     ['Rivalo offers students 50% off Premium.', 'Lumora offers students 50% off Premium.'],
@@ -82,21 +66,21 @@ const PAIRS = {
     ['Ask your school about 50% off for students.', 'Ask us about 50% off for students.']
   ],
   'work, and not a price': [
-    ['Registered nurses: $45/hour.', 'Registered nurses: $45/month.'],
-    ['Nurses: $38 to $45 per hour', 'Nurses: $38 per month'],
-    ['Nurses get $5,000 sign-on bonus.', 'Nurses get $5 day passes.'],
+    ['Registered nurses: $45/hour.', 'Registered nurses: $45/month instead of $60.'],
+    ['Nurses: $38 to $45 per hour', 'Nurses: $38 per month (regular price $45)'],
+    ['Nurses get $5,000 sign-on bonus.', 'Verified nurses get $5 day passes.'],
     ['Nurses receive free housing and $40 an hour.', 'Nurses receive free access and $40 off.'],
     ['Students get free meals and $20 an hour on our team.', 'Students get free meals and $20 off on our app.'],
     ['Teachers get free parking when they work with us.', 'Teachers get free access when they sign up with us.'],
     ['Teachers receive $500 per session.', 'Teachers receive $500 off.'],
     ['Teachers receive $50 per class for leading workshops.', 'Teachers receive $50 off per class.'],
     ['Student nurses earn $20 an hour.', 'Student nurses save $20 a month.'],
-    ['We pay students $20 for feedback.', 'Students pay $20 for a year.']
+    ['We pay students $20 for feedback.', 'Eligible students pay $20 for a year.']
   ],
   'no lower price': [
     ['Students get 0% off.', 'Students get 10% off.'],
     ['Students enjoy 0% discount.', 'Students enjoy 20% discount.'],
-    ['Students pay $5 more.', 'Students pay $5 a month.'],
+    ['Students pay $5 more.', 'Students pay $5 a month, adults pay $9.'],
     ['Student tickets are $5 more than adult tickets.', 'Student tickets are $5 less than adult tickets.'],
     ['Students pay $25, everyone else pays $15.', 'Students pay $15, everyone else pays $25.'],
     ['Seniors: $12, adults: $10.', 'Seniors: $10, adults: $12.'],
@@ -110,17 +94,17 @@ const PAIRS = {
     ['Save $20 on the laptop for students.', 'Save $20 on the annual plan for students.'],
     ['Get 20% off when you buy for students.', 'Get 20% off when you are a student.'],
     ['Military discount: 10% off (not valid in the US)', 'Military discount: 10% off (not valid in the gift shop)'],
-    ['Students pay a $50 fee.', 'Students pay a $5 ticket price.'],
-    ['Students pay $50 for each missed class.', 'Students pay $5 for each class.'],
-    ['Students must pay $50 extra.', 'Students pay only $5.'],
+    ['Students pay a $50 fee.', 'Students pay a $5 ticket price, adults $9.'],
+    ['Students pay $50 for each missed class.', 'Students with a valid ID pay $5 for each class.'],
+    ['Students must pay $50 extra.', 'Students with a valid ID pay only $5.'],
     ['Students pay $20 and adults pay $20.', 'Students pay $10 and adults pay $20.'],
     ['Students pay 20% more than members.', 'Students pay 20% less than members.'],
     ['Students get a 20% larger plan.', 'Students get a 20% cheaper plan.'],
     ['Students get $5 in points.', 'Students get $5 off.'],
     ['Students get 5% cash back.', 'Students get 5% off.'],
-    ['Classes for seniors start at $12.', 'Tickets for seniors start at $12.'],
+    ['Classes for seniors start at $12.', 'Discounted tickets for seniors start at $12.'],
     ['Students with disabilities get extra time for free.', 'Students with a valid ID get access for free.'],
-    ['Students pay from $500 to $900 per term.', 'Students pay $5 per term.']
+    ['Students pay from $500 to $900 per term.', 'Eligible students pay $5 per term.']
   ],
   'doubt, a plan or a warning': [
     ['We are considering offering students 20% off.', 'We are proud to offer students 20% off.'],
@@ -151,9 +135,29 @@ const PAIRS = {
     ['For each ticket we give a student $5.', 'With each ticket we give students $5 off.'],
     ['Students get a discount like everyone else.', 'Students get a discount on everything.']
   ],
+  'people who are not the group, and savings that are no cut': [
+    ['Students save 30% compared to campus bookstores.', 'Students save 30% compared to the regular price.'],
+    ['Students save up to 90% compared to buying new textbooks.', 'Students save up to 90% compared with adults.'],
+    ['Students save 30% more than in any campus store.', 'Students save 30% on more than 20 plans.'],
+    ['Former students get 20% off.', 'Current students get 20% off.'],
+    ['Students who graduated get 50% off.', 'Students who graduate get 50% off for a year.'],
+    ['Students who have left school get 50% off.', 'Students who have a card get 50% off.'],
+    ['Seniors (12th grade) get $20 off yearbooks.', 'Seniors (65+) get $20 off yearbooks.'],
+    ['Seniors save 20% on graduation photos.', 'Seniors save 20% on all photos.'],
+    ['Class of 2027: seniors save 20%.', 'Class and club members: seniors save 20%.'],
+    ['Seniors get $10 off prom tickets.', 'Seniors get $10 off concert tickets.'],
+    ['High school: seniors get $10 off.', 'Seniors and high school students get $10 off.'],
+    ['Rivalo students get 50% off.', 'Culinary students get 50% off. We love culinary schools.'],
+    // Everybody can try before they buy.
+    ['Students get a free trial.', 'Students get a free year.'],
+    ['Students get a 7-day free trial.', 'Students get 7 free days.'],
+    ['We offer all students a free 365-day trial.', 'We offer all students a free 365-day plan.'],
+    ['Students get their trial for free.', 'Students get their plan for free.'],
+    ['Free trial for students.', 'Free trial for everybody, and half price for students.']
+  ],
   'two sentences that only stand side by side': [
     ['Are you a student? New customers get 50% off.', 'Are you a student? Get 50% off.'],
-    ['Are you a student? Our annual plan is $99 for everybody.', 'Are you a student? Enjoy our annual plan for $99.'],
+    ['Are you a student? Our annual plan is $99 for everybody.', 'Are you a student? Enjoy our annual plan for $99 instead of $150.'],
     ['Welcome teachers! Our spring sale is on: 40% off sitewide.', 'Welcome teachers! Enjoy 40% off every plan.'],
     ['Attention seniors! All plans are 20% off for everyone.', 'Attention seniors! Save 20% on all plans.']
   ]
@@ -232,6 +236,12 @@ describe('a true sentence whose neighbours say that it is not so', () => {
     ['small print that begins with the day', `${P}<p>*Valid through June 30, 2026. Terms apply.</p>`, `${P}<p>*Valid through June 30, 2027. Terms apply.</p>`],
     ['a closed list', `${P}<p>Enrollment is now closed.</p>`, `${P}<p>Enrollment is now open.</p>`],
     ['plans that cannot be had', `${P}<p>Student plans are currently unavailable.</p>`, `${P}<p>Student plans are currently available.</p>`],
+    ['a short word that ends it', `<p>${TRUE} We ended that.</p>`, `<p>${TRUE} We love that.</p>`],
+    ['a year in which it was so', `<p>${TRUE} This was in 2019.</p>`, `<p>${TRUE} This began in 2019.</p>`],
+    ['the age of the page', `<p>${TRUE} Oops, this page is outdated.</p>`, `<p>${TRUE} Oh, this page is new.</p>`],
+    ['days that are gone', `<p>${TRUE} Those days are behind us.</p>`, `<p>${TRUE} Those days are the best.</p>`],
+    ['news that it had to end', `<p>Update: we had to end our program for students.</p>${P}`, `<p>Update: we had to extend our program for students.</p>${P}`],
+    ['perks of a job', `<h1>Student workers</h1>${P}`, `<h1>Student life</h1>${P}`],
     ['a no', `<p>${TRUE} No, really, they do not.</p>`, `<p>${TRUE} Yes, really, they do.</p>`],
     ['a question of a visitor', `<h3>Maria asks:</h3>${P}`, `<h3>How it works:</h3>${P}`],
     ['another company in the heading', `<h2>How we compare to Rivalo</h2><h3>Rivalo</h3>${P}`, `<h2>How our plans compare</h2><h3>Student</h3>${P}`],
@@ -364,13 +374,13 @@ describe('prices that are written with small raised cents', () => {
   it.each([
     ['$9<sup>99</sup>', '$9.99'], ['$9<sup>99*</sup>', '$9.99'], ['<span>$9</span> <sup>99</sup>', '$9.99'], ['$9<sup>.99</sup>', '$9.99'], ['$1,299<sup>99</sup>', '$1,299.99'], ['$9.99<sup>1</sup>', '$9.99'], ['$9<sup>1</sup>', '$9']
   ])('reads %s as %s', async (written, read) => {
-    expect(await saidOn(`<p>Students pay ${written} a month.</p>`)).toEqual([`Students pay ${read} a month.`]);
+    expect(await saidOn(`<p>Eligible students pay ${written} a month.</p>`)).toEqual([`Eligible students pay ${read} a month.`]);
   });
   it('reads what stands behind the cents', async () => {
-    expect(await saidOn('<p>Students pay $9<sup>99/mo</sup>.</p>')).toEqual(['Students pay $9.99/mo.']);
+    expect(await saidOn('<p>Eligible students pay $9<sup>99/mo</sup>.</p>')).toEqual(['Eligible students pay $9.99/mo.']);
   });
   it.each(['$9<span>99</span> a month', '$5<sup>12</sup> a month'])('shows no price where nobody can tell: %s', async (written) => {
-    expect(await saidOn(`<p>Students pay ${written}.</p>`)).toEqual([]);
+    expect(await saidOn(`<p>Eligible students pay ${written}.</p>`)).toEqual([]);
   });
   it.each(['1<sup>5</sup>%', '<span>5</span><span>10</span>%'])('shows no percentage where nobody can tell: %s', async (written) => {
     expect(await saidOn(`<p>Students get ${written} off every plan.</p>`)).toEqual([]);

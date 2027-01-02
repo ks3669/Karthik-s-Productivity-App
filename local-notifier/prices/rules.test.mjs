@@ -17,6 +17,18 @@ describe('the rules of a site for programs', () => {
     expect(may(rules, '/a/b/private/c')).toBe(false);
   });
 
+  it('reads a rule without its stroke as if it had one', () => {
+    expect(may(['User-agent: *', 'Disallow: student'], '/student/plans')).toBe(false);
+    expect(may(['User-agent: *', 'Disallow: student'], '/my/student')).toBe(true);
+    expect(may(['User-agent: *', 'Disallow: /', 'Allow: student'], '/student')).toBe(true);
+    expect(may(['User-agent: *', 'Disallow: *student'], '/my/student')).toBe(false);
+  });
+
+  it('lets only the rules themselves be read in any case', () => {
+    expect(may(['User-agent: *', 'Disallow: /'], '/robots.txt')).toBe(true);
+    expect(may(['User-agent: *', 'Disallow: /'], '/robots.txt?a')).toBe(false);
+  });
+
   it('takes a dollar sign for the end', () => {
     const rules = ['User-agent: *', 'Disallow: /*.pdf$', 'Disallow: /$'];
     expect(may(rules, '/offer.pdf')).toBe(false);
