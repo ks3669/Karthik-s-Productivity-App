@@ -14,7 +14,8 @@ import { BoundedTtlCache } from '../ttlCache.mjs';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 export const LIMITS = {
-  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 60, ms: DAY }],
+  // The database allows 60 looks a day for everybody together. One sender gets a third of them at most, in this copy.
+  sender: [{ most: 12, ms: 10 * MINUTE }, { most: 20, ms: DAY }],
   // All senders together, in this copy. The database allows far fewer in a day, unless its number is raised.
   all: [{ most: 60, ms: 10 * MINUTE }, { most: 600, ms: DAY }],
   // Looks that run at the same moment: altogether, because each can hold several pages in memory, and for one sender,

@@ -18,9 +18,9 @@ it('lets one sender look 12 times in 10 minutes, and again when the first look i
   expect(limits.allow('ann', START + 10 * MINUTE)).toBe(false);
 });
 
-it('lets one sender look 60 times in a day', () => {
+it('lets one sender look 20 times in a day', () => {
   const limits = makeLimits();
-  expect(times(60, (at) => limits.allow('ann', START + at * 10 * MINUTE)).every(Boolean)).toBe(true);
+  expect(times(20, (at) => limits.allow('ann', START + at * 10 * MINUTE)).every(Boolean)).toBe(true);
   expect(limits.allow('ann', START + 23 * HOUR)).toBe(false);
   expect(limits.allow('ann', START + 24 * HOUR - 1)).toBe(false);
   expect(limits.allow('ann', START + 24 * HOUR)).toBe(true);

@@ -345,6 +345,22 @@ describe('the limits', () => {
     expect((await ask('One more again')).status).toBe(200);
   });
 
+  it('let one sender look 20 times in a day, and leave the rest of the day to others', async () => {
+    for (let at = 0; at < 20; at += 1) {
+      vi.setSystemTime(NOW + at * 60_000);
+      expect((await ask(`Company ${at}`)).status).toBe(200);
+    }
+    for (const later of [3_600_000, 12 * 3_600_000, 24 * 3_600_000 - 1]) {
+      vi.setSystemTime(NOW + later);
+      expect(await ask('One more')).toMatchObject(LATER);
+    }
+    // What was refused took nothing from the day of everybody.
+    expect(ceiling.takeOneLook).toHaveBeenCalledTimes(20);
+    expect((await ask('One more', { from: '198.51.100.8' })).status).toBe(200);
+    vi.setSystemTime(NOW + 24 * 3_600_000);
+    expect((await ask('Another')).status).toBe(200);
+  });
+
   it('cannot be passed by a header that the sender writes', async () => {
     await many(12);
     for (const headers of [{ 'x-forwarded-for': '1.2.3.4, 198.51.100.7' }, { 'x-real-ip': '1.2.3.4' }, { 'x-vercel-forwarded-for': '1.2.3.4' }, { forwarded: 'for=1.2.3.4' }]) {

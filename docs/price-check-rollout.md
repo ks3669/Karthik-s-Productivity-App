@@ -87,7 +87,8 @@ a day can cost up to half an hour more in 30 days. Honest looks cost much less.
   anybody can call the count directly, and the same is possible through our own address. Then the price
   check rests until midnight UTC. Nothing else happens: nothing can be read, and no website is asked.
   A key that only our server knows would close the direct way. It is not built.
-- **One sender can use up the day too**, since `limits.mjs` allows each sender 60 looks a day.
+- **One sender gets a third of the day at most**, 20 looks, in one running copy of the function
+  (`limits.mjs`). When Vercel runs several copies, each of them counts for itself.
 - **A look counts when it begins.** One that fails on the way, or finds that its website was asked too
   often in the last ten minutes, has counted.
 - **What the number does not cover:** a request that is refused costs a little processor time as well.
