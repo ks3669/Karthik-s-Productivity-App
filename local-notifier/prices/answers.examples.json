@@ -1,0 +1,755 @@
+{
+  "about": "Made-up answers of a look at a company's price pages. The server and the page in the browser are both tested with them, so the two can never understand an answer differently.",
+  "good": [
+    {
+      "state": "found",
+      "site": "tunehaven.example",
+      "pages": 8,
+      "offers": [
+        {
+          "groups": [
+            "students"
+          ],
+          "said": "Try Tunehaven Premium Student free for 1 month, just $5.99/month after that.",
+          "terms": "Offer available only to students at an accredited college or university.",
+          "link": "https://www.tunehaven.example/us/student/"
+        },
+        {
+          "groups": [
+            "teachers",
+            "military",
+            "medical"
+          ],
+          "said": "Teachers, military and medical staff get 25% off a yearly plan.",
+          "link": "https://tunehaven.example/discounts"
+        }
+      ],
+      "read": "2027-01-01T22:19:30.000Z"
+    },
+    {
+      "state": "nothing",
+      "site": "lingopath.example",
+      "pages": 8,
+      "read": "2027-01-01T22:19:30.000Z"
+    },
+    {
+      "state": "nothing",
+      "site": "lingopath.example",
+      "pages": 1,
+      "read": "2027-01-01T22:19:30.000Z"
+    },
+    {
+      "state": "refuses",
+      "site": "reelbox.example"
+    },
+    {
+      "state": "unreadable",
+      "site": "glowlingo.example"
+    },
+    {
+      "state": "no-site"
+    },
+    {
+      "state": "later"
+    }
+  ],
+  "bad": [
+    {
+      "why": "no state",
+      "answer": {
+        "site": "lingopath.example",
+        "pages": 8
+      }
+    },
+    {
+      "why": "a state that does not exist",
+      "answer": {
+        "state": "maybe",
+        "site": "lingopath.example"
+      }
+    },
+    {
+      "why": "found, but no offer",
+      "answer": {
+        "state": "found",
+        "site": "tunehaven.example",
+        "pages": 3,
+        "offers": [],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "more offers than a look may give",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "a",
+            "link": "https://t.example/1"
+          },
+          {
+            "groups": [
+              "military"
+            ],
+            "said": "b",
+            "link": "https://t.example/2"
+          },
+          {
+            "groups": [
+              "teachers"
+            ],
+            "said": "c",
+            "link": "https://t.example/3"
+          },
+          {
+            "groups": [
+              "seniors"
+            ],
+            "said": "d",
+            "link": "https://t.example/4"
+          },
+          {
+            "groups": [
+              "responders"
+            ],
+            "said": "e",
+            "link": "https://t.example/5"
+          },
+          {
+            "groups": [
+              "medical"
+            ],
+            "said": "f",
+            "link": "https://t.example/6"
+          },
+          {
+            "groups": [
+              "assistance"
+            ],
+            "said": "g",
+            "link": "https://t.example/7"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a group that does not exist",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "everybody"
+            ],
+            "said": "Save 10%.",
+            "link": "https://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "the same group twice",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students",
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "no group",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [],
+            "said": "Save 10%.",
+            "link": "https://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a link to another site",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://other.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a link to a site that only ends the same",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://nott.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a link without https",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "http://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a link that runs a script",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "javascript:alert(1)"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a link with a name and password in it",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://user:word@t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a sentence that is not text",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": {
+              "html": "<b>Save</b>"
+            },
+            "link": "https://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "an empty sentence",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "  ",
+            "link": "https://t.example/a"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "something added to an offer",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://t.example/a",
+            "html": "<p>a whole page</p>"
+          }
+        ],
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "something added to the answer",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 8,
+        "body": "<html>a whole page</html>",
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "more pages than a look may read",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 9,
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "no page read",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 0,
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "a site with www",
+      "answer": {
+        "state": "refuses",
+        "site": "www.reelbox.example"
+      }
+    },
+    {
+      "why": "a site with a path",
+      "answer": {
+        "state": "refuses",
+        "site": "reelbox.example/help"
+      }
+    },
+    {
+      "why": "a site in capitals",
+      "answer": {
+        "state": "refuses",
+        "site": "ReelBox.example"
+      }
+    },
+    {
+      "why": "an address of a machine instead of a site",
+      "answer": {
+        "state": "refuses",
+        "site": "127.0.0.1"
+      }
+    },
+    {
+      "why": "no site where one belongs",
+      "answer": {
+        "state": "refuses"
+      }
+    },
+    {
+      "why": "a site where none belongs",
+      "answer": {
+        "state": "no-site",
+        "site": "reelbox.example"
+      }
+    },
+    {
+      "why": "a list instead of an answer",
+      "answer": []
+    },
+    {
+      "why": "words instead of an answer",
+      "answer": "found"
+    },
+    {
+      "why": "nothing",
+      "answer": null
+    },
+    {
+      "why": "found, but not said when it was read",
+      "answer": {
+        "state": "found",
+        "site": "t.example",
+        "pages": 3,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Save 10%.",
+            "link": "https://t.example/a"
+          }
+        ]
+      }
+    },
+    {
+      "why": "nothing found, but not said when it was read",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 8
+      }
+    },
+    {
+      "why": "a moment that is no moment",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 8,
+        "read": "just now"
+      }
+    },
+    {
+      "why": "a day that does not exist",
+      "answer": {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 8,
+        "read": "2027-13-45T22:19:30Z"
+      }
+    },
+    {
+      "why": "a moment where none belongs",
+      "answer": {
+        "state": "refuses",
+        "site": "reelbox.example",
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "something beside too many looks",
+      "answer": {
+        "state": "later",
+        "site": "reelbox.example"
+      }
+    },
+    {
+      "why": "no site where one belongs, for pages without words",
+      "answer": {
+        "state": "unreadable"
+      }
+    },
+    {
+      "why": "a count of pages for a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "pages": 7
+      }
+    },
+    {
+      "why": "a moment for a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "read": "2027-01-01T22:19:30.000Z"
+      }
+    },
+    {
+      "why": "offers from a site whose pages hold no words",
+      "answer": {
+        "state": "unreadable",
+        "site": "glowlingo.example",
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Students get 20% off.",
+            "link": "https://glowlingo.example/students"
+          }
+        ]
+      }
+    }
+  ],
+  "asks": {
+    "good": [
+      {
+        "name": "Tunehaven"
+      },
+      {
+        "name": "Ironwood Fitness"
+      },
+      {
+        "name": "7-Eleven"
+      },
+      {
+        "name": "24 Hour Fitness"
+      },
+      {
+        "name": "Ben & Jerry's"
+      },
+      {
+        "name": "Café Olé"
+      },
+      {
+        "site": "ironwoodfitness.example"
+      },
+      {
+        "site": "shop.ironwoodfitness.example"
+      }
+    ],
+    "bad": [
+      {
+        "why": "nothing asked",
+        "ask": {}
+      },
+      {
+        "why": "a name and a site",
+        "ask": {
+          "name": "Tunehaven",
+          "site": "tunehaven.example"
+        }
+      },
+      {
+        "why": "something beside the name",
+        "ask": {
+          "name": "Tunehaven",
+          "amount": 1299
+        }
+      },
+      {
+        "why": "a student beside the name",
+        "ask": {
+          "name": "Tunehaven",
+          "student": true
+        }
+      },
+      {
+        "why": "the number of an account",
+        "ask": {
+          "name": "Tunehaven 4412907"
+        }
+      },
+      {
+        "why": "a phone number",
+        "ask": {
+          "name": "Tunehaven 8005551234"
+        }
+      },
+      {
+        "why": "only digits",
+        "ask": {
+          "name": "4412"
+        }
+      },
+      {
+        "why": "one letter",
+        "ask": {
+          "name": "T"
+        }
+      },
+      {
+        "why": "an address for mail",
+        "ask": {
+          "name": "pat@tunehaven.example"
+        }
+      },
+      {
+        "why": "a name with a web address in it",
+        "ask": {
+          "name": "https://tunehaven.example/a"
+        }
+      },
+      {
+        "why": "a name longer than a company's",
+        "ask": {
+          "name": "Tunehaven Tunehaven Tunehaven Tunehaven Tunehaven Tunehaven Tune"
+        }
+      },
+      {
+        "why": "spaces around the name",
+        "ask": {
+          "name": " Tunehaven "
+        }
+      },
+      {
+        "why": "a name that is not text",
+        "ask": {
+          "name": [
+            "Tunehaven"
+          ]
+        }
+      },
+      {
+        "why": "a site with a path",
+        "ask": {
+          "site": "tunehaven.example/student"
+        }
+      },
+      {
+        "why": "a site with https in front",
+        "ask": {
+          "site": "https://tunehaven.example"
+        }
+      },
+      {
+        "why": "a site with a port",
+        "ask": {
+          "site": "tunehaven.example:8080"
+        }
+      },
+      {
+        "why": "an address of a machine",
+        "ask": {
+          "site": "10.0.0.8"
+        }
+      },
+      {
+        "why": "this machine",
+        "ask": {
+          "site": "localhost"
+        }
+      },
+      {
+        "why": "a site in capitals",
+        "ask": {
+          "site": "Tunehaven.example"
+        }
+      },
+      {
+        "why": "a list",
+        "ask": [
+          "Tunehaven"
+        ]
+      },
+      {
+        "why": "words",
+        "ask": "Tunehaven"
+      },
+      {
+        "why": "nothing",
+        "ask": null
+      }
+    ]
+  },
+  "looked": {
+    "about": "What the reader itself gives: the same without the moment, and never 'later'.",
+    "good": [
+      {
+        "state": "found",
+        "site": "tunehaven.example",
+        "pages": 8,
+        "offers": [
+          {
+            "groups": [
+              "students"
+            ],
+            "said": "Try Tunehaven Premium Student free for 1 month, just $5.99/month after that.",
+            "terms": "Offer available only to students at an accredited college or university.",
+            "link": "https://www.tunehaven.example/us/student/"
+          },
+          {
+            "groups": [
+              "teachers",
+              "military",
+              "medical"
+            ],
+            "said": "Teachers, military and medical staff get 25% off a yearly plan.",
+            "link": "https://tunehaven.example/discounts"
+          }
+        ]
+      },
+      {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 8
+      },
+      {
+        "state": "nothing",
+        "site": "lingopath.example",
+        "pages": 1
+      },
+      {
+        "state": "refuses",
+        "site": "reelbox.example"
+      },
+      {
+        "state": "unreadable",
+        "site": "glowlingo.example"
+      },
+      {
+        "state": "no-site"
+      }
+    ],
+    "bad": [
+      {
+        "why": "the reader does not know the time",
+        "looked": {
+          "state": "nothing",
+          "site": "lingopath.example",
+          "pages": 8,
+          "read": "2027-01-01T22:19:30.000Z"
+        }
+      },
+      {
+        "why": "the reader never says later",
+        "looked": {
+          "state": "later"
+        }
+      },
+      {
+        "why": "a count of pages for a site whose pages hold no words",
+        "looked": {
+          "state": "unreadable",
+          "site": "glowlingo.example",
+          "pages": 7
+        }
+      }
+    ]
+  }
+}

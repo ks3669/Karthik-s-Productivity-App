@@ -161,7 +161,8 @@ stars. Nothing is made before somebody presses, and nothing is asked before that
 ## Finance
 
 Finance takes in the statement files that banks let people download, says what each line is, and counts. All of it
-happens on the device, and what it saves never leaves the device.
+happens on the device, and what it saves never leaves the device. One thing leaves, and only on a press: the name of
+one company, for a look at that company's own price pages (the last two points below).
 
 - **Saved on the device only.** `STORAGE_KEYS.FINANCE` holds everything (`FinanceData` in `src/domain/finance/types.ts`).
   It is in `CLOUD_EXCLUDED_KEYS`, so no upload ever sees it, and in `PRIVATE_KEYS`, so it is encrypted for an account and
@@ -191,8 +192,44 @@ happens on the device, and what it saves never leaves the device.
   ordinary reminder or note from then on (so it syncs), and holds the company's name, the day and the rhythm, never
   the amount or the bank's own words. Every name that leaves Finance comes from `nameToShare` (`src/domain/finance/find`),
   which gives no word that holds a digit.
+- **A look at price pages** (`src/features/finance/prices`) is the one part of Finance that asks our server, and it is
+  no model. On the press "Look for a lower price" the page sends `POST /api/price-check` with exactly `{ "name": … }`:
+  one company's name from `nameToShare`, so never an amount, a day, an account, the bank's own words or anything
+  about the person. When no website is found, or the person says that the one that was read is not theirs, they can
+  type the company's address, and then exactly `{ "site": … }` leaves, a bare host name: the page cuts away the rest
+  of what was typed. An address that stands in a bank's line is never sent. Which group fits
+  the person is never asked and never sent: the page shows what the company says for every group. The answer lives
+  only as long as the page is open; `FinanceData` does not know it.
+- **The server side of that look.** What may be asked and answered is one contract, written as code in
+  `local-notifier/prices/answer.mjs` with made-up examples beside it that the server and the page both test with. The
+  server (`api/price-check.js`) checks every answer against it before it leaves, and the page checks it again. A plain
+  program (`local-notifier/prices/look.mjs`) finds the company's website by trying addresses made from the name
+  (`site.mjs`), and goes on only with one whose front page says that it is this company. So an address of another
+  business can get a request for its rules and its front page; the page always shows which site was read. No search
+  service and no list kept by somebody else is asked. The program keeps each site's rules for programs (`robots.txt`)
+  and answers with the page's own sentences and a link to each. It reads a host's rules before it asks that host for
+  anything else, also when another site sends it on there (`asker.mjs`). Only the front page and a rules file may lead
+  to another company's host: a page inside the site that sends on to another company is not followed, and a link to
+  another company never is. It has no clock: the server tells it the
+  day, so that an offer that is over is not shown (`dates.mjs`). Text that nobody sees on the page is not read
+  (`html.mjs`), and a sentence is shown only when nothing in it or around it speaks against it (`doubt.mjs`,
+  `neighbours.mjs`, `giver.mjs`): when in doubt, nothing is shown. There are six answers: found, nothing, refuses,
+  unreadable (the pages hold no words without a browser), no site, and later (too many looks). Only
+  `local-notifier/prices/fetching.mjs` connects to an
+  outside site. An outsider can choose the host, so it checks the machine's address at the moment of connecting and
+  never reaches an address inside a network; there is no setting for that check. Nothing about a look is saved or
+  logged: an answer stays in memory for ten minutes, a sender only as a code that cannot be turned back. The limits in
+  `limits.mjs` count in memory, so they hold for one running copy only. The fixed ceiling for everybody together is
+  in the database: right before a look, `ceiling.mjs` calls `public.price_check_take()` (`supabase/price-check.sql`)
+  with the app's public key and with no input. It counts one look for the day (UTC) and says whether the day has room:
+  30 looks by default, one number in `account_private.price_check_rules`, where 0 switches the check off. Without a
+  clear yes, no website is asked. So the database knows how many looks a day had, and never the company, the website
+  or the person. See `docs/price-check-rollout.md`. One look sends at most
+  30 requests to at most 6 hosts, and all hosts of one company share one limit.
 
 `.github/quality/finance.mjs` takes in a made-up statement in real browsers and fails when any request carries a word of it.
+The one request it lets through is the `POST /api/price-check` after a press, and only with exactly the name or the
+typed address as its body. `.github/quality/financePrices.mjs` walks every state of the look.
 
 ## Verification
 
@@ -247,3 +284,12 @@ database right before each text leaves, so that a no on one device counts on all
 Anything beyond this, such as another kind of content or another use, needs a new decision by the
 owner of the app.
 See `docs/smart-search-rollout.md`.
+
+A look at price pages in Finance is the second thing that leaves, and it is no AI service. On a press, the name of one
+company goes to our own server (`api/price-check.js`), or the web address that the person typed for it. Nothing else
+of a statement goes with it, and nothing about the person. The server asks only websites whose address it makes from
+that name, or the one that was typed, or where the front page of such a site sends it on, and no other service. It
+logs nothing, and it saves one thing: that there was
+one look more today, a number in the app's own database that says nothing about the look. The owner of the app decided
+both on 2027-01-01, and the count on the same day. Anything beyond this, such as an amount, an
+address taken from a bank's line, or another service that is asked, needs a new decision by the owner of the app.
