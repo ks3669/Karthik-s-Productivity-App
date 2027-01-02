@@ -118,15 +118,20 @@ describe('the rules of a site', () => {
       expect((await sentOn({ status: 503 })).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
     });
 
-    it('does not follow a question for the rules to a page whose own rules nobody has read', async () => {
-      const club = (rules) => look({ site: 'fernwood.example' }, {
-        'https://fernwood.example/robots.txt': { to: 'https://club.fernwood.example/rules' }, 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>'),
-        'https://club.fernwood.example/robots.txt': rules, 'https://club.fernwood.example/rules': page('Nothing here', '')
-      });
-      const shut = await club(CLOSED);
-      expect(shut.reached).not.toContain('https://club.fernwood.example/rules');
-      expect(shut.looked.state).not.toBe('found');
-      expect((await club(OPEN)).looked.state).toBe('found');
+    it('follows a question for the rules to the rules of another host, and to no other page', async () => {
+      const home = page('Fernwood', '<p>Students save 20% on all books.</p>');
+      const sentTo = (to, more) => look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': { to }, 'https://fernwood.example/': home, [to]: page('Nothing here', ''), ...more });
+      const club = 'https://club.fernwood.example/robots.txt';
+      expect((await sentTo(club, { [club]: OPEN })).looked.state).toBe('found');
+      // What stands there counts for the host that sent on to it.
+      expect((await sentTo(club, { [club]: CLOSED })).looked.state).toBe('refuses');
+      for (const to of ['https://club.fernwood.example/rules', 'https://club.fernwood.example/', 'https://fernwood.example/start', 'https://fernwood.example/en/robots.txt']) {
+        const { looked, reached } = await sentTo(to, { [club]: OPEN });
+        expect(reached, to).not.toContain(to);
+        // Nobody knows the rules then, so no page is asked for.
+        expect(reached, to).not.toContain('https://fernwood.example/');
+        expect(looked.state, to).toBe('no-site');
+      }
     });
 
     it('does not wait for ever when two hosts send on to each other', async () => {
@@ -151,11 +156,6 @@ describe('the rules of a site', () => {
       const { looked, reached } = await look({ site: 'fernwood.example' }, { 'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': { to: 'https://fernwood.example/' } });
       expect(looked.state).toBe('no-site');
       expect(reached.filter((url) => url === 'https://fernwood.example/')).toHaveLength(1);
-    });
-
-    it('takes the page that stands where the rules should be for no rules', async () => {
-      const { get } = makeWeb({ 'https://fernwood.example/robots.txt': { to: 'https://fernwood.example/start' }, 'https://fernwood.example/start': page('Fernwood', ''), 'https://fernwood.example/': page('Fernwood', '<p>Students save 20% on all books.</p>') });
-      expect((await lookFor({ site: 'fernwood.example' }, { get })).state).toBe('found');
     });
   });
 
@@ -310,8 +310,10 @@ describe('whose site it is', () => {
 
   it('names the company that refuses, and not the address that was guessed', async () => {
     const sent = (to) => ({ 'https://www.fernwoodplus.com/robots.txt': { to }, [to]: { status: 429 } });
-    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
-    expect((await look('Fernwood Plus', sent('https://www.somebody.example/plus'))).looked).toEqual({ state: 'no-site' });
+    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/robots.txt'))).looked).toEqual({ state: 'refuses', site: 'fernwood.example' });
+    expect((await look('Fernwood Plus', sent('https://www.somebody.example/robots.txt'))).looked).toEqual({ state: 'no-site' });
+    // A question for the rules is not sent on to any other page, so nobody knows what that one would say.
+    expect((await look('Fernwood Plus', sent('https://www.fernwood.example/plus'))).looked).toEqual({ state: 'no-site' });
   });
 
   it('knows how long names are made short', async () => {

@@ -228,9 +228,12 @@ class Text {
 
 /**
  * Pages built with React send some of their normal text in a hidden part, and a script on the page moves it into view
- * at once. The script names the part: '$RC("B:0","S:0")' shows the one with the id 'S:0'. All ids that are shown this way.
+ * at once. The script names the part in one of three orders: '$RC("B:0","S:0")', '$RR("B:0","S:0",[…])' and '$RS("S:0","P:0")'
+ * all show the one with the id 'S:0'. All ids that are shown this way.
  */
-const shownLater = (html) => new Set([...html.matchAll(/\$R(?:C\("B:[\da-f]{1,8}","(S:[\da-f]{1,8})"|S\("(S:[\da-f]{1,8})","P:[\da-f]{1,8}")\)/g)].map(([, moved, placed]) => moved ?? placed));
+const idIn = (kind) => `["']${kind}:[\\da-f]{1,8}["']`;
+const ORDERS = new RegExp(`\\$R(?:C\\(${idIn('B')},(${idIn('S')})\\)|R\\(${idIn('B')},(${idIn('S')}),|S\\((${idIn('S')}),${idIn('P')}\\))`, 'g');
+const shownLater = (html) => new Set([...html.matchAll(ORDERS)].map(([, ...ids]) => ids.find(Boolean).slice(1, -1)));
 
 /** True for a tag whose part of the page is not shown. Only what the tag itself says is known, and not what a style sheet does. */
 function isHiddenBy(name, tag, shown) {
