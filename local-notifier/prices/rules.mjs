@@ -11,10 +11,11 @@ export const CLIENT = 'price-page-check';
 /**
  * Anybody can write such a file, also one that is made to keep the server busy. So only its first part is read, as much
  * as the standard for these files (RFC 9309) asks for at least. The longest of 122 real files had 17,000 letters and
- * 531 rules. Where far more rules are for us than that, they cannot be checked in time, and nothing is asked there.
+ * 531 rules, and a rule at most five stars. Each star cuts a rule in two parts, and every part is held against every
+ * address. Where there are far more parts than that, they cannot be checked in time, and nothing is asked there.
  */
 const MOST_LETTERS = 500_000;
-const MOST_RULES = 5_000;
+const MOST_PARTS = 5_000;
 
 /** One way of writing for the same address: '%7e' is '~', and letters outside of English are written as codes. */
 function spell(path) {
@@ -50,10 +51,13 @@ function fits({ toEnd, parts }, path) {
 function groupsIn(text) {
   const groups = [];
   let open = null;
-  for (const line of text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
-    const [, key, value] = /^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i.exec(line.split('#')[0]) ?? [];
-    const kind = key?.toLowerCase();
-    if (kind === 'user-agent') {
+  for (const line of text.replace(/^(?:\uFEFF|\u00EF\u00BB\u00BF)+/, '').split(/\r\n?|\n/)) {
+    const rule = line.split('#', 1)[0];
+    const colon = rule.indexOf(':');
+    const kind = colon < 0 ? '' : rule.slice(0, colon).trim().toLowerCase();
+    const value = rule.slice(colon + 1).trim();
+    // Some write the name of the line without its stroke. It is clear what they want.
+    if (/^user[ -]?agents?$/.test(kind)) {
       if (!open || open.rules.length || open.isClosed) groups.push(open = { names: [], rules: [], isClosed: false });
       open.names.push(value.startsWith('*') ? '*' : /^[a-z_-]*/i.exec(value)[0].toLowerCase());
     } else if (open && (kind === 'allow' || kind === 'disallow')) {
@@ -75,7 +79,7 @@ export function readRules(text) {
   const isFor = (name) => groups.filter(({ names }) => names.includes(name));
   const ours = isFor(CLIENT);
   const all = (ours.length ? ours : isFor('*')).flatMap((group) => group.rules);
-  if (all.length > MOST_RULES) return (url) => new URL(url).pathname === '/robots.txt';
+  if (all.reduce((sum, { rule }) => sum + rule.split('*').length, 0) > MOST_PARTS) return (url) => new URL(url).pathname === '/robots.txt';
   // The longest first, and of two that are equally long the one that allows: so the first that fits decides.
   const rules = all.toSorted((one, other) => other.rule.length - one.rule.length || Number(other.allows) - Number(one.allows))
     .map(({ allows, rule }) => ({ allows, ...partsOf(rule) }));

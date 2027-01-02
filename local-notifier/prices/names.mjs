@@ -2,8 +2,7 @@
 
 /**
  * Endings of addresses that have two parts, and hosts where everybody can have a site of their own. Before them stands
- * the name of one company. A short list on purpose: for an ending that is missing here, like '.co.ke', the reader
- * takes the ending itself for the company, and two companies under it look like one.
+ * the name of one company. Beside this list there is a rule for the countries: 'co.ke' and 'com.gr' are two parts as well.
  */
 const TWO_PARTS = new Set([
   'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'com.au', 'net.au', 'org.au', 'edu.au', 'co.nz', 'org.nz', 'co.jp', 'or.jp', 'ne.jp', 'co.kr', 'co.in', 'net.in', 'org.in',
@@ -11,10 +10,14 @@ const TWO_PARTS = new Set([
   'myshopify.com', 'wixsite.com', 'squarespace.com', 'weebly.com', 'wordpress.com', 'blogspot.com', 'webflow.io', 'github.io', 'netlify.app', 'vercel.app', 'pages.dev', 'web.app', 'business.site', 'square.site'
 ]);
 
+/** A country has two letters, and before it some have the kind of place. */
+const COUNTRY_PARTS = /^(?:com?|org|net|ac|edu|gov|or|ne|go)\.[a-z]{2}$/;
+
 /** The part of a host that belongs to one company: 'open.spotify.com' gives 'spotify.com'. */
 export function companyOf(host) {
   const parts = host.toLowerCase().replace(/\.$/, '').split('.');
-  return parts.slice(TWO_PARTS.has(parts.slice(-2).join('.')) ? -3 : -2).join('.');
+  const end = parts.slice(-2).join('.');
+  return parts.slice(TWO_PARTS.has(end) || COUNTRY_PARTS.test(end) ? -3 : -2).join('.');
 }
 
 const ENDING = /\.(?:com|org|net|io|co|tv|fm|app|ai|us|edu|gov|gg|me|so|store|shop|fitness|co\.uk|com\.au)$/i;

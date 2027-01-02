@@ -3,19 +3,28 @@
  * It walks through the source once from the front to the end, so that no page, however odd, can keep it busy for long.
  *
  * @typedef {{ href: string, words: string }} Link
- * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], head: { from: number, to: number } | null }} Seen
+ * @typedef {{ title: string, names: string[], links: Link[], blocks: string[], levels: number[], head: { from: number, to: number } | null, kinds: string[] }} Seen
  *   `names` is what the page says it is called, beside its title. A block is the text of one paragraph, heading or
- *   button; a line break inside of it is '\n'. `head` says which blocks are the first main heading.
+ *   button; a line break inside of it is '\n'. `levels` has a number for each block: 1 to 6 for a heading of that size,
+ *   7 for a question or a term that opens what follows, and 0 for plain text. `head` says which blocks are the first
+ *   main heading. `kinds` is what the page says it is to search engines, like 'NewsArticle'.
  */
 
 /**
  * Anybody can own a website and have it looked at, so a page may be made to keep the server busy. These are the most
  * that is read of one page. Each is about twice what the fullest of 384 real pages had, so no honest page is cut by them.
  */
-const MOST_READ = { letters: 1_600_000, tags: 45_000, links: 2_000, blocks: 4_000, block: 10_000, title: 300, name: 120, names: 20, href: 2_000 };
+const MOST_READ = { letters: 1_600_000, tags: 45_000, links: 2_000, blocks: 3_200, block: 10_000, text: 125_000, title: 300, name: 120, names: 20, href: 2_000, tag: 8_000 };
 
 /** What nobody reads on the page. Everything up to its end is left out. */
-const UNSEEN = new Set(['script', 'style', 'noscript', 'svg', 'template', 'textarea', 'iframe', 'select', 'object', 'video', 'audio', 'canvas', 'math']);
+const UNSEEN = new Set(['script', 'style', 'noscript', 'svg', 'textarea', 'iframe', 'select', 'object', 'video', 'audio', 'canvas', 'math', 'pre']);
+/** What is not shown, or struck out because it is no longer so. Other parts can stand in it, so its end is counted. */
+const NOT_SHOWN = new Set(['template', 'datalist', 'del', 's', 'strike']);
+/** These have no end, so nothing stands in them. */
+const EMPTY = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+/** Their end may be missing in the source. It is where the next one begins, unless that one stands in a list or a table of its own. */
+const MAY_STAY_OPEN = new Set(['li', 'dt', 'dd', 'tr', 'td', 'th', 'option']);
+const HOLDS_MORE = new Set(['ul', 'ol', 'dl', 'table', 'menu']);
 /** What stands inside of a sentence. Everything else begins a new piece of text. */
 const INLINE = new Set(['a', 'abbr', 'acronym', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd',
   'label', 'mark', 'nobr', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr']);
@@ -42,20 +51,24 @@ export const tidy = (text) => text.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g,
 
 /** Where a tag ends. A '>' inside of quotes does not end it. */
 function endOfTag(html, from) {
-  let quote = '';
+  let isValue = false;
   for (let at = from; at < html.length; at++) {
     const sign = html[at];
-    if (quote) {
-      if (sign === quote) quote = '';
-    } else if (sign === '>') return at;
-    else if ((sign === '"' || sign === "'") && html[at - 1] === '=') quote = sign;
+    if (sign === '>') return at;
+    if (isValue && (sign === '"' || sign === "'")) {
+      at = html.indexOf(sign, at + 1);
+      if (at < 0) return html.length;
+    }
+    // Spaces may stand between the '=' and the quote.
+    if (sign === '=') isValue = true;
+    else if (sign > ' ') isValue = false;
   }
   return html.length;
 }
 
 function attributesIn(tag) {
   const all = {};
-  for (const [, name, double, single, bare] of tag.matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+  for (const [, name, double, single, bare] of tag.slice(0, MOST_READ.tag).matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
     all[name.toLowerCase()] ??= decode(double ?? single ?? bare ?? '');
   }
   return all;
@@ -63,18 +76,21 @@ function attributesIn(tag) {
 
 const ORGANISATION = /(?:Organization|Corporation|Business|Store|Restaurant|Club|Gym|Location|Airline|WebSite|Brand|Service)$/;
 
-/** The names of the business itself in the data that a page carries for search engines. */
-function namesInData(text) {
+/** The names of the business itself in the data that a page carries for search engines, and what kind of page it says it is. */
+function inData(text) {
   let data;
   try {
     data = JSON.parse(text);
   } catch {
-    return [];
+    return { names: [], kinds: [] };
   }
   const top = [data].flat().flatMap((one) => [one, one?.['@graph'] ?? []].flat());
   const named = [...top, ...top.map((one) => one?.publisher)].flat()
     .filter((one) => one && typeof one === 'object' && [one['@type']].flat().some((type) => ORGANISATION.test(type)));
-  return named.flatMap((one) => [one.name, one.alternateName].flat()).filter((name) => typeof name === 'string').map((name) => tidy(decode(name)));
+  return {
+    names: named.flatMap((one) => [one.name, one.alternateName].flat()).filter((name) => typeof name === 'string').map((name) => tidy(decode(name))),
+    kinds: top.flatMap((one) => one?.['@type'] ?? []).filter((kind) => typeof kind === 'string')
+  };
 }
 
 /**
@@ -89,19 +105,35 @@ function onlyOnce(text) {
   return second.length >= text.length / 3 && text.startsWith(second.slice(0, -2)) ? second : text;
 }
 
+/** Stands where nobody can tell what a number is: '5' and '10' side by side can be '510', and a raised '12' cents or a footnote. */
+export const UNCLEAR = '\ufffc';
+/** Two raised digits behind a price are its cents when they are a usual ending. Others can be the number of a footnote. */
+const CENTS = /^\.?(00|25|49|50|75|79|85|89|9\d)(?!\d)\s*[*†‡§]*/;
+const WHOLE_PRICE = /[$€£]\s?\d[\d,]*\s*$/;
+const FOOTNOTE = /^[\d*†‡§,\s()[\]]{1,6}$/;
+
 /** Collects the text of the page piece by piece. */
 class Text {
   blocks = [];
+  levels = [];
+  /** How many letters all blocks have together. */
+  size = 0;
   piece = '';
   link = null;
   /** True just after '</span>', when nothing has come since. */
   isJustClosed = false;
+  /** True just after any tag inside of a sentence, when nothing has come since. */
+  isAfterTag = false;
   raised = null;
   /** What has come since the last link ended, or null when there was none in this piece. */
   sinceLink = null;
+  /** The size of the heading that is open, or 0. */
+  level = 0;
   /** Where the first main heading with words in it stands among the blocks. */
   head = null;
   headFrom = -1;
+  /** What is open of a part that is not shown: its name, and how many of each kind stand open in it. */
+  hidden = null;
 
   beginHead() {
     this.headFrom = this.blocks.length;
@@ -118,36 +150,97 @@ class Text {
   }
 
   add(text) {
+    if (this.hidden) {
+      // The words of a link still say where it leads: a menu is often hidden until somebody opens it.
+      if (this.link && this.link.words.length < 1000) this.link.words += text;
+      return;
+    }
     if (this.piece.length > MOST_READ.block) return;
     if (this.raised !== null) this.raised += text;
     else {
       // Two labels side by side look apart on the page, though nothing stands between them in the source.
       if (this.isJustClosed && /[\p{L}\p{N}%][\p{L}\p{N}%]$/u.test(this.piece.slice(-4)) && /^[\p{L}\p{N}$]{2}/u.test(text)) this.piece += ' ';
+      if (this.isAfterTag && /\d$/.test(this.piece.slice(-1)) && /^[\d%]/.test(text)) this.piece += /^%/.test(text) && !this.isFootnoteGone ? '' : UNCLEAR;
       this.piece += text;
       if (this.sinceLink !== null) this.sinceLink += text;
       if (this.link) this.link.words += text;
+      this.isFootnoteGone = false;
     }
     this.isJustClosed = false;
+    this.isAfterTag = false;
   }
 
   /** A raised number is the cents of a price, or the number of a footnote, which is no part of the sentence. */
   endRaised() {
     const text = tidy(this.raised ?? '');
     this.raised = null;
-    if (/^\d\d$/.test(text) && /[$€£]\s?\d+$/.test(this.piece.slice(-12))) this.add(`.${text}`);
-    else if (!/^[\d*†‡§,\s()[\]]{1,6}$/.test(text)) this.add(text);
+    const [cents, digits] = CENTS.exec(text) ?? [];
+    if (digits && WHOLE_PRICE.test(this.piece.slice(-12))) {
+      this.piece = this.piece.trimEnd();
+      this.add(`.${digits}${text.slice(cents.length)}`);
+    } else if (/^\d\d$/.test(text) && WHOLE_PRICE.test(this.piece.slice(-12))) this.add(UNCLEAR);
+    else if (!FOOTNOTE.test(text)) this.add(text);
+    // '1<sup>5</sup>%' is no one percent.
+    else this.isFootnoteGone = /\d$/.test(this.piece.slice(-1)) && /^\d/.test(text);
   }
+
+  /** True when the number of a footnote was left out right behind a digit. */
+  isFootnoteGone = false;
 
   endPiece() {
     if (this.raised !== null) this.endRaised();
     // So long a piece is no text that somebody wrote.
     if (this.piece.length > MOST_READ.block) this.piece = '';
     const lines = this.piece.split('\n').map(tidy).filter(Boolean).map(onlyOnce);
-    if (lines.length) this.blocks.push(lines.join('\n'));
+    if (lines.length) {
+      this.blocks.push(lines.join('\n'));
+      this.levels.push(this.level);
+      this.size += this.blocks.at(-1).length;
+    }
     this.piece = '';
     this.isJustClosed = false;
+    this.isAfterTag = false;
+    this.isFootnoteGone = false;
     this.sinceLink = null;
   }
+
+  hide(name) {
+    this.hidden = { name, open: new Map([[name, 1]]) };
+  }
+
+  /** Counts what opens in a part that is not shown. False when that part is over, because its own end was left out. */
+  staysHiddenAt(name) {
+    const { name: own, open } = this.hidden;
+    const isNext = MAY_STAY_OPEN.has(own) && name === own && ![...HOLDS_MORE].some((holder) => open.get(holder));
+    if (isNext || (own === 'p' && !INLINE.has(name))) this.hidden = null;
+    else if (!EMPTY.has(name)) open.set(name, (open.get(name) ?? 0) + 1);
+    return this.hidden !== null;
+  }
+
+  /** The same for what closes. What was never opened in it is the end of something around it. */
+  closeHidden(name) {
+    const { name: own, open } = this.hidden;
+    const left = (open.get(name) ?? 0) - 1;
+    open.set(name, left);
+    if (name === own ? left <= 0 : left < 0 && !INLINE.has(name)) this.hidden = null;
+  }
+}
+
+/**
+ * Pages built with React send some of their normal text in a hidden part, and a script on the page moves it into view
+ * at once. The script names the part: '$RC("B:0","S:0")' shows the one with the id 'S:0'. All ids that are shown this way.
+ */
+const shownLater = (html) => new Set([...html.matchAll(/\$R(?:C\("B:[\da-f]{1,8}","(S:[\da-f]{1,8})"|S\("(S:[\da-f]{1,8})","P:[\da-f]{1,8}")\)/g)].map(([, moved, placed]) => moved ?? placed));
+
+/** True for a tag whose part of the page is not shown. Only what the tag itself says is known, and not what a style sheet does. */
+function isHiddenBy(name, tag, shown) {
+  if (NOT_SHOWN.has(name)) return true;
+  // A page that hides all of itself lets a script show it at once, or nobody would ever see anything there.
+  if (name === 'body' || name === 'html') return false;
+  if (name !== 'dialog' && !/hidden|display/i.test(tag)) return false;
+  const all = attributesIn(tag);
+  if (name === 'div' && shown.has(all.id)) return false;
+  return 'hidden' in all || (name === 'dialog' && !('open' in all)) || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(all.style ?? '');
 }
 
 /** What the head of a page says about itself goes into `seen`. */
@@ -156,20 +249,44 @@ function readMeta(tag, seen) {
   if (content && /^(?:og:site_name|application-name)$/i.test(property ?? name ?? '')) seen.names.push(tidy(content));
 }
 
+const LEVELS = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6, summary: 7, dt: 7, legend: 7, caption: 7 };
+
+function openLink(tag, text, seen) {
+  text.beginLink();
+  const { href, 'aria-label': label } = attributesIn(tag);
+  text.link = href === undefined || href.length > MOST_READ.href || seen.links.length >= MOST_READ.links ? null : { href: href.trim(), words: '', label: label ?? '' };
+  if (text.link) seen.links.push(text.link);
+}
+
 function openTag(name, tag, text, seen) {
+  if (text.hidden && text.staysHiddenAt(name)) {
+    if (name === 'a') openLink(tag, text, seen);
+    return;
+  }
+  if (!EMPTY.has(name) && !tag.endsWith('/') && isHiddenBy(name, tag, seen.shown)) {
+    if (!INLINE.has(name)) text.endPiece();
+    text.hide(name);
+    if (name === 'a') openLink(tag, text, seen);
+    return;
+  }
   if (name === 'meta') readMeta(tag, seen);
   else if (name === 'br') text.piece += '\n';
   else if (!INLINE.has(name)) text.endPiece();
+  text.isAfterTag = true;
+  if (LEVELS[name]) text.level = LEVELS[name];
   if (name === 'h1') text.beginHead();
-  if (name === 'a') {
-    text.beginLink();
-    const { href, 'aria-label': label } = attributesIn(tag);
-    text.link = href === undefined || href.length > MOST_READ.href || seen.links.length >= MOST_READ.links ? null : { href: href.trim(), words: '', label: label ?? '' };
-    if (text.link) seen.links.push(text.link);
-  } else if (name === 'sup' && text.raised === null) text.raised = '';
+  if (name === 'a') openLink(tag, text, seen);
+  else if (name === 'sup' && text.raised === null) text.raised = '';
 }
 
 function closeTag(name, text) {
+  if (text.hidden) {
+    const own = text.hidden.name;
+    text.closeHidden(name);
+    if (name === 'a') text.link = null;
+    // The end of something around it still counts for what stands there.
+    if (text.hidden || name === own) return;
+  }
   if (name === 'a') {
     text.link = null;
     text.sinceLink = '';
@@ -177,6 +294,8 @@ function closeTag(name, text) {
   if (name === 'sup' && text.raised !== null) text.endRaised();
   if (!INLINE.has(name)) text.endPiece();
   else if (name === 'span') text.isJustClosed = true;
+  text.isAfterTag = true;
+  if (LEVELS[name]) text.level = 0;
   if (name === 'h1') text.endHead();
 }
 
@@ -203,7 +322,11 @@ function readUnseen(html, name, tag, from, seen) {
   if (tag.endsWith('/') && name !== 'script') return from;
   const { text, next } = skip(html, name, from);
   if (name === 'title') seen.title ||= tidy(decode(text.slice(0, MOST_READ.title)));
-  else if (name === 'script' && /ld\+json/i.test(tag)) seen.names.push(...namesInData(text));
+  else if (name === 'script' && /ld\+json/i.test(tag)) {
+    const { names, kinds } = inData(text);
+    seen.names.push(...names);
+    seen.kinds.push(...kinds);
+  }
   return next;
 }
 
@@ -211,11 +334,13 @@ function readUnseen(html, name, tag, from, seen) {
 function walk(html, text, seen) {
   let at = 0;
   for (let tags = 0; at < html.length; tags++) {
-    if (tags >= MOST_READ.tags || text.blocks.length >= MOST_READ.blocks) return false;
+    if (tags >= MOST_READ.tags || text.blocks.length >= MOST_READ.blocks || text.size > MOST_READ.text) return false;
     const open = html.indexOf('<', at);
     const plain = html.slice(at, open < 0 ? html.length : open);
     // A line break in the source is only a space. Those of the page itself come from '<br>'.
-    if (plain) text.add(decode(plain.replace(/\n/g, ' ')));
+    // And so long a piece without any tag is nothing that somebody wrote.
+    if (plain.length > MOST_READ.block * 4) text.piece = ' '.repeat(MOST_READ.block + 1);
+    else if (plain) text.add(decode(plain.replace(/\n/g, ' ')));
     if (open < 0) return true;
     const name = /^<\/?([a-z][a-z0-9-]*)/i.exec(html.slice(open, open + 40))?.[1].toLowerCase();
     if (!name) {
@@ -241,17 +366,22 @@ function walk(html, text, seen) {
  */
 export function readHtml(source, isCut = false) {
   const html = source.slice(0, MOST_READ.letters).replace(/\r/g, '');
-  const seen = { title: '', names: [], links: [] };
+  const seen = { title: '', names: [], links: [], kinds: [], shown: shownLater(html) };
   const text = new Text();
   const isWhole = walk(html, text, seen);
   text.endPiece();
-  if (isCut || !isWhole) text.blocks.pop();
+  if (isCut || !isWhole) {
+    text.blocks.pop();
+    text.levels.pop();
+  }
   return {
     title: seen.title,
     names: [...new Set(seen.names.filter((one) => one && one.length <= MOST_READ.name))].slice(0, MOST_READ.names),
     links: seen.links.map(({ href, words, label }) => ({ href, words: tidy((words || label).slice(0, 1000)).slice(0, 120) })),
     blocks: text.blocks,
-    head: text.head
+    levels: text.levels,
+    head: text.head,
+    kinds: [...new Set(seen.kinds)].slice(0, MOST_READ.names)
   };
 }
 

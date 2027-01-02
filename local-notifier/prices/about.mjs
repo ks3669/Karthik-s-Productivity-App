@@ -1,5 +1,9 @@
 import { MOST } from './answer.mjs';
 import { partsOf } from './names.mjs';
+import { isNoLess } from './compare.mjs';
+import { dayIn, timeOf } from './dates.mjs';
+import { isDoubtful } from './doubt.mjs';
+import { hasNone } from './neighbours.mjs';
 import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
 
 /**
@@ -8,7 +12,8 @@ import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
  * This is narrow on purpose, because such a sentence does not prove by itself whom it is for:
  * - the title or the heading names one group together with a word like discount, offer or pricing;
  * - the sentence stands right at the heading and names a percentage off, the only percentage on the page;
- * - the front page does not have the same sentence, or it would be a banner for everybody.
+ * - the front page does not have the same sentence, or it would be a banner for everybody;
+ * - nothing near it says that there is no such discount, or not any more.
  */
 
 /** So many pieces of text from the main heading on can belong to it. Further down a page speaks of other things. */
@@ -31,23 +36,25 @@ export function groupAbout({ title, blocks, head }) {
   return named.size === 1 && shapes.some(({ shape }) => IS_ABOUT.test(shape) && !/[XO]/.test(shape)) ? [...named][0] : undefined;
 }
 
-function isOfferHere(said) {
+function isOfferHere(said, today) {
   if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || said.endsWith('?')) return false;
   const { shape } = shapeOf(said);
-  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said);
+  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said) && !isDoubtful(shape, said) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
 }
 
 /**
  * The offers that stand right at the heading of a page about the discount of a group, and do not name that group.
  * @param {import('./html.mjs').Seen} seen
  * @param {Set<string>} onHome  The sentences of the front page.
+ * @param {string} [today]
  * @returns {import('./sentences.mjs').Offer[]}
  */
-export function offersUnderHeading(seen, onHome) {
+export function offersUnderHeading(seen, onHome, today) {
   const group = seen.head ? groupAbout(seen) : undefined;
   if (!group || new Set(seen.blocks.flatMap(percentsIn)).size !== 1) return [];
-  return seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn)
-    .filter((said) => !onHome.has(said) && isOfferHere(said))
+  const near = seen.blocks.slice(seen.head.from, seen.head.to + NEAR).flatMap(sentencesIn);
+  if (hasNone(near)) return [];
+  return near.filter((said) => !onHome.has(said) && isOfferHere(said, today))
     // Far below every other score: a sentence that names the group itself always goes first.
     .map((said) => ({ groups: [group], said, score: (isWhole(said) ? 3 : 0) - said.length / 60 - 100 }));
 }

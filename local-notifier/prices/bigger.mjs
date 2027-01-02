@@ -2,6 +2,7 @@
  * Two pages of one site can give the same group different discounts, and then the bigger one is the one to show.
  * Only percentages are held against each other. Whether 20% off is more than '$5 off' or 'first month free' depends on
  * what somebody buys, and that is not ours to guess: there the clearest sentence stays.
+ * It stays as well when the bigger one is off another thing: 50% off a camera is not more than 20% off every plan.
  */
 
 /** 'Up to 60%' is a promise for some things only, and '50-60%' is no one number. */
@@ -33,23 +34,38 @@ const SHORT = /\bfirst (?:\w+ )?(?:days?|weeks?|months?|orders?|purchases?|visit
 /** Whether the percentage in a sentence is off the main thing and lasts, so that it may go before a clearer sentence. */
 export const mayGoFirst = (said) => !BESIDE.test(said) && !SHORT.test(said);
 
+/** What everybody means who says it without a name: the thing that somebody pays for again and again. */
+const MAIN = new Set(['plan', 'plans', 'membership', 'memberships', 'subscription', 'subscriptions', 'price', 'prices', 'pricing', 'everything', 'year', 'years', 'month', 'months', 'standard', 'regular', 'full', 'current', 'annual', 'monthly', 'yearly', 'premium', 'individual', 'digital', 'access', 'admission', 'tickets', 'ticket', 'first', 'your', 'our', 'any', 'every', 'each', 'all', 'the', 'a', 'an', 'of', 'on', 'of', 'their', 'its', 'single', 'entire', 'order', 'orders', 'purchase', 'purchases', 'that', 'we', 'have']);
+/**
+ * What a percentage is taken off: '' for what the company mainly sells, or else its name in small letters.
+ * @param {string} said
+ * @param {string[]} names  How this company is called, in letters.
+ */
+export function thingOf(said, names = []) {
+  const [, after = ''] = /(?:%|\bpercent)(?: \w+)? (?:off|on|discount on|discount off|discount)(?: (?:of|on))?\s+(.+)$/i.exec(said) ?? [];
+  const thing = after.split(/[,.;:!?()–—]|\b(?:for|with|when|if|while|as|by|through|at|today|only|available|plus|and get|after|until)\b/i)[0];
+  return thing.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !MAIN.has(word) && !names.some((name) => name === word || (word.length > 3 && name.includes(word)))).join(' ');
+}
+
 /**
  * The offer to show for one group.
  * @template {{ said: string, link: string, isAsked: boolean }} Offer
  * @param {Offer[]} offers  Every offer for that group, the clearest first.
+ * @param {string[]} [names]  How this company is called, in letters.
  * @returns {Offer}
  */
-export function bestOf(offers) {
+export function bestOf(offers, names) {
   const [clearest] = offers;
   const percent = percentOff(clearest.said);
   if (percent === undefined) return clearest;
   // Inside one page the clearest sentence speaks for the page. So each page has one voice here.
   const voices = offers.filter(({ link }, at) => offers.findIndex((one) => one.link === link) === at);
   let best = { percent, offer: clearest };
+  const thing = thingOf(clearest.said, names);
   for (const offer of voices) {
     const other = percentOff(offer.said) ?? 0;
     // What was asked for by its name does not give way to something else of the same company.
-    if (other > best.percent && mayGoFirst(offer.said) && (offer.isAsked || !clearest.isAsked)) best = { percent: other, offer };
+    if (other > best.percent && mayGoFirst(offer.said) && thingOf(offer.said, names) === thing && (offer.isAsked || !clearest.isAsked)) best = { percent: other, offer };
   }
   return best.offer;
 }

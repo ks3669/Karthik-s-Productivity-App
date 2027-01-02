@@ -70,12 +70,12 @@ async function readPages(home, asker) {
   return { site, pages, sentAway };
 }
 
-async function look(ask, asker) {
+async function look(ask, asker, today) {
   const { home, refuses } = await findSite(ask, asker);
   if (refuses) return { state: 'refuses', site: refuses };
   if (!home) return NO_SITE;
   const { site, pages, sentAway } = await readPages(home, asker);
-  const offers = offersFrom(pages, site, ask.name);
+  const offers = offersFrom(pages, site, ask.name, today);
   // Only pages with words were read. One with an offer is among them, however short it is.
   const read = pages.filter(({ url, asked, seen }) => holdsWords(seen) || offers.some(({ link }) => link === url || link === asked)).length;
   if (offers.length) return { state: 'found', site, pages: read, offers };
@@ -90,22 +90,22 @@ async function look(ask, asker) {
  * A plain program that asks nobody but that company: it guesses the website, picks a few pages about prices and reads their sentences.
  * No model, nothing saved, nothing written to a log.
  *
- * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean }} Page
+ * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean, forbidden?: boolean }} Page
  *   What one address gave. `status` 0 means no answer: the address was refused, or nothing came in time.
  *   `url` is where it ended after being sent on. `type` is the kind of content in small letters, like 'text/html'.
- *   `cut` is true when the page was too long and only its first part is there.
- * @typedef {(url: string) => Promise<Page>} Get  Asks one address. It never throws.
+ *   `cut` is true when the page was too long and only its first part is there. `forbidden` is true when it was not
+ *   asked, because the site sent on to an address that its own rules keep from programs.
+ * @typedef {(url: string, more: { mayFollow: (to: string) => Promise<boolean> }) => Promise<Page>} Get
+ *   Asks one address. It never throws. Before it follows a site that sends it on, it waits for what `mayFollow` says.
  *
  * @param {{ name?: string, site?: string }} ask  What `isAsk` in `answer.mjs` takes.
- * @param {{ get: Get }} tools  How pages are asked for. The server gives the real one, tests give saved pages.
+ * @param {{ get: Get, today?: string }} tools  How pages are asked for: the server gives the real `get`, tests give saved
+ *   pages. And the day of the look, like '2027-01-01': without it, no sentence with a date in it is shown.
  * @returns {Promise<object>}  What `isLooked` in `answer.mjs` takes. The server adds the moment it was read.
+ * @throws {Error}  When something breaks in here. That is a fault of ours, and nobody is told that a site does not exist.
  */
-export async function lookFor(ask, { get }) {
-  try {
-    const looked = await look(ask, makeAsker(get));
-    return isLooked(looked) ? looked : NO_SITE;
-  } catch {
-    // A page nobody has thought of must never become an error on the screen.
-    return NO_SITE;
-  }
+export async function lookFor(ask, { get, today }) {
+  const looked = await look(ask, makeAsker(get), today);
+  if (!isLooked(looked)) throw new Error('The look gave an answer that does not exist.');
+  return looked;
 }

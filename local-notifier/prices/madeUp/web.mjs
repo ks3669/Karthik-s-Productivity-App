@@ -10,21 +10,30 @@ const file = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8
  */
 export function makeWeb(places) {
   const asked = [];
+  const reached = [];
   const hosts = new Set(Object.keys(places).map((url) => new URL(url).host));
   const answer = (url) => {
     const place = places[url];
-    if (place?.to) return answer(place.to);
     if (!place) return { status: hosts.has(new URL(url).host) ? 404 : 0, url, type: '', text: '' };
     const text = place.page ? file(place.page) : place.text ?? '';
     return { status: place.status ?? 200, url, type: place.type ?? (url.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8'), text };
   };
   return {
-    asked,
-    get: async (url) => {
+    /** Every address that was asked for, and every one that was really reached, also those that a site sent on to. */
+    asked, reached,
+    /** Like the real one: it follows nobody before `mayFollow` has said yes, and without it follows nobody at all. */
+    get: async (url, { mayFollow } = {}) => {
       asked.push(url);
-      return answer(url);
-    },
-    /** Where an address leads in the end. */
-    endOf: (url) => answer(url).url
+      let at = url;
+      reached.push(at);
+      for (let hops = 0; places[at]?.to; hops++) {
+        const { to } = places[at];
+        if (hops === 5 || !mayFollow) return { status: 0, url: at, type: '', text: '' };
+        if (!(await mayFollow(to))) return { status: 0, url: to, type: '', text: '', forbidden: true };
+        at = to;
+        reached.push(at);
+      }
+      return answer(at);
+    }
   };
 }

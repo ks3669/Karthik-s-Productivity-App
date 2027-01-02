@@ -1,3 +1,4 @@
+import { MOST } from './answer.mjs';
 import { companyOf } from './names.mjs';
 
 /**
@@ -93,7 +94,8 @@ export function linksIn(seen, from) {
   const company = companyOf(base.hostname);
   const picks = [];
   for (const { href, words: text } of seen.links) {
-    if (!URL.canParse(href, from)) continue;
+    // Nothing that is found at a longer address could be shown with a link to it.
+    if (href.length > MOST.link || !URL.canParse(href, from)) continue;
     const url = new URL(href, from);
     if (!/^https?:$/.test(url.protocol) || url.port || url.username || companyOf(url.hostname) !== company) continue;
     clean(url);
