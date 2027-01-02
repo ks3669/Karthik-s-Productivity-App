@@ -3,7 +3,7 @@
 On the press "Look for a lower price" our server (`api/price-check.js`) reads a company's own pages.
 Anybody on the internet can call that address, and Vercel pauses the whole app when its free
 processor time is used up. The limits in `local-notifier/prices/limits.mjs` count in memory, so every
-new copy of the function begins at zero. This adds one number that all copies share: at most 60 looks
+new copy of the function begins at zero. This adds one number that all copies share: at most 30 looks
 a day for everybody together, counted in the database.
 
 | What | Where |
@@ -51,7 +51,7 @@ select has_function_privilege('anon','public.price_check_take()','execute') as o
   (select count(*) from account_private.price_check_days) as days_so_far;
 ```
 
-Expect true, false, false, 60, 0.
+Expect true, false, false, 30, 0.
 
 **This has to run before the release.** If the app goes first, every press ends with "The check did
 not get through." until the file has run. Nothing else is affected, and no website is asked.
@@ -67,7 +67,7 @@ the public key of the database are the ones that smart search uses already.
 2. `select * from account_private.price_check_days order by day desc;` shows today with 1 look.
 3. `update account_private.price_check_rules set a_day=0;` and press for another company. The page
    says "Too many checks right now. Try again later.", and the number of today stays the same.
-4. `update account_private.price_check_rules set a_day=60;` and press again. An answer appears.
+4. `update account_private.price_check_rules set a_day=30;` and press again. An answer appears.
 
 ## Changing the number
 
@@ -78,8 +78,9 @@ update account_private.price_check_rules set a_day=100;
 This counts from the next press on, without a release. 0 to 600 are possible. Vercel's free plan gives
 4 hours of processor time in 30 days, and smart search may use 3.5 of them (`docs/smart-search-rollout.md`).
 What is left is 60 seconds a day for everything else. A look that somebody makes as slow as possible
-costs about one second. That is an estimate from a computer, not measured on Vercel. So 60 more looks
-a day can cost up to half an hour more in 30 days. Honest looks cost much less.
+costs about two seconds. That is an estimate from a computer, not measured on Vercel. So 30 looks a
+day fit, and 30 more can cost up to half an hour more in 30 days. Honest looks cost much less: read
+the processor time on Vercel's usage page after a week before raising the number.
 
 ## Good to know
 

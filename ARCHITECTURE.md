@@ -222,7 +222,7 @@ one company, for a look at that company's own price pages (the last two points b
   `limits.mjs` count in memory, so they hold for one running copy only. The fixed ceiling for everybody together is
   in the database: right before a look, `ceiling.mjs` calls `public.price_check_take()` (`supabase/price-check.sql`)
   with the app's public key and with no input. It counts one look for the day (UTC) and says whether the day has room:
-  60 looks by default, one number in `account_private.price_check_rules`, where 0 switches the check off. Without a
+  30 looks by default, one number in `account_private.price_check_rules`, where 0 switches the check off. Without a
   clear yes, no website is asked. So the database knows how many looks a day had, and never the company, the website
   or the person. See `docs/price-check-rollout.md`. One look sends at most
   30 requests to at most 6 hosts, and all hosts of one company share one limit.

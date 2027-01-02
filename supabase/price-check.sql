@@ -11,8 +11,8 @@ create table if not exists account_private.price_check_rules(
  only_row boolean primary key default true check(only_row),
  -- Vercel gives 4 hours of processor time in 30 days and pauses the whole app when they run out.
  -- Smart search may use 3.5 of them. That leaves 60 seconds a day for everything else, and a look
- -- that somebody makes as slow as possible costs about one. 0 switches the price check off.
- a_day integer not null default 60 check(a_day between 0 and 600)
+ -- that somebody makes as slow as possible costs about two. 0 switches the price check off.
+ a_day integer not null default 30 check(a_day between 0 and 600)
 );
 insert into account_private.price_check_rules default values on conflict do nothing;
 

@@ -40,5 +40,5 @@ test "$(others)" = "$before"
 db -f supabase/price-check.sql
 test "$(left)" = 3
 test "$(take | head -1)" = on
-test "$(db -c 'select a_day from account_private.price_check_rules')" = 60
+test "$(db -c 'select a_day from account_private.price_check_rules')" = 30
 echo 'The undo script removes the count cleanly, and it can be added again.'

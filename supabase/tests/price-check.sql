@@ -28,7 +28,7 @@ declare
  who text;
  what text;
 begin
- assert (select a_day=60 from account_private.price_check_rules);
+ assert (select a_day=30 from account_private.price_check_rules);
  assert (select prosecdef and proconfig='{"search_path=\"\""}' and pronargs=0 and prorettype='text'::regtype
    from pg_proc where oid='public.price_check_take()'::regprocedure);
  assert (select count(*)=1 from pg_proc where proname='price_check_take'),'there is a second one with the same name';
@@ -58,9 +58,9 @@ declare
  place text;
 begin
  delete from account_private.price_check_days;
- for i in 1..60 loop assert pg_temp.take()='on',i::text; end loop;
+ for i in 1..30 loop assert pg_temp.take()='on',i::text; end loop;
  assert pg_temp.take()='resting' and pg_temp.take()='resting';
- assert pg_temp.kept()='0:60',pg_temp.kept();
+ assert pg_temp.kept()='0:30',pg_temp.kept();
 
  -- One line changes it, also in the middle of a day.
  update account_private.price_check_rules set a_day=62;
