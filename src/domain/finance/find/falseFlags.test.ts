@@ -180,6 +180,20 @@ describe('the fees of the bank', () => {
     expect(names(['2026-11-05', '2026-12-05'].map((day) => line(day, 'EXCESS WITHDRAWAL FEE', -1500)))).toHaveLength(1);
   });
 
+  it('are still a fee when the line names a withdrawal and another kind of fee', () => {
+    for (const [words, name] of [
+      ['OVERDRAFT FEE FOR ATM WITHDRAWAL', 'overdraft fee'], ['ATM WITHDRAWAL OVERDRAFT FEE', 'overdraft fee'], ['OVERDRAFT FEE ATM WITHDRAWAL 1200 CONGRESS AVE', 'overdraft fee'],
+      ['RETURNED ITEM FEE ATM WITHDRAWAL 1200 CONGRESS AVE', 'returned item fee'], ['NSF FEE CASH WITHDRAWAL', 'insufficient funds fee'], ['LATE FEE CASH WITHDRAWAL', 'late fee'],
+      ['FOREIGN TRANSACTION FEE ATM WITHDRAWAL', 'foreign transaction fee'], ['WIRE WITHDRAWAL FEE', 'wire fee'], ['MONTHLY SERVICE FEE WITHDRAWAL', 'monthly service fee']
+    ] as const) for (const amount of [900, 3500]) expect(names(['2026-11-05', '2026-12-05'].map((day) => line(day, words, -amount))), words).toEqual([`${name} 2 ${amount * 2}`]);
+    // These words say nothing more about the fee, so above fifteen dollars it is the money again.
+    for (const words of ['FOREIGN ATM WITHDRAWAL WITH FEE', 'CASH WITHDRAWAL SERVICE CHARGE', 'LATE NIGHT ATM WITHDRAWAL FEE'])
+      expect(names(['2026-11-05', '2026-12-05'].map((day) => line(day, words, -4300))), words).toBeUndefined();
+    // And an overdraft is a penalty also there: who said that two were fine is asked about the next ones.
+    const two = (...days: string[]) => days.map((day) => line(day, 'ATM WITHDRAWAL OVERDRAFT FEE', -3500));
+    expect(names([...fine(two('2026-11-04', '2026-12-04')), ...two('2027-01-04', '2027-02-04')])).toEqual(['overdraft fee 2 7000']);
+  });
+
   describe('stay fine as long as their nature says', () => {
     const next = (words: string, amount: number) => [line('2027-01-04', words, -amount), line('2027-02-04', words, -amount)];
     const said = (words: string, amount: number) => fine([line('2026-11-04', words, -amount), line('2026-12-04', words, -amount)]);

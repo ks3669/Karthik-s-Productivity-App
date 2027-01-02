@@ -70,19 +70,33 @@ const MONTHLY = /^MONTHLY (?:SERVICE |MAINTENANCE |ACCOUNT )?(?:FEE|CHARGE)\b/i;
 const isWithName = ({ category }: Transaction, words: string): boolean => MONTHLY.test(words) && category === 'Fees & Interest';
 const ONCE_A_YEAR = /\b(?:MEMBERSHIP|ANNUAL|YEARLY)\b/i;
 
-/** No bank takes more than this for taking out money. A line that names both is the money itself, with the fee in it or beside it. */
+/** No bank takes more than this for taking out money. A line above it that names both is the money itself, with the fee in it or beside it. */
 const MOST_FOR_CASH: Cents = 1500;
 const WITHDRAWAL = /\b(?:WITHDRAWALS?|WITHDRAWL|WITHDRWL|WTHDRWL|WDL|W\/D)\b/;
+/** What a fee is called when its line says no more than that something was taken for the withdrawal. */
+const ONLY_FOR_CASH = new Set(['ATM fee', 'bank fee', 'service fee']);
+/** A line can name a withdrawal and still be a fee of another kind: 'ATM WITHDRAWAL OVERDRAFT FEE'. That kind counts then, whatever the amount. */
+const OTHER_THAN_CASH: ReadonlyArray<readonly [RegExp, Kind]> = [
+  [/\bOVERDRAFT\b|\bOD (?:ITEM )?(?:FEE|CHARGE)\b/, { name: 'overdraft fee', nature: 'penalty' }],
+  [/\bRETURNED (?:ITEM|CHECK|PAYMENT)\b/, { name: 'returned item fee', nature: 'penalty' }],
+  [/\b(?:NSF|INSUFFICIENT FUNDS)\b/, { name: 'insufficient funds fee', nature: 'penalty' }],
+  [/\b(?:LATE|PAST DUE)(?: PAYMENT)? (?:FEE|CHARGE)\b/, { name: 'late fee', nature: 'penalty' }],
+  [/\b(?:FOREIGN|INTERNATIONAL|INTL) (?:TRANSACTION|TRANS|EXCHANGE) (?:FEE|CHARGE)\b/, { name: 'foreign transaction fee', nature: 'by habit' }]
+];
 
 /** What kind of fee a line is, or nothing for every other line. */
 export function feeOf(row: Transaction): Kind | undefined {
   const { description, amount } = row;
   if (amount >= 0 || !A_FEE.test(description) || ONCE_A_YEAR.test(description)) return undefined;
   const words = bankWords({ description }).toUpperCase();
-  if (-amount > MOST_FOR_CASH && WITHDRAWAL.test(words)) return undefined;
   if (OVERDRAFT.test(words)) return { name: 'overdraft fee', nature: 'penalty' };
+  const ofCash = WITHDRAWAL.test(words);
+  const other = ofCash && OTHER_THAN_CASH.find(([has]) => has.test(words))?.[1];
+  if (other) return other;
   const kind = FEES[isWithName(row, words) ? 'BANK FEE' : merchantKey(description)];
-  return kind && { nature: kind.nature, name: kind.closer?.find(([has]) => has.test(words))?.[1] ?? kind.name };
+  if (!kind) return undefined;
+  const name = kind.closer?.find(([has]) => has.test(words))?.[1] ?? kind.name;
+  return ofCash && -amount > MOST_FOR_CASH && ONLY_FOR_CASH.has(name) ? undefined : { name, nature: kind.nature };
 }
 
 interface Fee extends Kind { row: Transaction; day: number }
