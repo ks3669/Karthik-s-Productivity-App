@@ -458,10 +458,10 @@ function readUnseen(html, name, tag, from, seen) {
 }
 
 /** Walks through the page. Gives false when it stopped before the end, because there was too much of everything. */
-function walk(html, text, seen) {
+function walk(html, text, seen, most) {
   let at = 0;
   for (let tags = 0; at < html.length; tags++) {
-    if (tags >= MOST_READ.tags || text.blocks.length >= MOST_READ.blocks || text.size > MOST_READ.text) return false;
+    if (tags >= MOST_READ.tags || text.blocks.length >= most.blocks || text.size > most.text) return false;
     const open = html.indexOf('<', at);
     const plain = html.slice(at, open < 0 ? html.length : open);
     // A line break in the source is only a space. Those of the page itself come from '<br>'.
@@ -489,11 +489,13 @@ function walk(html, text, seen) {
  * @param {string} source
  * @param {boolean} [isCut]  True when the source ends in the middle, because the page was too long. Then its last piece
  *   of text may be half a sentence, and is left out.
+ * @param {{ text: number, blocks: number }} [left]  So many letters and pieces of text may still be taken, when many pages
+ *   share what one look examines. A single page never gives more than `MOST_READ` says.
  * @returns {Seen}
  */
-export function readHtml(source, isCut = false) {
+export function readHtml(source, isCut = false, left = MOST_READ) {
   const html = source.slice(0, MOST_READ.letters).replace(/\r/g, '');
-  const more = { shown: shownLater(html), fades: false };
+  const more = { shown: shownLater(html), fades: false, most: { text: Math.min(left.text, MOST_READ.text), blocks: Math.min(left.blocks, MOST_READ.blocks) } };
   const seen = readAll(html, isCut, more);
   // Some pages are see-through as a whole until a script has run. With nothing else on them, that script surely runs.
   return more.fades && !holdsWords(seen) ? readAll(html, isCut, { ...more, isFadedIn: true }) : seen;
@@ -503,7 +505,7 @@ export function readHtml(source, isCut = false) {
 function readAll(html, isCut, more) {
   const seen = Object.assign(more, { title: '', names: [], links: [], kinds: [] });
   const text = new Text();
-  const isWhole = walk(html, text, seen);
+  const isWhole = walk(html, text, seen, more.most);
   text.endPiece();
   if (isCut || !isWhole) {
     for (const one of [text.blocks, text.levels, text.rows]) one.pop();

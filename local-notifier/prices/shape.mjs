@@ -164,6 +164,12 @@ const IS_COUNTED = {
 /** Who gets help with money, before the name of that help: 'Students who receive ', 'Households enrolled in '. They alone are meant, and not all students. */
 const HAS_AID = new RegExp(`(?<![a-z])(?<!\\b(?:your|my) )(?:${DEGREE}(?!(?:your|my|if|when|and|or|for|to|a|an) )[a-z-]+ )?(?<!\\b(?:your|my) )(?:households?|famil(?:y|ies)|customers?|riders?|residents?|seniors?|students?|people|persons?|individuals?|anyone|those|members?|parents|adults?|visitors?|guests?|shoppers?|patrons?|passengers?|subscribers?|applicants?|veterans|kids|children) (?:(?:who|that|whose (?:household|family|child|children|home)) )?(?:(?:are|is|currently|already|also) )*(?:receiv(?:e|es|ing)|get(?:s|ting)?|have|has|holds?|holding|uses?|using|enrolled in|on|participat(?:e|es|ing) in|qualif(?:y|ies|ying|ied) for|approved for|with|with (?:a|one|any|at least one) (?:member|person|child|adult|parent) (?:on|who (?:gets|receives|has|uses)|receiving|enrolled in))(?: (?:an?|their|valid|active|current))* $`);
 
+/** Everybody in other words than `EVERYBODY` has: 'for every shopper', 'for all of our guests', 'for one and all'. They count below the heading of a group, where a sentence names nobody else. */
+const PERSON = '(?:shopper|customer|guest|visitor|member|rider|user|buyer|patron|client|subscriber|passenger|person)';
+const TO_ALL = new RegExp(`\\b(?:for|to) (?:one and )?all(?=[.!,;]| today\\b|$)|\\b(?:every|any|each(?= (?:customer|shopper))) ${PERSON}\\b(?! (?:with|who|in|of|on|showing)\\b)|\\b(?:all|any|every one) of (?:our|the|your) ${PERSON}s\\b(?! (?:with|who|in|on)\\b)`, 'i');
+/** True when a sentence below the heading of a group gives something to everybody, so that it is no offer for that group. */
+export const isToAll = (said) => shapeOf(said).shape.includes('O') || TO_ALL.test(said);
+
 export const ANY_LETTER = /[GXOPCFWNT]/;
 export const count = (text, letter) => text.split(letter).length - 1;
 
@@ -213,6 +219,23 @@ function withAid(marks, low) {
   return wider.filter((mark) => !wider.some((other) => other !== mark && other.from <= mark.from && other.to >= mark.to));
 }
 
+/** 'Parents of students', 'the families of our veterans': these get it, and not the group behind them. */
+const KIN_OF = /\b(?:parents?|grandparents?|famil(?:y|ies)(?: members?)?|spouses?|wives|husbands?|widows?|widowers?|partners?|children|kids|sons|daughters|siblings|relatives|dependents?|guardians?|caregivers?|caretakers?|friends?|moms|dads|mothers|fathers|loved ones|survivors) of (?:(?:all|any|an?|the|our|your|current|active|eligible|verified|local|fallen|deceased|retired|disabled|full-time) )*$/;
+/** Nothing but a comma or an 'and' stands between two groups. */
+const IS_NEXT = /^ ?(?:[,/+&]|\band\b|\bor\b|as well as| )* ?$/;
+/** The same places, where a group is none when only its kin is meant. Who gets help with money gets it for the whole home. */
+function withoutKin(places, low) {
+  let isKin = false;
+  return places.map((mark, at) => {
+    if (mark.letter !== 'G') return mark;
+    const isBehindKin = isKin && IS_NEXT.test(low.slice(places[at - 1].to, mark.from));
+    isKin = mark.group !== 'assistance' && (isBehindKin || KIN_OF.test(low.slice(0, mark.from)))
+      // 'Veterans and spouses of veterans': here they get it themselves.
+      && !places.slice(0, at).some((one) => one.letter === 'G' && one.group === mark.group && !KIN_OF.test(low.slice(0, one.from)));
+    return isKin ? { ...mark, letter: 'X' } : mark;
+  });
+}
+
 /**
  * The shape of a sentence, which group each of its G stands for, and all places that got a letter.
  * @returns {{ shape: string, groups: string[], marks: import('./compare.mjs').Mark[] }}
@@ -236,7 +259,7 @@ export function readShape(sentence) {
       if (is) marks.push({ from: index, to, letter: is, group, words });
     }
   }
-  const places = withAid(marks.sort((one, other) => one.from - other.from), low);
+  const places = withoutKin(withAid(marks.sort((one, other) => one.from - other.from), low), low);
   let shape = '';
   let at = 0;
   for (const mark of places) {

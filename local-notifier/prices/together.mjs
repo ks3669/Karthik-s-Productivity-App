@@ -7,6 +7,7 @@ import { headsAbove, isBadHead } from './neighbours.mjs';
 import { partsOf } from './names.mjs';
 import { isSavingInNumbers } from './ownplace.mjs';
 import { isAgainst, offerIn, sentencesIn, shapeOf } from './sentences.mjs';
+import { isToAll } from './shape.mjs';
 
 /**
  * Offers that only two pieces of text say together. Many pages name the group in the heading and the saving below it:
@@ -125,7 +126,7 @@ function belowHead(seen, pieces, at, about) {
   const { shape } = shapeOf(said);
   const low = said.toLowerCase().replace(/[’‘]/g, "'");
   const { isLess, isInPlace, isLower } = lowerIn(seen, pieces[at], about);
-  if (!isLower || /[GXO]/.test(shape) || FOR_ALL.test(low)) return [];
+  if (!isLower || /[GX]/.test(shape) || isToAll(said) || FOR_ALL.test(low)) return [];
   // 'Get 15% off any order. Sign in with your school e-mail to get it.'
   const isProof = PROVES.test(low) || isAskedBehind(seen, pieces, at);
   if (!isProof && !isLess && !isInPlace && !OFF_THE_REGULAR.test(shape)) return [];
@@ -182,7 +183,7 @@ function whoBehind(seen, pieces, at, today) {
 function besideWho(seen, pieces, at, { today, names }) {
   const piece = pieces[at];
   const { shape } = shapeOf(piece.said);
-  if (!/[CP]/.test(shape) || /[GXOTN]/.test(shape) || (/F/.test(shape) && !/C.*F/.test(shape)) || FOR_ALL.test(piece.said.toLowerCase())) return [];
+  if (!/[CP]/.test(shape) || /[GXOTN]/.test(shape) || (/F/.test(shape) && !/C.*F/.test(shape)) || isToAll(piece.said) || FOR_ALL.test(piece.said.toLowerCase())) return [];
   const who = whoBehind(seen, pieces, at, today);
   if (!who || !isSound(piece.said, today, names)) return [];
   const { groups } = who.groups ? who : shapeOf(who.said);
@@ -251,7 +252,7 @@ function sideBySide(seen, pieces, { today, names }) {
   const filled = all.filter(({ savings }) => savings.length);
   return filled.flatMap((unit) => {
     const isBeside = all.filter((one) => one.savings.length || one.body.some(({ said }) => isOffer(one, said))).some((one) => one.parent === unit.parent && one.isLine === unit.isLine && one.isCard === unit.isCard && !one.groups.some((group) => unit.groups.includes(group)));
-    const { said, block } = unit.savings.find((one) => !/[GXOTN]/.test(shapeOf(one.said).shape.replace(THE_SAME_CUT, 'C')) && !FOR_ALL.test(one.said.toLowerCase()) && isSound(one.said, today, names)) ?? {};
+    const { said, block } = unit.savings.find((one) => !/[GXOTN]/.test(shapeOf(one.said).shape.replace(THE_SAME_CUT, 'C')) && !isToAll(one.said) && !FOR_ALL.test(one.said.toLowerCase()) && isSound(one.said, today, names)) ?? {};
     return isBeside && said ? [{ groups: unit.groups, said: joined(unit.head, said), place: { said, block } }] : [];
   });
 }

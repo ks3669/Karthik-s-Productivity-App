@@ -5,6 +5,7 @@ import { dayIn, timeOf } from './dates.mjs';
 import { isDoubtful } from './doubt.mjs';
 import { hasNone, headsAbove } from './neighbours.mjs';
 import { isAgainst, isWhole, sentencesIn, shapeOf } from './sentences.mjs';
+import { isToAll } from './shape.mjs';
 
 /**
  * Offers on a page that is about the discount of one group. There the title or the main heading says who is meant,
@@ -39,7 +40,7 @@ export function groupAbout({ title, blocks, head }) {
 function isOfferHere(said, today) {
   if (said.length < 12 || said.length > MOST.said || said.split(' ').length < 3 || said.endsWith('?')) return false;
   const { shape } = shapeOf(said);
-  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said) && !isDoubtful(shape, said) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
+  return /C/.test(shape) && percentsIn(said).length === 1 && !/[GXOT]/.test(shape) && !isAgainst(said, shape) && !FOR_ALL.test(said) && !isToAll(said) && !isDoubtful(shape, said) && !isNoLess(said, shape) && timeOf(said, dayIn(today)) === 'now';
 }
 
 /**

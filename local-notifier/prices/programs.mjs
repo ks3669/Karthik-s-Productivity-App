@@ -1,7 +1,7 @@
 import { MOST } from './answer.mjs';
 import { isBadHead } from './neighbours.mjs';
 import { isSavingInNumbers } from './ownplace.mjs';
-import { shapeOf } from './shape.mjs';
+import { isToAll, shapeOf } from './shape.mjs';
 import { IS_HOME, isSound, joined, piecesOf } from './together.mjs';
 
 /**
@@ -68,7 +68,7 @@ function savingOf(pieces, seen, { today, names }, isPointed = false) {
   return pieces.filter(({ said, block }) => {
     const { shape } = shapeOf(said);
     return block >= (seen.head?.from ?? 0) && !seen.levels[block] && (/C/.test(shape) && isSavingInNumbers(said) || IS_CHEAPER.test(shape)) && !/[GXTN]/.test(shape) && (!/O/.test(shape) || /^(?:[a-z'-]+ ){1,5}O (?:pay|get|save|receive|enjoy|can)\b/.test(shape) && !IS_EVERYBODY.test(said))
-      && !FOR_ALL.test(isPointed ? said.replace(/\b(?:code|(?:any|our|every) sale)\b/gi, '') : said) && !IS_OTHER_MATTER.test(said) && isSound(withoutIf(isPointed ? said.replace(/ for:$/, '') : said), today, names);
+      && (/O/.test(shape) || !isToAll(said)) && !FOR_ALL.test(isPointed ? said.replace(/\b(?:code|(?:any|our|every) sale)\b/gi, '') : said) && !IS_OTHER_MATTER.test(said) && isSound(withoutIf(isPointed ? said.replace(/ for:$/, '') : said), today, names);
   });
 }
 

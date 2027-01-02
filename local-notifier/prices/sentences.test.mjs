@@ -223,7 +223,8 @@ describe('wording that is careful, or asks first', () => {
     ['Nurses skip the enrollment fee.', 'medical', 'Nurses pay the enrollment fee.'],
     ['No monthly fee and no minimum balance for students ages 15 to 24.', 'students', 'No discounts and no free checks for students ages 15 to 24.'],
     // How many of them there are says nothing about who they are, and a visit that they book is no price of theirs.
-    ['Families of teachers save 5%.', 'teachers', 'Families with two or more students enrolled save 5%.'],
+    ['Teachers and their families save 5%.', 'teachers', 'Families of teachers save 5%.'],
+    ['Students enrolled in two or more classes save 5%.', 'students', 'Families with two or more students enrolled save 5%.'],
     ['Teachers can visit the museum free.', 'teachers', 'Teachers can book a visit at no cost.'],
     ['Active-duty U.S. military may check two bags free.', 'military', 'Students can check out books free of charge.'],
     ['Free dessert if your guest is 62 or older.', 'seniors', 'Free dessert if the chef is 62 or older.'],

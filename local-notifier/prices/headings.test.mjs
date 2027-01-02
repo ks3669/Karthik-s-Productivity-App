@@ -70,6 +70,14 @@ describe('a saving below the heading of a group', () => {
   ])('is for everybody: %s', async (said) => {
     expect(await below(said)).toEqual([]);
   });
+  it.each([
+    'all shoppers', 'all customers', 'all guests', 'all visitors', 'all members', 'all orders', 'all riders', 'all users', 'anybody', 'anyone', 'everyone', 'all', 'one and all', 'every shopper', 'any customer', 'all of our guests'
+  ])('is not theirs when it is for %s', async (everybody) => {
+    for (const said of [`Take 15% off your cart today, for ${everybody}.`, `Take 15% off your cart today, no ID needed, for ${everybody}.`, `Free entry for ${everybody} today.`]) expect(await below(said)).toEqual([]);
+    // The same words without everybody are theirs, and so is a saving for everybody who has such a paper.
+    expect(await below('Take 15% off your cart today.')).toHaveLength(1);
+    expect(await below('Take 15% off your cart today with your military ID.')).toHaveLength(1);
+  });
   it('can be one day of the week', async () => {
     const day = (heading) => shownOn(h(1, 'Weekly deals') + h(2, heading) + p('Take 10% off your whole order every Tuesday with a valid ID.'));
     expect(await day('Senior Day')).toEqual(['seniors: Senior Day: Take 10% off your whole order every Tuesday with a valid ID.']);

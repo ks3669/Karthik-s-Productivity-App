@@ -3,8 +3,8 @@ import { besideOthers, isForOthers, othersIn, pricesIn } from './compare.mjs';
 import { dayIn, timeOf } from './dates.mjs';
 import { IS_WORK, isDoubtful, isPaidTo } from './doubt.mjs';
 import { headsAbove } from './neighbours.mjs';
-import { HAS_TO_PROVE, isAgainst, sentencesIn } from './sentences.mjs';
-import { shapeOf } from './shape.mjs';
+import { HAS_TO_PROVE, isAgainst, mayName, sentencesIn } from './sentences.mjs';
+import { isToAll, shapeOf } from './shape.mjs';
 
 /**
  * Price lists. In a table nobody says 'students pay less': one row has 'Adults' and '$20', another 'Students with ID'
@@ -176,6 +176,8 @@ function inParagraph(label, text = '', place, level) {
   if (!money || !isLabel(label) || label.length > 50 || (money.toLowerCase() === 'free' && !FREE_TO_ENTER.test(rest))) return [];
   const { shape, groups } = shapeOf(first);
   const who = /^P (?:an? [a-z]+ )?(?:for|to) (?:[a-z-]+ ){0,2}G|^P\b[^GXOT]* (?:if|when|while|as long as) G/.test(shape.replace(/^F/, 'P')) && !/[XO]/.test(shape) ? { who: [...new Set(groups)] } : {};
+  // 'Free entry for all shoppers today.' below 'Military Discount' is not for the military.
+  if (!who.who && shapeOf(label).groups.length && isToAll(first)) return [];
   const price = money.toLowerCase() === 'free' ? { money: 0, per: '' } : pricesIn(`${money}${rest}`)[0];
   return [{ label, cells: [{ at: 1, head: '', text: first, price }], said: `${label}: ${first}`, told: first, ...place, ...who }];
 }
@@ -273,10 +275,25 @@ export function besideRows(entry, all, names) {
 
 /** What somebody does there, and no thing for them: a 'student desk' is a desk, and a 'student haircut' is the haircut of a student. */
 const IS_DONE_FOR_THEM = /\b(?:hair ?cuts?|cuts?|trims?|shaves?|swims?|skat(?:e|ing)|rides?|sessions?|rounds?|buffets?|massages?|exams?|cleanings?|lessons?|visits?|entr(?:y|ies)|wash(?:es)?|games?|lanes?|greens fees?)$/i;
+/** The names of the rows of each list that stand for everybody, worked out once for all of its rows. */
+const THINGS = new WeakMap();
+function thingsIn(all, list) {
+  if (!THINGS.has(all)) {
+    const lists = new Map();
+    for (const one of all) {
+      const label = one.label.toLowerCase().replace(DOTS, '');
+      if (label.length > 2 && !labelOf(one).isOfGroup) lists.set(one.list, (lists.get(one.list) ?? new Set()).add(label));
+    }
+    THINGS.set(all, lists);
+  }
+  return [...(THINGS.get(all).get(list) ?? [])];
+}
 /** 'Seniors 65+ haircut' beside 'Haircut': the groups of a row that has the same thing as another row in its name. */
 function groupsBeside(entry, all, names) {
+  if (!mayName(entry.label)) return undefined;
   const low = entry.label.toLowerCase();
-  const thing = all.filter((one) => one.list === entry.list && one !== entry && !labelOf(one).isOfGroup).map(({ label }) => label.toLowerCase().replace(DOTS, '')).find((label) => label.length > 2 && low.includes(` ${label}`));
+  // Its own name never stands behind a space in itself, so it need not be left out.
+  const thing = thingsIn(all, entry.list).find((label) => low.includes(` ${label}`));
   if (!thing) return undefined;
   const rest = entry.label.replace(DOTS, '').replace(new RegExp(` ${thing.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?![a-z])`, 'i'), '');
   const isPlain = /s\b|\d\d ?\+|\d\d (?:and|or|&)|\bids?\b/i.test(rest.replace(/^\P{L}+/u, '')) || IS_DONE_FOR_THEM.test(thing);
@@ -417,14 +434,30 @@ function besidePlans({ label, cells }, plans, names) {
 const SAYS_PRICE = /(?:^|\b(?:get|join|try|choose|enjoy|upgrade to) )((?:our |the )?\p{L}[^$€£%:;,.!?]{1,50}?) (?:is|are|costs?|starts at|for|at)(?: (?:just|only|now))? ([$€£]\s?\d[\d,]*(?:\.\d\d)?(?: ?\/ ?| (?:an?|per|each|every) )[a-z]+)/giu;
 const plansSaid = (text) => [...text.matchAll(SAYS_PRICE)].map(([, label, price]) => ({ label, isSaid: true, cells: [{ at: 1, head: '', text: price, price: pricesIn(price)[0] }] }));
 
-/** The name of a plan as it can stand in a sentence. One short word is none, and no sentence has the sign that stands for it here. */
-const NAMES = new WeakMap();
-function nameOf(plan) {
-  if (!NAMES.has(plan)) {
-    const name = plan.label.toLowerCase().replace(/[:*†]+$/, '').trim();
-    NAMES.set(plan, name.length > 7 && /[ -]/.test(name) ? name : '\0');
+/** The name of a plan as it can stand in a sentence, or undefined. One short word is none. */
+function nameOf({ label }) {
+  const name = label.toLowerCase().replace(/[:*†]+$/, '').trim();
+  return name.length > 7 && /[ -]/.test(name) ? name : undefined;
+}
+
+/** So many names of things with a price are held against a sentence. The fullest of 40 real sites had 17. */
+const MOST_NAMED = 300;
+/** The names that stand for everybody in the lists of a site, and their prices. They are worked out once for all sentences. */
+const NAMED = new WeakMap();
+function namedIn(plans) {
+  if (NAMED.has(plans)) return NAMED.get(plans);
+  const named = new Map();
+  for (const plan of plans) {
+    const name = plan.who || plan.isSaid ? undefined : nameOf(plan);
+    if (!name || (!named.has(name) && named.size === MOST_NAMED) || labelOf(plan).isOfGroup || IS_NO_MEASURE.test(plan.label)) continue;
+    const prices = plan.cells.filter(({ head }) => !/\b(?:reduced|discount\w*|concessions?|half)\b/i.test(head) && !shapeOf(head).groups.length).map(({ price }) => price);
+    const all = named.get(name) ?? new Map();
+    for (const price of prices) all.set(JSON.stringify(price), price);
+    named.set(name, all);
   }
-  return NAMES.get(plan);
+  const found = [...named].map(([name, prices]) => ({ name, prices: [...prices.values()] }));
+  NAMED.set(plans, found);
+  return found;
 }
 
 /**
@@ -436,10 +469,7 @@ function nameOf(plan) {
  */
 export function isCheaperThing(said, own, plans) {
   const low = said.toLowerCase();
-  const others = plans.filter((plan) => {
-    const { label, who, isSaid } = plan;
-    return !who && !isSaid && low.includes(nameOf(plan)) && !labelOf(plan).isOfGroup && !IS_NO_MEASURE.test(label);
-  }).flatMap(({ cells }) => cells.filter(({ head }) => !/\b(?:reduced|discount\w*|concessions?|half)\b/i.test(head) && !shapeOf(head).groups.length).map(({ price }) => price));
+  const others = namedIn(plans).filter(({ name }) => low.includes(name)).flatMap(({ prices }) => prices);
   const alike = others.filter((other) => own.some((one) => one.per === other.per));
   return alike.length > 0 && besideOthers(own, alike) === 'less';
 }

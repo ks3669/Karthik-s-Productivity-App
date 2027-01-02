@@ -153,7 +153,15 @@ const WAYS = [
   // "Show your student ID and get 10% off"
   `\\b(?:with|show|showing|present|presenting|bring|flash|carry|swipe|scan|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO})(?: (?:or|and) [a-z]+)? ${PROOF}\\b[^?]*?(?<price>[CPFW])`,
   `(?<price>[CPFW])[^?;]*?\\b(?:with|show|showing|present|presenting|bring|flash|carry|swipe|scan|using|use|provide|verify|verifying|confirm) (?:${WORD} ){0,4}?(?<who>${WHO})(?: (?:or|and) [a-z]+)? ${PROOF}\\b`
-].map((way) => new RegExp(way, 'dg'));
+];
+const LONG_WAYS = WAYS.map((way) => new RegExp(way, 'dg'));
+/**
+ * Who comes along with a group makes every way much longer, and a long pattern takes long to build. Without one of these
+ * words nobody comes along, and then the same ways without that part find exactly the same.
+ */
+const COMES_ALONG = new RegExp(`${KIN}|dependents|more|others|employees|workers|staff|personnel|administrators|librarians|grad|alumni`);
+const SHORT_WAYS = WAYS.map((way) => new RegExp(way.replaceAll(`${FAMILY}${OTHERS}`, ''), 'dg'));
+const waysFor = (shape) => (COMES_ALONG.test(shape) ? LONG_WAYS : SHORT_WAYS);
 
 /** Sentences about something else, however much money and however many students they name. */
 const ABOUT_OTHERS = /^(?:join|sign up|register|create an account) (?:for )?F\b|\b(?:(?:card|sign-?up|signing up|joining) is (?:always )?F|donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|(?<!\b(?:an?|minimum) (?:[ab][+-]? |\d\.\d )(?:grade )?)average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) (?:friends?|G(?! (?:[a-z]+ )?(?:ids?|cards?|badges?|e-?mails?|status|W|identification)))\b|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?(?! (?:is|are) C)|tuition (?:assistance|reimbursements?|help|payments?|aid|benefits?)|(?<![CWF][^.;]*)tuition(?![^.;]*[CWF])|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
@@ -283,8 +291,18 @@ export const MOST_SENTENCES = 4_000;
 const MOST_LOOKED = 400;
 /** A quick first look: without a group and a price in it, a sentence needs no second one. */
 const MAY_TELL = [/[$€£%]|without (?:any )?(?:charge|cost)\b|(?:senior|student|child(?:ren['’]s)?|youth|military|veteran) (?:rate|price|fare)|(?:exclusive|preferred|discounted) [a-z ]{5,20} (?:pricing|prices?|rates?|savings)|\d\.\d\d\b|cents|bucks|dollars?|free|\bon us\b|complimentary|discount|half|percent|no (?:cost|charge|cover|admission|tuition|deposits?|dues|fares?|shipping)\b|fees?\b|pays? no\b|without paying|on the house|credit|waive|reduced|special|lower|savings|nothing|(?:third|quarter|fifth|tenth) (?:off|less|cheaper|of (?:the|our|what))|cheaper|waiv|forgiven|refunded|price of one|for one|get one|exempt|in-(?:state|district|county)|resident|(?:not|never|n['’]t) (?:have to )?(?:pay|charge)|reductions?\b/i, new RegExp(`\\.edu\\b|\\bschool (?:e-?mail|address|account)\\b|\\b(?:poverty|median income|(?:state|area) median|income is)\\b|\\byour (?:household|family)\\b|\\b(?:college|university) (?:photo |student )?ids?\\b|\\b(?:${PEOPLE.map(({ words, short }) => (short ? `${words}|${short}` : words)).join('|')})`)];
-/** It is looked at in small letters, which is faster than a pattern for both. */
-const mayName = (text) => MAY_TELL[1].test(text.toLowerCase());
+/** The menu and the foot of a site stand on all its pages, and several rules ask the same of a sentence: the last answers are kept. */
+const ASKED = new Map();
+const MOST_ASKED = 6_000;
+/** True when a text can name a group. It is looked at in small letters, which is faster than a pattern for both. */
+export function mayName(text) {
+  const known = ASKED.get(text);
+  if (known !== undefined) return known;
+  const may = MAY_TELL[1].test(text.toLowerCase());
+  if (ASKED.size === MOST_ASKED) ASKED.clear();
+  if (text.length <= MOST.said) ASKED.set(text, may);
+  return may;
+}
 
 /** The sentences that name a group and a price at all. Only these are worth a closer look. */
 export function tellingOf(sentences) {
@@ -384,7 +402,7 @@ export function offerIn(sentence, today, names) {
   if (count(shape, ANY_LETTER) > MOST_MARKS || !isPromising(shape) || isAgainstIt({ said, plainly, shape: shaped.shape }, today, names)) return null;
   // What is said in a strange way is believed only when the sentence itself shows the saving.
   const isStrange = isStrangeBefore(shaped.shape, plainly, names);
-  const usual = isStrange ? [] : WAYS.flatMap((way) => groupsBy(way, { ...shaped, shape }, plainly));
+  const usual = isStrange ? [] : waysFor(shape).flatMap((way) => groupsBy(way, { ...shaped, shape }, plainly));
   const isSettled = new Set(usual.filter(({ price }) => /[CF]/.test(price)).flatMap((one) => one.groups));
   const isOdd = isStrange && /\b(?!(?:fixed|limited|retired|used|need|appreciated|honou?red|valued)\b)[a-z]+ed\b/.test(shape.slice(0, shape.search(ANY_LETTER)));
   const open = isOdd || NOT_SO.test(shape.replace(NO_HARM, ' ')) ? [] : openlyIn(plainly, { ...shaped, shape }, { areOne, isNameOfAThing }).filter((one) => !isSettled.has(one.groups[0]) && (!isStrange || one.price === 'C'));

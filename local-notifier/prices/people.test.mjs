@@ -32,3 +32,21 @@ describe('the people of a group under the names that sites give them', () => {
     expect(all.filter((who) => groupsOf(who).includes(group))).toEqual([]);
   });
 });
+
+describe('people who belong to somebody of a group', () => {
+  it.each([
+    ['Parents of students', ['students']], ['Spouses of nurses', ['medical']], ['Families of veterans', ['military']], ['Children of teachers', ['teachers']],
+    ['Friends of seniors', ['seniors']], ['The families of our veterans', ['military']], ['Widows of first responders', ['responders']], ['Parents of students, teachers and nurses', ['students', 'teachers', 'medical']]
+  ])('get it themselves, and not that group: %s', (who, groups) => {
+    expect(groupsOf(who)).toEqual([]);
+    // The same group alone gets it.
+    expect(groupsOf(who.replace(/^.* of (?:our )?/, '').replace(/^./, (first) => first.toUpperCase()))).toEqual(groups);
+  });
+
+  it.each([
+    ['Students and their parents', ['students']], ['Veterans and their families', ['military']], ['Military families', ['military']], ['Veterans and spouses of veterans', ['military']],
+    ['Students, teachers and parents of students', ['students', 'teachers']], ['Members of the military and their families', ['military']]
+  ])('leave it to the group when it gets it as well: %s', (who, groups) => {
+    expect(groupsOf(who)).toEqual(groups);
+  });
+});
