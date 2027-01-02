@@ -203,6 +203,57 @@ describe('the rules of a site', () => {
     });
   });
 
+  describe('when a page inside the site sends on', () => {
+    const PATHS = ['/student', '/students', '/military', '/discounts', '/pricing', '/plans', '/education', '/student-discount'];
+    const offer = page('Students', '<p>Students save 20% on all books.</p>');
+    const inside = (to, home = page('Fernwood', '<a href="/student">Students</a>')) => look({ site: 'fernwood.example' }, {
+      'https://fernwood.example/robots.txt': OPEN, 'https://fernwood.example/': home, 'https://fernwood.example/student': { to },
+      'https://club.fernwood.example/robots.txt': OPEN, 'https://club.fernwood.example/student': offer, 'https://club.fernwood.example/away': { to: 'https://checks.example/student' },
+      'https://checks.example/robots.txt': OPEN, 'https://checks.example/student': offer, 'https://checks.example/': offer
+    });
+    const others = (reached) => reached.filter((url) => new URL(url).host === 'checks.example');
+
+    it.each(['https://checks.example/student', 'https://checks.example/', 'https://club.fernwood.example/away'])('asks another company nothing, not even its rules: %s', async (to) => {
+      const { looked, reached } = await inside(to);
+      expect(reached).toContain('https://fernwood.example/student');
+      expect(others(reached)).toEqual([]);
+      expect(looked).toEqual({ state: 'nothing', site: 'fernwood.example', pages: 1 });
+    });
+
+    it('reads on at another host of the same company', async () => {
+      const { looked } = await inside('https://club.fernwood.example/student');
+      expect(looked).toMatchObject({ state: 'found', site: 'fernwood.example', offers: [{ groups: ['students'] }] });
+    });
+
+    it('still goes with a front page to another company', async () => {
+      const { looked, reached } = await inside('https://fernwood.example/', { to: 'https://checks.example/' });
+      expect(looked).toMatchObject({ state: 'found', site: 'checks.example' });
+      expect(others(reached).slice(0, 2)).toEqual(['https://checks.example/robots.txt', 'https://checks.example/']);
+    });
+
+    /** A site whose other pages all send on, each to what `where` says for its path. */
+    const allSent = (where, home = page('Quillmart', '<p>Hello</p>')) => look('Quillmart', at('quillmart', home, Object.fromEntries(PATHS.map((path, nth) => [path, where(path, nth)]))));
+
+    it('says that the site refuses when every page but the first sends on to one other company, and asks nothing there', async () => {
+      const { looked, reached } = await allSent((path) => ({ to: `https://checks.example/?back=${path}` }));
+      expect(looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+      expect(others(reached)).toEqual([]);
+    });
+
+    it('does not say so when they lead to several companies, or when one page is only not there', async () => {
+      const nothing = { state: 'nothing', site: 'quillmart.com', pages: 1 };
+      expect((await allSent((path, nth) => ({ to: `https://${nth % 2 ? 'checks' : 'tickets'}.example${path}` }))).looked).toEqual(nothing);
+      expect((await allSent((path) => (path === '/military' ? { status: 404 } : { to: 'https://checks.example/' }))).looked).toEqual(nothing);
+    });
+
+    it('does not take one page at another company for a refusal when scripts draw the site', async () => {
+      const drawn = shell('Quillmart', '');
+      expect((await allSent((path) => (path === '/military' ? { to: 'https://checks.example/' } : { status: 404 }), drawn)).looked).toEqual({ state: 'unreadable', site: 'quillmart.com' });
+      expect((await allSent((path) => ({ status: path === '/military' ? 403 : 404 }), drawn)).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+      expect((await allSent(() => ({ to: 'https://checks.example/' }), drawn)).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
+    });
+  });
+
   it.each([401, 403, 429, 503])('says that a site refuses when its front page answers %i', async (status) => {
     expect((await look('Quillmart', at('quillmart', { status }))).looked).toEqual({ state: 'refuses', site: 'quillmart.com' });
   });
